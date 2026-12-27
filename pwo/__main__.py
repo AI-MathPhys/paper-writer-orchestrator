@@ -202,6 +202,12 @@ def main():
         try:
             result = run(path, **options)
             print(f"{path.name} {result['tag']} {result['verdict']} {result['mode']}")
+            if result["tag"] == "exploration":
+                print(path / "exploration/brief.md")
+                if result["selected"]:
+                    print("Next test -", result["selected"]["test"])
+                if result["stop"]:
+                    print("Exploration paused -", result["stop"])
             return True
         except Exception as exc:
             print(f"{path.name} BLOCKED {exc}", file=sys.stderr)

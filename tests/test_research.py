@@ -34,10 +34,12 @@ class Research(unittest.TestCase):
             first = run(self.root, rounds=1)
             self.assertEqual(first["verdict"], "EXPLORE")
             self.assertNotIn("marginal", first["results"])
-            second = run(self.root, explore_only=True)
-            self.assertEqual(second["rounds"], 2)
+            second = run(self.root, explore_only=True, rounds=4)
+            self.assertEqual(second["rounds"], 5)
             self.assertEqual(second["results"]["marginal"][1], "2")
-            self.assertEqual(second["verdict"], "ADVANCE")
+            self.assertEqual(second["results"]["gp"][1], "2")
+            self.assertEqual(second["verdict"], "NEEDS_EVIDENCE")
+            self.assertIsNone(second["stop"])
             with patch("pwo.exploration.fixture", side_effect=AssertionError):
                 self.assertEqual(second, run(self.root, explore_only=True))
         self.assertFalse((self.root / "cycles").exists())
@@ -49,24 +51,22 @@ class Research(unittest.TestCase):
             roles.append(role)
             self.assertNotIn("joint_lo", packet["results"])
             self.assertNotIn("prior_draft", packet)
-            result = exploration.fixture(role, packet)
-            if role == "triage":
-                result.update(lead="", verdict="EXPLORE")
-            return result
+            return exploration.fixture(role, packet)
         with patch("pwo.agents.auth"), patch("pwo.agents.ask", side_effect=ask):
-            result = run(self.root, live=True)
+            result = run(self.root, live=True, allow_agy=True, rounds=5)
             self.assertEqual(result["verdict"], "NEEDS_EVIDENCE")
-            self.assertEqual(result, run(self.root, live=True))
-            self.assertEqual(roles, ["explorer", "triage"])
+            self.assertEqual(result, run(self.root, live=True, allow_agy=True))
+            panel = ["explorer", "story-pitch", "story-pitch", "triage"]
+            self.assertEqual(roles, panel * 3 + (["story-probe"] + panel) * 2)
             write(self.root / "inputs/new.json", {"observation": 1})
-            self.assertNotEqual(result["fingerprint"], run(self.root, live=True)["fingerprint"])
+            self.assertNotEqual(result["fingerprint"], run(self.root, live=True, allow_agy=True)["fingerprint"])
 
     def test_disallow_invented_or_repeated_measurement(self):
         data = exploration.fixture("explorer", {"new": ""})
         data["anchors"] = ["unknown"]
         with patch("pwo.agents.auth"), patch("pwo.agents.ask", return_value=data):
             with self.assertRaisesRegex(Stop, "Ungrounded"):
-                run(self.root, live=True)
+                run(self.root, live=True, allow_agy=True)
         self.cfg["exploration"]["leads"]["marginal"] = self.cfg["metrics"]["joint"]
         with self.assertRaisesRegex(Stop, "Repeated evidence"):
             exploration.screen(self.root, self.cfg, "fixture", {}, {})
@@ -77,10 +77,10 @@ class Research(unittest.TestCase):
 
         with patch("pwo.agents.ask", side_effect=respond):
             screened = exploration.screen(self.root, self.cfg, "live",
-                                          {"explorer": "codex", "triage": "codex"},
-                                          {"unchanged": True, "tasks": ["Study relocation"]})
+                                          dict.fromkeys(("explorer", "novelty", "impact", "triage", "probe"), "codex"),
+                                          {"unchanged": True, "tasks": ["Study relocation"]}, rounds=5)
         self.assertEqual(screened["verdict"], "NEEDS_EVIDENCE")
-        self.assertIn("open blockers", screened["review"]["reason"])
+        self.assertIn("open blockers", " ".join(screened["guards"]))
 
     def test_inventory_appendix_display_and_guard(self):
         ledger = formal.run(self.tex, self.out)

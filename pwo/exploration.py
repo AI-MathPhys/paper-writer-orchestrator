@@ -1,39 +1,154 @@
-"""Screen the research question before spending a writing or review cycle."""
+"""Research first. Each round tests a stronger story, without drafting sections."""
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 
-from . import agents, evidence
-from .common import check, manifest, nonempty, read, strings, write
+from . import agents, ambition, evidence
+from .common import check, manifest, read, strings, write
 
 
-def fingerprint(root, config, mode, prior):
-    data = [config, manifest(root / "inputs"), mode, prior,
-            *(manifest(agents.SKILLS / ("paper-" + r)) for r in ("explorer", "triage"))]
+def _hash(data):
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
 
+def fingerprint(root, config, mode, prior):
+    data = [config, manifest(root / "inputs"), mode, prior, agents.MODELS,
+            *(manifest(agents.SKILLS / ("paper-" + r))
+              for r in ("explorer", "story-pitch", "story-probe", "triage"))]
+    return _hash(data)
+
+
 def fixture(role, packet):
+    """The real public excerpt falls short of a causal claim, even after both extra rows."""
+    new = packet["new"]
+    if role == "story-probe":
+        work = {
+            "construct": "If a winning leaf is reachable through both actions, either initial action "
+                         "achieves the optimum. If it is exclusive, choosing the wrong action loses value.",
+            "attack": "Relabel which action reaches the runner-up while preserving the number of "
+                      "winning paths. Optimal value stays fixed but the cost of ruling out a rival may change.",
+            "reframe": "Even a cost difference of 111.23 can be entirely due to discovery, or entirely "
+                       "due to work after discovery. Both decompositions match the observed difference.",
+        }
+        return dict(status="NEEDS_DATA", assumptions="Two actions lead to deterministic terminal values.",
+                    work=work[packet["approach"]], finding="Reachability affects the decision problem.",
+                    consequence="Separate finding the winner from certifying the action.",
+                    missing="Matched observations of discovery and certification costs by placement.")
     if role == "explorer":
-        new = packet["new"]
-        return dict(question="How costly is certification at depth ten?",
+        return dict(question="When does sharing reachable outcomes reduce the cost of a decision?",
                     claim="Both leading policies certify every campaign at different mean costs.",
-                    insight="Count and evaluation cost answer different questions.",
-                    rival="Graph structure alone might explain the cost gap.",
-                    adverse="This excerpt cannot isolate that effect.",
-                    update="A third policy rarely certifies." if new else "Compare policy means.",
+                    insight="Completion and search cost answer different questions.",
+                    rival="Placement of the best terminal might explain the cost gap.",
+                    adverse="The excerpt cannot isolate that effect.",
+                    update=("Another policy rarely certifies. The search objective alone is insufficient."
+                            if new else "Compare policy means at equal completion."),
                     anchors=["joint", "leaf", "completed_joint", "completed_leaf"] + ([new] if new else []))
-    return dict(verdict="ADVANCE" if packet["new"] else "EXPLORE",
-                reason="An attributed descriptive example is feasible.",
-                challenge="Do the other policies also certify every run?",
-                next_test="Compare campaigns with matched structure.",
-                reversal="A tie in cost would remove the contrast.",
-                lead="" if packet["new"] else "marginal")
+    if role == "story-pitch":
+        lens = packet["lens"]
+        lead = "marginal" if lens == "novelty" else "gp"
+        if lead in packet["available"]:
+            return dict(show="Targeting an initial action alone may fail to explain reliable completion.",
+                        payoff="This would separate the objective from the search strategy.",
+                        test=f"Check whether {lead} also completes every campaign.",
+                        falsifier="Equal completion would remove this counterexample.",
+                        fit="PURSUE", lead=lead, anchors=["completed_joint"], oral_case=False,
+                        why="Another policy can challenge an explanation of the same decision.")
+        return dict(show="Shared reachability may predict which search policy saves work.",
+                    payoff="A structural criterion could guide the choice of search policy before sampling.",
+                    test="Relocate the winning terminal across shared and exclusive positions on matched graphs.",
+                    falsifier="A cost gap invariant to placement would undermine this explanation.",
+                    fit="PURSUE", lead="", anchors=["joint", "leaf"], oral_case=False,
+                    why="Aggregate rows cannot answer this question.")
+    pending = packet["backlog"]
+    close = {k: dict(why="The observed policy count settles this descriptive check.", anchors=[new])
+             for k in pending if new and k in packet["targeted"]}
+    rescue = dict(show="The same structural criterion could predict a reversal in the cost ordering.",
+                  payoff="This would identify where direct certification loses its advantage.",
+                  test="Change only how the strongest terminal is shared between actions.",
+                  falsifier="The same policy always wins.", anchors=["joint", "leaf"],
+                  fit="PURSUE", lead="", oral_case=False, why="The mechanism remains unresolved.")
+    return dict(pick=next((k for k, p in packet["candidates"].items() if p["lead"]), "novelty"),
+                reason="Test a competing explanation first, then isolate the mechanism.",
+                close=close, dismiss={}, rescue=rescue,
+                data_barrier="All surviving tests need matched discovery and certification traces."
+                if packet.get("probe") else "")
 
 
-def validate(row, keys, extra, limit):
-    check(isinstance(row, dict) and set(row) == set(keys) | set(extra) and
-          all(nonempty(row[k]) for k in keys) and
-          sum(len(row[k].split()) for k in keys) <= limit, "Invalid or overlong exploration reply")
+def _selector(spec):
+    return _hash({k: spec.get(k) for k in ("file", "where", "column", "pointer")})
+
+
+def _campaign(config, mode):
+    # Never carry a private pitch between provider profiles or unrelated questions.
+    return _hash(["story-v1", mode, config.get("source"), config["brief"],
+                  config.get("exploration", {}).get("question")])
+
+
+def handoff(screened, metrics):
+    """Keep proposals and provisional reasoning out of manuscript generation."""
+    brief = screened["brief"]
+    results = {k: v for k, v in screened["results"].items() if k in metrics}
+    out = dict(question=brief["question"], results=results)
+    if set(brief["anchors"]) <= results.keys():
+        out.update({k: brief[k] for k in ("claim", "insight", "rival", "adverse")})
+    return out
+
+
+def next_test(root, config, mode):
+    path = root / "exploration" / _campaign(config, mode) / "rounds.json"
+    if path.exists():
+        return read(path)[-1]["selected"]
+
+
+def _round(root, config, history, head, leads, prior):
+    cfg = config.get("exploration", {})
+    previous = history[-1] if history else {}
+    specs = {k: config["metrics"][k] for k in head}
+    opened = {row["new"] for row in history if row["new"]}
+    specs.update({k: v for k, v in leads.items() if k in opened})
+    new = previous.get("lead", "")
+    if new not in leads or new in specs:
+        new = ""
+    if new:
+        specs[new] = leads[new]
+    metrics = evidence.extract(root / "inputs", specs)
+    check(len({_selector(v) for v in metrics.values()}) == len(metrics), "Repeated evidence selector")
+    old = previous.get("results", {})
+    fresh = [k for k, v in metrics.items() if k not in old or old[k]["raw"] != v["raw"]
+             or _selector(old[k]) != _selector(v)]
+    available = {k: v["label"] for k, v in leads.items() if k not in specs}
+    backlog = {k: dict(p, lead=p["lead"] if p["lead"] in available else "")
+               for k, p in previous.get("pending", {}).items()}
+    targets = [k for k, p in previous.get("pending", {}).items() if new and p["lead"] == new]
+    tested = [a for a in previous.get("tested", []) if a["key"] in metrics and a["key"] not in fresh]
+    if new:
+        tested.append(dict(key=new, test=previous["selected"]["test"]))
+    probes = []
+    if not fresh:
+        for row in reversed(history):
+            if not row.get("probe") or len(probes) == 3:
+                break
+            probes.insert(0, row["probe"])
+    packet = dict(round=len(history)+1, brief=config["brief"], limitations=config["limitations"],
+                  context=cfg.get("context", ""), question=cfg.get("question", config["brief"]),
+                  prior=prior, references={k: v["title"] for k, v in config["references"].items()},
+                  results={k: [row["label"], row["raw"]] for k, row in metrics.items()},
+                  new=new, fresh=fresh, available=available, tested=tested,
+                  targeted=targets, backlog=backlog, probes=probes, probe=None,
+                  previous={k: previous[k] for k in ("brief", "selected", "selected_id") if previous})
+    return packet, metrics
+
+
+def _publish(folder, history, mode, campaign):
+    last = history[-1]
+    result = dict(mode=mode, tag="exploration", rounds=len(history), campaign=campaign,
+                  results={k: [v["label"], v["raw"]] for k, v in last["results"].items()},
+                  **{k: last[k] for k in ("verdict", "fingerprint", "brief", "review", "panel",
+                     "selected", "selected_id", "lead", "pending", "stop", "oral_case", "guards")})
+    write(folder / "latest.json", result)
+    write(folder / "brief.md", ambition.report(history, mode) +
+          f"\n[Evidence and decisions]({campaign}/rounds.json)\n")
+    return result
 
 
 def screen(root, config, mode, providers, prior, rounds=3, retry=False):
@@ -45,72 +160,62 @@ def screen(root, config, mode, providers, prior, rounds=3, retry=False):
           and not set(leads).intersection(config["metrics"]), "Invalid exploration measurements")
     folder = root / "exploration"
     key = fingerprint(root, config, mode, prior)
-    path = folder / key / "rounds.json"
+    campaign = _campaign(config, mode)
+    path = folder / campaign / "rounds.json"
     history = read(path) if path.exists() else []
-    specs = {k: config["metrics"][k] for k in head}
-    for entry in history:
-        if entry["new"]:
-            specs[entry["new"]] = leads[entry["new"]]
+    if history and history[-1]["fingerprint"] == key and history[-1]["verdict"] != "EXPLORE":
+        return _publish(folder, history, mode, campaign)
     for _ in range(rounds):
-        previous = history[-1] if history else {}
-        if previous and previous["verdict"] != "EXPLORE":
-            break
-        new = previous["review"]["lead"] if previous else ""
-        if new:
-            specs[new] = leads[new]
-        metrics = evidence.extract(root / "inputs", specs)
-        selectors = {json.dumps({k: row.get(k) for k in ("file", "where", "column", "pointer")},
-                                sort_keys=True) for row in metrics.values()}
-        check(len(selectors) == len(metrics), "Repeated evidence selector")
-        packet = dict(brief=config["brief"], limitations=config["limitations"], prior=prior,
-                      context=cfg.get("context", ""),
-                      references={k: v["title"] for k, v in config["references"].items()},
-                      results={k: [row["label"], row["raw"]] for k, row in metrics.items()},
-                      new=new, available={k: v["label"] for k, v in leads.items() if k not in specs},
-                      previous={k: previous[k] for k in ("brief", "review") if previous})
+        packet, metrics = _round(root, config, history, head, leads, prior)
 
-        def ask(role):
-            print(f"[{root.name}/explore {len(history)+1}] {role}", flush=True)
+        def ask(role, route, task):
+            print(f"[{root.name}/explore {packet['round']}] {route}", flush=True)
             if mode == "fixture":
-                return fixture(role, packet)
-            return agents.ask(role, folder, packet, providers[role], retry)
+                return fixture(role, task)
+            return agents.ask(role, folder, task, providers[route], retry)
 
-        brief = ask("explorer")
-        validate(brief, ("question", "claim", "insight", "rival", "adverse", "update"), ["anchors"], 180)
+        if (not packet["fresh"] and packet["previous"].get("selected") and
+                history[-1]["verdict"] in ("EXPLORE", "NEEDS_EVIDENCE")):
+            approaches = ("construct", "attack", "reframe")
+            probes = packet["probes"]
+            approach = approaches[(approaches.index(probes[-1]["approach"]) + 1) % 3] if probes else approaches[0]
+            probe = ask("story-probe", "probe", dict(packet, approach=approach))
+            ambition.validate(probe, ("assumptions", "work", "finding", "consequence", "missing"),
+                              ["status"], 320)
+            check(probe["status"] in ("PROGRESS", "NEEDS_DATA", "BLOCKED") and
+                  all(probe["work"].strip().casefold() != p["work"].strip().casefold() for p in probes),
+                  "Invalid or repeated analytical attempt")
+            packet["probe"] = dict(probe, approach=approach, target=history[-1]["selected_id"])
+        brief = ask("explorer", "explorer", packet)
+        ambition.validate(brief, ("question", "claim", "insight", "rival", "adverse", "update"),
+                          ["anchors"], 180)
         anchors = brief["anchors"]
         check(strings(anchors) and anchors and set(anchors) <= metrics.keys()
-              and (not new or new in anchors), "Ungrounded exploration")
+              and (not packet["new"] or packet["new"] in anchors), "Ungrounded exploration")
         packet["brief_to_challenge"] = brief
-        review = ask("triage")
-        validate(review, ("reason", "challenge", "next_test", "reversal"), ["verdict", "lead"], 130)
-        verdict, lead = review["verdict"], review["lead"]
-        check(verdict in {"ADVANCE", "EXPLORE", "PIVOT", "NEEDS_EVIDENCE"}
-              and isinstance(lead, str) and (lead == "" or lead in packet["available"]),
-              "Invalid verdict or repeated lead")
-        if verdict == "ADVANCE" and not history and packet["available"]:
-            verdict = "EXPLORE"
-        if verdict == "EXPLORE" and not lead:
-            verdict = "NEEDS_EVIDENCE"
-        if verdict == "ADVANCE" and mode != "fixture" and prior.get("unchanged"):
-            verdict = "NEEDS_EVIDENCE"
-            review = dict(review, reason="The last scientific panel still has open blockers and "
-                          "none of its registered evidence files changed. " + review["reason"])
+
+        def review(lens):
+            idea = ask("story-pitch", lens, dict(packet, lens=lens))
+            return ambition.pitch(idea, metrics, packet["available"])
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            panel = dict(zip(ambition.LENSES, pool.map(review, ambition.LENSES)))
+        judge = ask("triage", "triage", dict(packet, candidates=panel))
+        unchanged = mode != "fixture" and prior.get("unchanged")
+        decision = ambition.decide(packet, panel, judge, unchanged)
+        if decision["stop"]:
+            # A fresh session gets the attempted tests and proposed limit, without peer votes.
+            challenge = ask("story-pitch", "probe", dict(packet, lens="challenge",
+                            proposed_limit=judge["rescue"]["why"], dismiss=judge["dismiss"],
+                            closed=judge["close"], tested=decision["tested"]))
+            panel["challenge"] = ambition.pitch(challenge, metrics, packet["available"])
+            decision = ambition.decide(packet, panel, judge, unchanged)
         check(key == fingerprint(root, config, mode, prior), "Exploration inputs changed")
-        history.append(dict(brief=brief, review=review, verdict=verdict, new=new, results=metrics))
+        history.append(dict(round=packet["round"], fingerprint=key, brief=brief, review=judge,
+                            new=packet["new"], results=metrics, panel=panel, probe=packet["probe"],
+                            providers=providers if mode != "fixture" else {}, **decision))
         write(path, history)
-    last = history[-1]
-    verdict = last["verdict"]
-    result = dict(mode=mode, verdict=verdict, tag="exploration", rounds=len(history),
-                  fingerprint=key, brief=last["brief"], review=last["review"],
-                  results={k: [v["label"], v["raw"]] for k, v in last["results"].items()})
-    write(folder / "latest.json", result)
-    lines = [f"# {verdict} · {mode}", "", f"[Evidence and decisions]({key}/rounds.json)"]
-    for i, row in enumerate(history, 1):
-        b, r = row["brief"], row["review"]
-        lines.extend(["", f"## Round {i} · {row['verdict']}", "", b["question"], "", b["claim"],
-                      b["insight"], "", "**Competing explanation**  ", b["rival"], b["adverse"],
-                      "", b["update"], "", "**Decision**  ", r["reason"], r["challenge"],
-                      "", "**Decisive test**  ", r["next_test"], r["reversal"], "",
-                      "Evidence · " + ", ".join(f"{k} = {row['results'][k]['display']}" for k in b["anchors"])])
-    write(folder / "brief.md", "\n".join(lines) + "\n")
+        result = _publish(folder, history, mode, campaign)
+        if result["verdict"] != "EXPLORE":
+            break
     return result

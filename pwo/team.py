@@ -72,12 +72,12 @@ def risk(snap, folder, retry=False, resume=False):
     return row
 
 
-def plan_execution(root, cfg, retry=False):
+def plan_execution(root, cfg, retry=False, target=None):
     commands = cfg.get("experiment_commands", [])
     check(commands and all(strings(c) and c for c in commands), "Register experiment commands first")
     folder = root / "experiment-work"
     packet = dict(brief=cfg["brief"], limitations=cfg["limitations"], metrics=cfg["metrics"],
-                  experiments=list(range(len(commands))))
+                  experiments=list(range(len(commands))), selected_story_test=target)
     plans = consult("experiment-plan", folder, packet, folder, retry)
     # The operator owns every command. Only non-secret descriptions enter the model prompt.
     descriptions = cfg.get("experiment_descriptions", [])

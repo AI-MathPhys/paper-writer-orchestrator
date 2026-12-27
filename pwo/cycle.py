@@ -90,14 +90,17 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
               "Mixed-model experiment execution requires --allow-agy and Gemini Neon")
         screened = None
         if explore_only or not (full or resume or review_only):
-            light = {k: routes[k] for k in ("explorer", "triage")}
+            light = dict(explorer=routes["explorer"], probe=routes["math"], novelty="astra",
+                         impact="astra" if codex_only else "neon", triage=routes["triage"])
             if live:
+                check(codex_only or allow_agy, "Use --allow-agy for the mixed exploration panel or --codex-only")
                 for provider in set(light.values()):
                     check(provider != "agy" or allow_agy, "Confirm your account with --allow-agy")
                     agents.auth(provider)
             if experiments:
                 agents.preflight(routes, allow_agy)
-                experiment(root, team.plan_execution(root, config, retry))
+                target = exploration.next_test(root, config, mode)
+                experiment(root, team.plan_execution(root, config, retry, target=target))
             pivot = previous.get("verdict") == "PIVOT_TO_RESEARCH" and previous.get("open")
             prior_open = {}
             if pivot:
@@ -161,7 +164,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                          "blockers": previous.get("open", {})}
                 if screened:
                     write(snapshot / "exploration.json", screened)
-                    brief["exploration"] = screened["brief"]
+                    brief["exploration"] = exploration.handoff(screened, config["metrics"])
                 prior = best.get("cycle")
                 if prior:
                     brief["prior_draft"] = read(cycles / prior / "work/writer.json")
@@ -179,7 +182,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 metrics, refs = evidence.capture(root, snapshot, config, cycle, refresh)
                 anchors = list(metrics) + list(refs)
                 intent = ask("storyline", {"brief": config["brief"], "limitations": config["limitations"],
-                                          "exploration": screened,
+                                          "exploration": brief.get("exploration"),
                                           "available_anchors": anchors,
                                           "previous_mismatch": edits.get("alignment", [])})
                 brief["storyline"] = narrative.validate("storyline", intent, anchors=anchors)

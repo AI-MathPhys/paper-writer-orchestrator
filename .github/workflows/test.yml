@@ -26,7 +26,11 @@ jobs:
         run: |
           python -m pwo init local/first
           python -m pwo init local/second
-          python -m pwo run local/first local/second --jobs 2
+          python -m pwo explore local/first --rounds 1
+          python -m pwo run local/first --rounds 4
+          test ! -d local/first/cycles
+          grep -q 'NEEDS_EVIDENCE' local/first/exploration/brief.md
+          python -m pwo run local/first local/second --full --jobs 2
           python -m pwo verify local/first
           python -m pwo verify local/second
           python -m pwo feedback local/first --section abstract

@@ -14,7 +14,7 @@ from .common import Stop, check, clean_env, manifest, write
 SKILLS = Path(__file__).resolve().parents[1] / "skills"
 PANEL = ("novelty", "theory", "empirical")
 ROLES = ("engineer", "outline", "literature", "writer", *PANEL, "chair")
-FOCUSED = ("section", "reader", "alignment", "explorer", "triage", "formalizer",
+FOCUSED = ("section", "reader", "alignment", "explorer", "story-pitch", "story-probe", "triage", "formalizer",
            "figure-director", "figure-maker", "figure-reviewer", "experimenter", "experiment-plan",
            "risk", "math")
 MODELS = {

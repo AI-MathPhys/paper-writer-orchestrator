@@ -1,23 +1,50 @@
 # Explore first, then formalize the mathematics
 
-## Is there a paper here?
+## What could make this result change the field?
 
-Run `python -m pwo explore local/pilot --live --codex-only` for a research decision without a manuscript. A normal `run` starts with the same screen. It continues to writing only after **ADVANCE**. Use `--full` to explicitly skip the screen. Resume and operator-draft reviews already have a manuscript, so they bypass it.
+Aim for the novelty and significance of an exceptional conference oral while keeping the argument short. A publishable result is a good starting point. The reviewers look for one discovery that would change what someone can explain, predict or do. An ambitious negative result counts. Decisions are research judgments, with no estimate of acceptance probability.
 
-The [explorer](../skills/paper-explorer/SKILL.md) gets the question, selected high-level results, limitations, reference titles and the last decision. The [reviewer](../skills/paper-triage/SKILL.md) sees the same observations and a short argument. The explorer must supply a rival explanation, an adverse fact and a testable claim. The reviewer identifies the one outcome most likely to overturn that claim. Neither role receives the manuscript, raw files, plots or the editing guide. Astra high explores and Fable high reviews on mixed runs.
+For example, the [public excerpt](../examples/commuting/inputs/source.md) shows that two policies certified the same number of decisions at different average costs. A stronger question is whether a search policy can ignore a near tie when one first move reaches both contenders. Match discovery histories and change only which moves reach the contenders. If the savings persist without shared access, what else explains them? A third contender that can be excluded cheaply might remove the need to rank the leaders. This is a proposed mechanism. The aggregate data do not establish it.
 
-| Decision | What happens |
+### A round of exploration
+
+1. [Astra high](../skills/paper-explorer/SKILL.md) writes a research brief of up to 180 words. It states the best supported finding, its strongest rival and an adverse fact. It explains what changed since the previous round.
+2. Two [storyline reviewers](../skills/paper-story-pitch/SKILL.md) work independently. Astra high seeks a surprising mechanism, separation or prediction. Gemini Neon high asks whose decisions or capabilities could change. Each proposes a specific result, its payoff, one decisive test and a falsifier. They cite observations separately from their hypotheses.
+3. [Claude Fable high](../skills/paper-triage/SKILL.md) tries to rescue an even bigger contribution under the same central question. It ranks the pitches and accounts for earlier ideas. The host opens at most one relevant registered observation per round. Open pitches persist. Retiring one requires an explanation grounded in fresh evidence or a new analytical argument.
+4. When a selected test has no fresh measurement, [Astra xhigh](../skills/paper-story-probe/SKILL.md) works through a construction, then attacks the argument, then seeks a sharper boundary. The panel revises its pitches in light of each attempt. These arguments are provisional. They are never counted as measurements or checked proofs.
+
+These roles see the question, selected observations, limitations, titles and research history. Manuscript drafting, individual ablation reviews, figures and statistical reporting checks wait until consolidation. The early novelty assessment is provisional until the separate literature and scientific reviews.
+
+### When can exploration end?
+
+A proposed scientific stop requires agreement from both reviewers and the rescue author, no unresolved pitch and an explanation for every unused observation. A fresh Astra xhigh call tries to defeat the stop using a different approach. One credible counterproposal reopens exploration. The [host checks](../pwo/ambition.py) enforce these conditions and evidence keys. Human judgment is still needed to evaluate whether two proposed approaches differ scientifically and whether a causal argument is valid.
+
+- **DISPERSION** requires having tested a stronger explanation with fresh evidence. The best remaining direction would force a second scientific question even after trying to reconnect it to the main story.
+- **MODEL_LIMIT** requires two distinct attempted tests with two observed keys cited by the rescue reviewer and an explanation of the common barrier. Two consecutive analytical attempts blocked by a technical obstruction can support a pause without drafting. An API error, quota, elapsed time or missing dataset never establishes a scientific limit.
+
+| Decision | What happens next |
 |---|---|
-| ADVANCE | Hand the brief and scoped evidence to the storyline role. A complete run still requires editorial and scientific review. |
-| EXPLORE | Open one unseen, registered result and require the explorer to explain how it changes the interpretation. |
-| NEEDS_EVIDENCE | Stop with a proposed test and reversal criterion. A project with open research blockers and unchanged prior evidence cannot advance automatically in live mode. |
-| PIVOT | Stop. Reconsider the question or the design. |
+| EXPLORE | Continue the selected test, challenge a weak stopping argument or work on a stronger direction. Repeat the command to continue from the checkpoint. |
+| NEEDS_EVIDENCE | Two consecutive analytical attempts require new data, no selected lead is available and the triage reviewer explains why the remaining ideas all depend on new measurements. The question stays open. Supply the requested observation or execute a registered study. |
+| PAUSE | The scientific stop survived challenge, but the observed case did not clear every drafting condition. No manuscript is started. |
+| ADVANCE | All four assessments agree on a scientific reason to stop and find exceptional novelty and impact in demonstrated results. A normal run may start drafting. |
 
-The first pass cannot advance past an available lead without looking at another result. A request to explore with no selected lead stops for evidence. Each additional round must include a fresh selector and cite its key. This checks provenance. It cannot establish that the model interpreted the values correctly. A strong negative result can warrant a paper. There is no requirement that the proposed method win.
+An analytical attempt alone cannot authorize drafting. Unchanged evidence after a scientific pivot with unresolved blockers also prevents automatic advancement. The writing roles receive the question and measured results in the paper registry. They get the short argument only if its cited keys are all registered. Hypothetical pitches and probe calculations stay in the exploration records.
 
-Read `exploration/brief.md` and the linked records. The default limit is three rounds per invocation, adjustable via `--rounds 1` through `--rounds 8`. Each fresh round costs two model calls. An unfinished EXPLORE decision continues on the next invocation. A terminal decision is reused until the inputs, project configuration, prior research tasks, mode or role instructions change. `--live --allow-agy --experiments` executes the registered commands selected by Gemini Neon before screening. A model cannot invent a shell command. No experiment is launched by default.
+### Run and resume
 
-In [project.json](../examples/commuting/project.json), set `exploration.headline` to the metric IDs you would show in a two-minute research talk. Include the strongest baseline and any negative result necessary for interpretation. Add `exploration.context` for units, censoring and the meaning of the endpoint. Define `exploration.leads` with the same CSV filters or JSON pointers as metrics, with distinct keys and selectors. If omitted, every registered metric is visible from the start. Leads are exploratory. Promote a lead to `metrics` and remove it from `leads` before quoting it in a paper. Only ordinary bound metrics enter final numerical claims.
+```sh
+python -m pwo explore local/pilot --live --allow-agy --rounds 3
+python -m pwo run local/pilot --live --allow-agy
+```
+
+Check provider accounts and permission to share the project before using the mixed profile. Replace `--allow-agy` with `--codex-only` for separate sessions from one model family. Standalone `explore` never writes a manuscript. A normal `run` screens first. Use `--full` only to explicitly bypass exploration. Resuming a manuscript review and reviewing an operator-supplied draft also bypass the screen.
+
+Each round uses four model calls, plus one for an analytical attempt when needed and one before a proposed stop. A call budget of one to eight rounds per invocation defaults to three. Hitting this limit simply saves the latest decision. A failure leaves every completed round on disk. Inspect `exploration/brief.md`, `exploration/latest.json` and the linked round history. A decision other than EXPLORE is reused until inputs, instructions, prior tasks or configuration change. Histories are separate for each source, brief, central question and provider profile.
+
+Set `exploration.headline` in [project.json](../examples/commuting/project.json) to the metric IDs for a two-minute research talk. Include the strongest baseline and relevant negative results. Add `exploration.context` for units and endpoint definitions. Define `exploration.leads` with distinct keys and CSV filters or JSON pointers. Without an explicit headline, the host shows all registered metrics. Promote a lead into `metrics` and the headline and remove it from `leads` before using it as paper evidence.
+
+For a new study, register reviewed commands and descriptions as described in the [experiment workflow](visual-workflow.md#assigned-models). Then use `python -m pwo explore local/pilot --live --allow-agy --experiments`. The three planners and Gemini implementer receive the previous selection when available. They may only select registered jobs. The host runs them before screening. Include the resulting metric in the headline or as a relevant lead so the panel can assess it. Repeating the invocation with this flag requests another execution.
 
 ## One proof library per paper
 

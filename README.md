@@ -7,10 +7,16 @@ A local Python workflow for turning experimental records into a LaTeX draft, gat
 ```mermaid
 flowchart TD
   A[Previous decision + project brief] --> X[Short argument and rival explanation]
-  X --> Y{Enough evidence?}
-  Y -->|Open one new result| X
-  Y -->|Missing test or pivot| Z[Stop with a research decision]
-  Y -->|Advance| B[Research plan]
+  X --> W[Independent novelty and impact pitches]
+  W --> Y{Can a stronger result fit this story?}
+  Y -->|Yes| T1[Open a measurement or attack the prediction]
+  T1 --> X
+  Y -->|New data required| Z[Save the decisive test and retain open ideas]
+  Z -->|New evidence| X
+  Y -->|Dispersion or model limit| C1{Can another reviewer overturn the stop?}
+  C1 -->|Yes| T1
+  C1 -->|No, case too weak| Z1[Pause without drafting]
+  C1 -->|No, strong supported case| B[Research plan]
   B --> C[Approved experiments + evidence ledger]
   C --> S[Evidence-based storyline]
   S --> D[Outline]
@@ -43,7 +49,9 @@ flowchart TD
 
 ## Decide whether to draft
 
-Start with `python -m pwo explore local/example` after initialization. The explorer asks what the main result teaches and what could explain it away. A second agent chooses the strongest challenge. Each further round must open fresh evidence. A normal run starts with this screen. A standalone exploration stops before drafting and creates `exploration/brief.md`.
+Start with `python -m pwo explore local/example` after initialization. The goal is a single result with the novelty and impact of an outstanding oral presentation. Independent storyline reviewers propose what would make the paper much more consequential, who would benefit and how to prove them wrong. The team pursues one question at a time. If the decisive data are missing, it tries constructions and counterexamples before asking for a measurement.
+
+Read [the exploration rules](docs/exploration-and-lean.md) and `exploration/brief.md`. A normal `run` only starts writing after the panel documents a scientific reason to stop, a fresh reviewer fails to reopen the question and all reviewers see a strong case in the observed results. Reaching the round budget simply saves progress. Standalone `explore` never drafts.
 
 New projects include a dedicated Lean library. The formalizer proposes proofs for review, tracks statement changes and records checked declarations. Open mathematical items block final acceptance. See [exploration and Lean verification](docs/exploration-and-lean.md) for the commands, call budgets and adoption workflow.
 
@@ -66,11 +74,12 @@ Use Python 3.10+, Git, pdfLaTeX and BibTeX with the standard AMS packages. Poppl
 ```sh
 python -m pip install -r requirements.txt
 python -m pwo init local/example
-python -m pwo run local/example
+python -m pwo explore local/example --rounds 5
+python -m pwo run local/example --full
 python -m pwo verify local/example
 ```
 
-The default mode uses scripted agent replies and real data extraction, tabulation, LaTeX compilation, Git tags and decision logic. It makes no model calls. The expected outcome is `PIVOT_TO_RESEARCH`. Read `local/example/state.md` and open `local/example/cycles/0001/snapshot/paper/main.pdf`. The [public input](examples/commuting/inputs/benchmark.csv) is a four-row extract of DAG-Cert, attributed in the [source note](examples/commuting/inputs/source.md).
+The scripted example returns `NEEDS_EVIDENCE` because the summary cannot explain what caused the difference in cost. The explicit `--full` override exercises the complete paper pipeline anyway. The resulting review returns `PIVOT_TO_RESEARCH`. Both commands use scripted replies and make no model calls. Extraction, LaTeX compilation, Git tags and decisions run locally. Read `local/example/state.md` and open `local/example/cycles/0001/snapshot/paper/main.pdf`. The [public input](examples/commuting/inputs/benchmark.csv) is a four-row extract of DAG-Cert, attributed in the [source note](examples/commuting/inputs/source.md).
 
 ## Review one section at a time
 
@@ -88,7 +97,7 @@ These commands list targets and read a saved review. For a fresh review of one p
 ```sh
 python -m pwo doctor
 python -m pwo init local/pilot
-python -m pwo run local/pilot --live --codex-only
+python -m pwo explore local/pilot --live --codex-only
 ```
 
 The reduced exercise uses signed-in Codex. It skips Claude formalization and final risk assessment, Gemini experiments and the three-model consultations. It cannot issue an acceptance recommendation. Start a fresh workspace for an independent mixed review.
@@ -97,9 +106,9 @@ The default live profile uses the [assigned models and effort levels](docs/visua
 
 ```sh
 python -m pwo run local/pilot --live --allow-agy --refresh
-python -m pwo verify local/pilot
 ```
 
+- A normal run can finish with an open research question and no paper. Repeat the command to continue `EXPLORE`. Run `python -m pwo verify local/pilot` once there is a tagged cycle.
 - `--live` authorizes sending that workspace's research materials to the configured model services. Check each project's confidentiality constraints first. Inputs are copied locally and included in model context. The host does not push project data to a remote.
 - `--refresh` looks up declared identifiers with Crossref or arXiv and requires an exact metadata match. Without it, the host checks cached metadata and withholds acceptance. Network failure stops the cycle. `--discover` separately sends public search terms to Crossref. Results are leads, never automatically admitted citations.
 - `--allow-agy` enables Gemini Neon through Antigravity for mixed work. Verify your Antigravity account first. Google's migration for individual Gemini CLI accounts is covered in the [adapter notes](docs/research.md#cli-and-registry-references).

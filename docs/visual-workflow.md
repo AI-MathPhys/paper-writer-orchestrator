@@ -43,7 +43,10 @@ The [routing table](../pwo/team.py) and [CLI adapter](../pwo/agents.py) pin the 
 
 | Work | Assignment |
 |---|---|
-| Quick exploration and triage | GPT-6.3 Astra high then Claude Fable 5.2 high |
+| Short scientific argument | GPT-6.3 Astra high |
+| Independent storyline pitches | GPT-6.3 Astra high for novelty and Gemini Neon high for impact |
+| Rescue pitch and choice of next test | Claude Fable 5.2 high |
+| Analytical attempts and final challenge to stopping | GPT-6.3 Astra xhigh |
 | Research plan, experiment plan, literature, novelty | Independent GPT-6.3 Astra high, Gemini Neon high and Claude Fable 5.2 high |
 | Experiment implementation and job selection | Gemini Neon high |
 | Mathematical exploration and theorem development | GPT-6.3 Astra xhigh |

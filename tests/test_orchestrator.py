@@ -116,7 +116,7 @@ class Workspace(unittest.TestCase):
 
     def test_same_project_locked(self):
         with lock(self.root), self.assertRaisesRegex(Stop, "already running"):
-            run(self.root)
+            run(self.root, full=True)
 
     def test_resume_saved_panel_only(self):
         original = demo.reply
@@ -128,7 +128,7 @@ class Workspace(unittest.TestCase):
 
         with patch("pwo.paper.compile_pdf", return_value=[]), \
                 patch("pwo.demo.reply", side_effect=stop_at_chair), self.assertRaises(Stop):
-            run(self.root)
+            run(self.root, full=True)
         with patch("pwo.demo.reply", side_effect=original) as calls:
             self.assertEqual(run(self.root, resume=True)["verdict"], PIVOT)
             calls.assert_called_once_with("chair")
@@ -140,15 +140,15 @@ class Workspace(unittest.TestCase):
     def test_broken_gate_prevents_review(self):
         with patch("pwo.cycle.paper.compile_pdf", side_effect=Stop("broken TeX")), \
                 patch("pwo.cycle.audit") as review, self.assertRaisesRegex(Stop, "broken TeX"):
-            run(self.root)
+            run(self.root, full=True)
         review.assert_not_called()
         self.assertFalse((self.root / "state.json").exists())
         self.assertTrue((self.root / "cycles/0001/blocked.json").exists())
 
     @unittest.skipUnless(os.environ.get("PWO_TEX_TEST") == "1", "set PWO_TEX_TEST=1 for real TeX")
     def test_real_cycle_and_tamper(self):
-        first = run(self.root)
-        second = run(self.root)
+        first = run(self.root, full=True)
+        second = run(self.root, full=True)
         self.assertEqual(second["verdict"], PIVOT)
         self.assertEqual(first["open"], second["open"])
         self.assertEqual(len((self.root / "ledger.jsonl").read_text().splitlines()), 2)
