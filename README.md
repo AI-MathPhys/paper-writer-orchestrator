@@ -9,9 +9,13 @@ flowchart TD
   A[Question and measured results] --> M0[Mechanism]
   A --> RR[Competing explanation]
   A --> TT[Transfer with existing data]
-  M0 --> B0[One thesis, rival explanations and decisive test]
-  RR --> B0
-  TT --> B0
+  A --> QQ[Questioner explores three new angles]
+  QQ --> IQ[Investigate, rank and compare with the working story]
+  M0 --> IQ
+  RR --> IQ
+  TT --> IQ
+  IQ --> B0[One thesis, rival explanations and decisive test]
+  IQ -. One challenger next round .-> RR
   B0 --> AP[Three practical applications]
   AP --> AR[Review relevance and measured comparisons]
   AR --> X[Short argument and rival explanation]
@@ -59,7 +63,9 @@ flowchart TD
 
 ## Decide whether to draft
 
-**v0.6.1 explores three independent research directions in parallel.** Each branch works out a prediction, checks its own argument in the next round and revises it when new measurements arrive. A separate reviewer chooses one central thesis, explains where each direction fits and identifies the result that would change the story. See `exploration/branches.md` and the [research workflow](docs/exploration-and-lean.md).
+**v0.7 treats the paper’s central question as provisional.** A questioner explores a deeper mechanism, a different framing and a wildcard. A separate investigator works through all three and ranks them. The team pursues one working question and assigns at most one challenger to the rival branch. See [how the story can change](docs/exploration-and-lean.md#how-the-story-can-change) and open `exploration/questions.md` for the ranked ideas, worked examples and reasons for each decision. A [two-round DAG-Cert example](docs/creative-exploration-example.md) shows how a counterexample sharpened the original question.
+
+Three independent research branches work in parallel on a mechanism, a rival explanation and a transfer to a different setting. A separate reviewer chooses one central thesis, explains where each direction fits and identifies the result that would change the story. See `exploration/branches.md` and the [research workflow](docs/exploration-and-lean.md).
 
 Every round also includes an [applications agent and reviewer](docs/exploration-and-lean.md#finding-real-world-applications). They propose a feasible study, a current practical decision and a surprising transfer to another domain. Inspect `exploration/applications.md` to see which applications test the thesis and which ones the reviewer set aside. Automatic drafting requires at least two relevant measured comparisons and a positive review of their depth.
 

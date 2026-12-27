@@ -115,6 +115,14 @@ def decide(packet, panel, judge, unchanged=False):
 def report(history, mode):
     last = history[-1]
     lines = [f"# {last['verdict']} · {mode}", "", last["review"]["reason"], ""]
+    if last.get("questions"):
+        focus = last["questions"]["focus"]
+        lines += [f"## Working question · {focus['action']}", "", focus["working"]["question"], "",
+                  focus["comparison"], ""]
+        if focus.get("audit"):
+            lines += ["**Provisional counterexample check**", "", focus["audit"]["work"], ""]
+        if focus["challenger"]:
+            lines += ["**Rival to test**", "", focus["challenger"]["question"], ""]
     if last["stop"]:
         lines += ["**Scientific reason to pause**  ", last["stop"], last["review"]["rescue"]["why"], ""]
         if last["verdict"] == "PAUSE":

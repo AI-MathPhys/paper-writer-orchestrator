@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 import json
 
-from . import ambition, datasets
+from . import ambition, datasets, questions
 from .common import check, read, strings, write
 
 NAMES = ("mechanism", "rival", "transfer")
@@ -16,7 +16,12 @@ def _anchored(row, results):
 
 
 def validate_branch(row, task):
-    ambition.validate(row, FIELDS, ("status", "data", "anchors"), 340)
+    extra = ["status", "data", "anchors"]
+    if task.get("assignment"):
+        extra.append("tested_id")
+        check(isinstance(row, dict) and row.get("tested_id") == task["assignment"]["id"],
+              "Rival must test the assigned alternative")
+    ambition.validate(row, FIELDS, extra, 340)
     _anchored(row, task["results"])
     check(row["status"] in ("ACTIVE", "NEEDS_DATA", "EXHAUSTED"), "Invalid branch status")
     validate_data(row["data"], task["catalog"])
@@ -32,10 +37,24 @@ def validate_data(data, catalog):
           "Invalid dataset request")
 
 
-def validate_story(row, reports, results):
+def validate_story(row, reports, results, question=None, alternative=None):
+    extra = ["anchors", "roles"]
+    if alternative:
+        extra.append("counterexample")
     ambition.validate(row, ("question", "observed", "thesis", "conflict", "test", "reversal"),
-                      ("anchors", "roles"), 350)
+                      extra, 350)
     _anchored(row, results)
+    if alternative:
+        audit = row["counterexample"]
+        ambition.validate(audit, ("work", "verdict"), (), 135)
+        check(audit["verdict"] in ("CONFIRM", "REJECT"), "Review the proposed counterexample")
+        check(audit["work"].strip().casefold() != reports["rival"]["work"].strip().casefold(),
+              "Check the counterexample independently")
+        if audit["verdict"] == "CONFIRM":
+            question = alternative
+    if question:
+        check(" ".join(row["question"].split()) == " ".join(question.split()),
+              "Synthesis changed the working question")
     roles = row["roles"]
     check(isinstance(roles, dict) and roles.keys() == reports.keys(), "Account for each branch")
     for item in roles.values():
@@ -64,6 +83,8 @@ def investigate(root, config, history, packet, ask, key, live):
     check(type(count) is int and count in (2, 3), "Use two or three research branches")
     shared = {k: packet[k] for k in ("round", "brief", "limitations", "question", "context",
                                      "references", "results", "fresh")}
+    state = questions.context(history, packet["question"])
+    shared.update({k: state[k] for k in ("original", "question")})
     folder = root / "exploration" / "work"
     catalog = datasets.catalog(config)
     article = ""
@@ -79,22 +100,45 @@ def investigate(root, config, history, packet, ask, key, live):
         prior = [r["branches"][name] for r in history[-2:] if name in r.get("branches", {})]
         phase = "discover" if not prior else ("attack" if len(history) % 2 else "refine")
         task = dict(shared, branch=name, phase=phase, own_history=prior, manuscript=article, catalog=catalog)
+        if name == "rival" and state["challenger"]:
+            task["assignment"] = state["challenger"]
+            task["previous_comparison"] = history[-1]["questions"]["focus"]["comparison"]
         if name == "transfer" and history and history[-1].get("applications"):
             app = history[-1]["applications"]
             task["application_leads"] = app["selected"]
             task["application_question"] = app["review"]["next"]
         return _cached(folder, key, "branch", task, name, ask, lambda r: validate_branch(r, task))
 
-    with ThreadPoolExecutor(max_workers=count) as pool:
+    creative = dict(shared, **state)
+    with ThreadPoolExecutor(max_workers=count + 1) as pool:
+        proposed = pool.submit(_cached, folder, key, "questioner", creative, "questioner", ask,
+                               lambda r: questions.validate_ideas(r, creative))
         reports = dict(zip(names, pool.map(work, names)))
+        ideas = proposed.result()
     check(len({r["hypothesis"].strip().casefold() for r in reports.values()}) == count,
           "Branches collapsed onto the same hypothesis")
     downloads = datasets.requested(config, reports, live)
-    task = dict(shared, branches=reports, previous_story=history[-1].get("synthesis") if history else None,
+    investigation = dict(creative, proposals=ideas, branches=reports, available=packet["available"])
+    review = _cached(folder, key, "investigator", investigation, "investigator", ask,
+                     lambda r: questions.validate_review(r, investigation))
+    batch = questions.choose(creative, ideas, review)
+    focus = batch["focus"]
+    shared["question"] = focus["working"]["question"]
+    task = dict(shared, branches=reports, focus=focus, ranked_questions=batch["review"], proposals=ideas,
+                previous_story=history[-1].get("synthesis") if history else None,
                 data_status={k: v["status"] for k, v in downloads.items()})
+    alternative = focus["challenger"]["question"] if focus["action"] == "REFRAME" else None
+    fixed = shared["question"]
+    if focus["action"] == "SEED" and focus["working"]["id"] == "original" and not cfg.get("question"):
+        # A writing brief can be a list of instructions. Never promote it to a paper question.
+        task["infer_question"] = True
+        fixed = None
     story = _cached(folder, key, "synthesis", task, "synthesis", ask,
-                    lambda s: validate_story(s, reports, shared["results"]))
-    return dict(branches=reports, synthesis=story, datasets=downloads)
+                    lambda s: validate_story(s, reports, shared["results"], fixed, alternative))
+    if task.get("infer_question"):
+        focus = dict(focus, working=dict(id="original", question=story["question"]))
+    batch["focus"] = questions.reconcile(focus, story)
+    return dict(branches=reports, synthesis=story, datasets=downloads, questions=batch)
 
 
 def guard(packet, decision):
@@ -104,8 +148,13 @@ def guard(packet, decision):
     if decision["verdict"] == "EXPLORE":
         return
     reason = None
+    focus = packet.get("focus", {})
     if packet["round"] == 1:
         reason = "Stress-test the independent directions before consolidating."
+    elif focus.get("action") in ("PIVOT", "REFRAME"):
+        reason = "Stress-test the revised working question before consolidating."
+    elif focus.get("challenger") and (decision["stop"] or focus["action"] != "RETEST"):
+        reason = "Investigate the assigned alternative before consolidating."
     elif any(packet["branches"][k]["status"] == "ACTIVE" for k in active):
         reason = "A coherent branch still has analytical work to do."
     elif active and decision["stop"]:
@@ -155,13 +204,21 @@ def fixture(role, task):
         roles = {"mechanism": dict(role="CORE", why="Shared access defines the decision to certify."),
                  "rival": dict(role="RIVAL", why="Discovery time alone could explain the difference."),
                  "transfer": dict(role="PARK", why="Revisit transfer after testing the mechanism.")}
-        return dict(question="When is resolving a tie unnecessary?", anchors=["joint", "leaf"],
+        story = dict(question=task.get("question", "When is resolving a tie unnecessary?"), anchors=["joint", "leaf"],
                     observed="Mean costs differ at equal completion.",
                     thesis="Shared access may eliminate the need to rank contenders.",
                     conflict="Earlier discovery can also lower cost.",
                     test="Match discovery histories and change reachability.",
                     reversal="If the effect disappears, investigate discovery instead.",
                     roles={k: roles[k] for k in task["branches"]})
+        if task.get("focus", {}).get("working", {}).get("id") == "r1-reframe" and "marginal" in task["results"]:
+            story.update(observed="Two leading policies complete all campaigns. Marginal completes two of thirty.",
+                         anchors=["completed_joint", "completed_leaf", "marginal"],
+                         thesis="Reliable certification may depend on how search allocates effort across rivals.",
+                         conflict="Discovery alone could explain both the failures and the difference in speed.",
+                         test="Match discovery histories and compare completion under a common decision rule.",
+                         reversal="If completion then matches, investigate discovery first.")
+        return story
     name = task["branch"]
     title, hypothesis, work = {
         "mechanism": ("Shared access", "One action reaching both leaders could avoid ranking them.",
@@ -173,7 +230,11 @@ def fixture(role, task):
     }[name]
     change = dict(discover="Consider the simplest case.", attack="A third contender could defeat this.",
                   refine="Condition on ruling out every outside contender.")[task["phase"]]
+    assignment = task.get("assignment")
+    if assignment:
+        work = "Two of thirty completions would leave twenty-eight censored costs."
     return dict(title=title, hypothesis=hypothesis, work=work+" "+change, anchors=["joint", "leaf"],
+                **({"tested_id": assignment["id"]} if assignment else {}),
                 test="Compare matched instances.", payoff="Predict when ranking is wasted work.",
                 objection="Discovery is uncontrolled.", falsifier="No effect after matching.",
                 status="NEEDS_DATA", data=dict(kind="REUSE", source="DAG-Cert results",

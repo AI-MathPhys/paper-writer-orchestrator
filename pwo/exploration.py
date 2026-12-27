@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 
-from . import agents, ambition, applications, branches, evidence
+from . import agents, ambition, applications, branches, evidence, questions
 from .common import check, digest, manifest, read, strings, write
 
 
@@ -16,12 +16,14 @@ def fingerprint(root, config, mode, prior):
             digest(agents.SKILLS / "research-data.md"),
             *(manifest(agents.SKILLS / ("paper-" + r))
               for r in ("explorer", "story-pitch", "story-probe", "triage", "branch", "synthesis",
-                        "applications", "application-review"))]
+                        "applications", "application-review", "questioner", "investigator"))]
     return _hash(data)
 
 
 def fixture(role, packet):
     """The real public excerpt falls short of a causal claim, even after both extra rows."""
+    if role in ("questioner", "investigator"):
+        return questions.fixture(role, packet)
     if role in ("applications", "application-review"):
         return applications.fixture(role, packet)
     if role in ("branch", "synthesis"):
@@ -41,7 +43,7 @@ def fixture(role, packet):
                     consequence="Separate finding the winner from certifying the action.",
                     missing="Matched observations of discovery and certification costs by placement.")
     if role == "explorer":
-        return dict(question="When does sharing reachable outcomes reduce the cost of a decision?",
+        return dict(question=packet.get("question", "When does sharing reachable outcomes reduce the cost of a decision?"),
                     claim="Both leading policies certify every campaign at different mean costs.",
                     insight="Completion and search cost answer different questions.",
                     rival="Placement of the best terminal might explain the cost gap.",
@@ -172,10 +174,14 @@ def _publish(folder, history, mode, campaign):
                   **{k: last[k] for k in ("verdict", "fingerprint", "brief", "review", "panel",
                      "selected", "selected_id", "lead", "pending", "stop", "oral_case", "guards",
                      "branches", "synthesis", "datasets", "applications")})
+    if "questions" in last:
+        result["questions"] = last["questions"]
+        write(folder / "questions.md", questions.report(history))
     write(folder / "latest.json", result)
     write(folder / "branches.md", branches.report(history))
     applications.publish(folder, result["applications"], result["results"])
-    write(folder / "brief.md", "[Parallel directions](branches.md) · [Applications](applications.md)\n\n" +
+    write(folder / "brief.md", "[Ranked questions](questions.md) · [Parallel directions](branches.md) · "
+          "[Applications](applications.md)\n\n" +
           ambition.report(history, mode) +
           f"\n[Evidence and decisions]({campaign}/rounds.json)\n")
     return result
@@ -211,6 +217,7 @@ def screen(root, config, mode, providers, prior, rounds=3, retry=False, applicat
 
         if applications_only:
             packet["synthesis"] = history[-1]["synthesis"]
+            packet["question"] = packet["synthesis"]["question"]
             focus_path = path.parent / "focus.json"
             focus = read(focus_path) if focus_path.exists() else {}
             if focus.get("round") == history[-1]["round"] and focus.get("fingerprint") == key:
@@ -224,6 +231,9 @@ def screen(root, config, mode, providers, prior, rounds=3, retry=False, applicat
             return dict(mode=mode, tag="applications", verdict="REVIEWED", applications=app)
         directions = _with_focus(path.parent, history)
         research = branches.investigate(root, config, directions, packet, ask, key, mode != "fixture")
+        packet["focus"] = research["questions"]["focus"]
+        packet["original"] = packet["question"]
+        packet["question"] = packet["focus"]["working"]["question"]
         packet["synthesis"] = research["synthesis"]
         packet["branches"] = research["branches"]
         app = applications.plan(root, config, packet, directions, ask, key, mode != "fixture")
@@ -259,6 +269,8 @@ def screen(root, config, mode, providers, prior, rounds=3, retry=False, applicat
         judge = ask("triage", "triage", dict(packet, candidates=panel))
         unchanged = mode != "fixture" and prior.get("unchanged")
         decision = ambition.decide(packet, panel, judge, unchanged)
+        if packet["focus"]["guard"]:
+            decision["guards"].append(packet["focus"]["guard"])
         branches.guard(packet, decision)
         if decision["stop"]:
             # A fresh session gets the attempted tests and proposed limit, without peer votes.

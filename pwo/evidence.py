@@ -8,6 +8,7 @@ from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree as ET
 
+from . import __version__
 from .common import Stop, check, digest, nonempty, read, slug, strings, write
 
 
@@ -69,7 +70,7 @@ def copy_inputs(root, out, config):
 
 
 def fetch(url):
-    request = Request(url, headers={"User-Agent": "paper-writer-orchestrator/0.6.1"})
+    request = Request(url, headers={"User-Agent": f"paper-writer-orchestrator/{__version__}"})
     with urlopen(request, timeout=25) as response:
         return response.read(5_000_000)
 

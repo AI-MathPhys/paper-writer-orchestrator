@@ -44,6 +44,7 @@ The [routing table](../pwo/team.py) and [CLI adapter](../pwo/agents.py) pin the 
 | Work | Assignment |
 |---|---|
 | Parallel mechanism, rival and transfer branches | GPT-6.3 Astra xhigh, Claude Fable 5.2 high and Gemini Neon high, respectively |
+| Creative questions and independent investigation | GPT-6.3 Astra high proposes and Claude Fable 5.2 high investigates and ranks |
 | Reconcile branches into one research question | GPT-6.3 Astra high |
 | Creative application proposals and independent relevance review | GPT-6.3 Astra high proposes and Gemini Neon high reviews |
 | Short scientific argument | GPT-6.3 Astra high |

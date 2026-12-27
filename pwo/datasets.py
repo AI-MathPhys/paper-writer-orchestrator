@@ -9,6 +9,7 @@ import sqlite3
 from urllib.parse import urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 
+from . import __version__
 from .common import Stop, check, digest, nonempty, slug
 
 CACHE = Path(__file__).resolve().parents[1] / "local" / "public-data"
@@ -24,7 +25,7 @@ class DirectOnly(HTTPRedirectHandler):
 
 
 def _open(url):
-    request = Request(url, headers={"User-Agent": "paper-writer-orchestrator/0.6",
+    request = Request(url, headers={"User-Agent": f"paper-writer-orchestrator/{__version__}",
                                     "Accept-Encoding": "identity"})
     return build_opener(DirectOnly()).open(request, timeout=60)
 

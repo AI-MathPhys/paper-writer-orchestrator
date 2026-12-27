@@ -93,6 +93,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
             check(not (experiments or full or resume or review_only), "Application review only")
         if applications_only or explore_only or not (full or resume or review_only):
             light = dict(explorer=routes["explorer"], probe=routes["math"], novelty="astra",
+                         questioner=routes["storyline"], investigator=routes["triage"],
                          mechanism=routes["math"], rival=routes["triage"], synthesis=routes["storyline"],
                          transfer="astra" if codex_only else "neon",
                          impact="astra" if codex_only else "neon", triage=routes["triage"])

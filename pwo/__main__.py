@@ -224,6 +224,12 @@ def main():
             if result["tag"] == "exploration":
                 print(path / "exploration/brief.md")
                 print(path / "exploration/branches.md")
+                if "questions" in result:
+                    focus = result["questions"]["focus"]
+                    print(path / "exploration/questions.md")
+                    print(focus["action"], "-", focus["working"]["question"])
+                    if focus["challenger"]:
+                        print("Rival investigation -", focus["challenger"]["question"])
                 print("Proposed story -", result["synthesis"]["thesis"])
                 if result["selected"]:
                     print("Next test -", result["selected"]["test"])
