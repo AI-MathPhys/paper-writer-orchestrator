@@ -16,7 +16,10 @@ PANEL = ("novelty", "theory", "empirical")
 ROLES = ("engineer", "outline", "literature", "writer", *PANEL, "chair")
 FOCUSED = ("section", "reader", "alignment", "explorer", "story-pitch", "story-probe", "triage", "formalizer",
            "figure-director", "figure-maker", "figure-reviewer", "experimenter", "experiment-plan",
-           "risk", "math")
+           "risk", "math", "branch", "synthesis")
+RESEARCH = {"branch", "synthesis", "explorer", "story-pitch", "story-probe", "triage",
+            "experiment-plan", "experimenter", "engineer", "literature", "storyline",
+            "novelty", "empirical", "theory", "chair", "risk", "math"}
 MODELS = {
     "astra": ("codex", "gpt-6.3-astra", "high"),
     "astra-math": ("codex", "gpt-6.3-astra", "xhigh"),
@@ -123,6 +126,8 @@ def ask(role, source, context, provider, retry=False, *, images=()):
     if role == "figure-reviewer":
         check(len(images) == 1, "One rendered figure per review")
     skill = (SKILLS / f"paper-{role}" / "SKILL.md").read_text(encoding="utf-8")
+    if role in RESEARCH:
+        skill += "\n" + (SKILLS / "research-data.md").read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory(prefix="pwo-") as temp:
         work = Path(temp)
         if role == "section":

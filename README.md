@@ -6,13 +6,19 @@ A local Python workflow for turning experimental records into a LaTeX draft, gat
 
 ```mermaid
 flowchart TD
-  A[Previous decision + project brief] --> X[Short argument and rival explanation]
+  A[Question and measured results] --> M[Mechanism]
+  A --> RR[Competing explanation]
+  A --> TT[Transfer with existing data]
+  M --> B0[One thesis, rival explanations and decisive test]
+  RR --> B0
+  TT --> B0
+  B0 --> X[Short argument and rival explanation]
   X --> W[Independent novelty and impact pitches]
   W --> Y{Can a stronger result fit this story?}
   Y -->|Yes| T1[Open a measurement or attack the prediction]
-  T1 --> X
+  T1 --> A
   Y -->|New data required| Z[Save the decisive test and retain open ideas]
-  Z -->|New evidence| X
+  Z -->|New evidence| A
   Y -->|Dispersion or model limit| C1{Can another reviewer overturn the stop?}
   C1 -->|Yes| T1
   C1 -->|No, case too weak| Z1[Pause without drafting]
@@ -48,6 +54,10 @@ flowchart TD
 ```
 
 ## Decide whether to draft
+
+**v0.6 explores three independent research directions in parallel.** Each branch works out a prediction, checks its own argument in the next round and revises it when new measurements arrive. A separate reviewer chooses one central thesis, explains where each direction fits and identifies the result that would change the story. See `exploration/branches.md` and the [research workflow](docs/exploration-and-lean.md).
+
+The team prioritizes existing literature, public datasets, simulations and offline replay. Live projects may [collect public data](docs/exploration-and-lean.md#public-data-and-computational-scope) from their catalog automatically within a shared 100 GB limit. No new physical experiments are requested.
 
 Start with `python -m pwo explore local/example` after initialization. The goal is a single result with the novelty and impact of an outstanding oral presentation. Independent storyline reviewers propose what would make the paper much more consequential, who would benefit and how to prove them wrong. The team pursues one question at a time. If the decisive data are missing, it tries constructions and counterexamples before asking for a measurement.
 

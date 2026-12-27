@@ -36,6 +36,7 @@ class StopRules(unittest.TestCase):
         display = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
         self.addCleanup(display.close)
         result = dict(tag="exploration", mode="fixture", verdict="EXPLORE", stop=None,
+                      synthesis=dict(thesis="A mathematical direction"),
                       selected=dict(test="Compare A⁵B⁵ with A⁵C⁵ at fixed Δ."))
         with patch("sys.stdout", display), patch("sys.argv", ["pwo", "explore", "example"]), \
                 patch("pwo.__main__.run", return_value=result):
@@ -179,7 +180,9 @@ class Integration(unittest.TestCase):
         challenges = []
 
         def respond(role, folder, packet, provider, retry):
-            if role == "explorer":
+            if role == "branch":
+                return dict(exploration.fixture(role, packet), status="EXHAUSTED")
+            if role in ("synthesis", "explorer"):
                 return exploration.fixture(role, packet)
             idea = proposal(anchors=["joint"])
             if packet["round"] == 1:

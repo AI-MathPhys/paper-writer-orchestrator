@@ -91,11 +91,12 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
         screened = None
         if explore_only or not (full or resume or review_only):
             light = dict(explorer=routes["explorer"], probe=routes["math"], novelty="astra",
+                         mechanism=routes["math"], rival=routes["triage"], synthesis=routes["storyline"],
+                         transfer="astra" if codex_only else "neon",
                          impact="astra" if codex_only else "neon", triage=routes["triage"])
             if live:
                 check(codex_only or allow_agy, "Use --allow-agy for the mixed exploration panel or --codex-only")
-                for provider in set(light.values()):
-                    check(provider != "agy" or allow_agy, "Confirm your account with --allow-agy")
+                for provider in set(map(agents.family, light.values())):
                     agents.auth(provider)
             if experiments:
                 agents.preflight(routes, allow_agy)

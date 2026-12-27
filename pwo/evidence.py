@@ -69,7 +69,7 @@ def copy_inputs(root, out, config):
 
 
 def fetch(url):
-    request = Request(url, headers={"User-Agent": "paper-writer-orchestrator/0.5"})
+    request = Request(url, headers={"User-Agent": "paper-writer-orchestrator/0.6"})
     with urlopen(request, timeout=25) as response:
         return response.read(5_000_000)
 

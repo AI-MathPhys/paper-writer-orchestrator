@@ -76,6 +76,9 @@ def main():
     parser = argparse.ArgumentParser(description="Run isolated, evidence-grounded writing cycles.")
     commands = parser.add_subparsers(required=True, dest="command")
     commands.add_parser("doctor")
+    collect = commands.add_parser("collect", help="Cache a catalogued public research dataset")
+    collect.add_argument("root", type=Path)
+    collect.add_argument("dataset")
     visual = commands.add_parser("figures", help="Direct, render and review a paper's figures")
     visual.add_argument("root", type=Path)
     visual.add_argument("output", type=Path)
@@ -142,6 +145,10 @@ def main():
         if flag in {"live", "codex-only", "allow-agy", "experiments", "retry"}:
             explore.add_argument("--" + flag, action="store_true", help=description)
     args = parser.parse_args()
+    if args.command == "collect":
+        from . import datasets
+        print(json.dumps(datasets.collect(read(args.root / "project.json"), args.dataset), indent=2))
+        return 0
     if args.command == "figures":
         from . import figures
         check(not args.recheck or args.live, "Rechecking requires --live")
@@ -207,6 +214,8 @@ def main():
             print(f"{path.name} {result['tag']} {result['verdict']} {result['mode']}")
             if result["tag"] == "exploration":
                 print(path / "exploration/brief.md")
+                print(path / "exploration/branches.md")
+                print("Proposed story -", result["synthesis"]["thesis"])
                 if result["selected"]:
                     print("Next test -", result["selected"]["test"])
                 if result["stop"]:

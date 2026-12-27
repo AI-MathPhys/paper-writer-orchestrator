@@ -57,14 +57,19 @@ class Research(unittest.TestCase):
             self.assertEqual(result["verdict"], "NEEDS_EVIDENCE")
             self.assertEqual(result, run(self.root, live=True, allow_agy=True))
             panel = ["explorer", "story-pitch", "story-pitch", "triage"]
-            self.assertEqual(roles, panel * 3 + (["story-probe"] + panel) * 2)
+            branch = ["branch"] * 3 + ["synthesis"]
+            self.assertEqual(roles, (branch + panel) * 3 + (branch + ["story-probe"] + panel) * 2)
             write(self.root / "inputs/new.json", {"observation": 1})
             self.assertNotEqual(result["fingerprint"], run(self.root, live=True, allow_agy=True)["fingerprint"])
 
     def test_disallow_invented_or_repeated_measurement(self):
         data = exploration.fixture("explorer", {"new": ""})
         data["anchors"] = ["unknown"]
-        with patch("pwo.agents.auth"), patch("pwo.agents.ask", return_value=data):
+        def respond(role, folder, packet, provider, retry):
+            if role == "explorer":
+                return data
+            return exploration.fixture(role, packet)
+        with patch("pwo.agents.auth"), patch("pwo.agents.ask", side_effect=respond):
             with self.assertRaisesRegex(Stop, "Ungrounded"):
                 run(self.root, live=True, allow_agy=True)
         self.cfg["exploration"]["leads"]["marginal"] = self.cfg["metrics"]["joint"]
@@ -77,7 +82,8 @@ class Research(unittest.TestCase):
 
         with patch("pwo.agents.ask", side_effect=respond):
             screened = exploration.screen(self.root, self.cfg, "live",
-                                          dict.fromkeys(("explorer", "novelty", "impact", "triage", "probe"), "codex"),
+                                          dict.fromkeys(("explorer", "novelty", "impact", "triage", "probe",
+                                                         "mechanism", "rival", "transfer", "synthesis"), "codex"),
                                           {"unchanged": True, "tasks": ["Study relocation"]}, rounds=5)
         self.assertEqual(screened["verdict"], "NEEDS_EVIDENCE")
         self.assertIn("open blockers", " ".join(screened["guards"]))

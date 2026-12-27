@@ -6,7 +6,23 @@ Aim for the novelty and significance of an exceptional conference oral while kee
 
 For example, the [public excerpt](../examples/commuting/inputs/source.md) shows that two policies certified the same number of decisions at different average costs. A stronger question is whether a search policy can ignore a near tie when one first move reaches both contenders. Match discovery histories and change only which moves reach the contenders. If the savings persist without shared access, what else explains them? A third contender that can be excluded cheaply might remove the need to rank the leaders. This is a proposed mechanism. The aggregate data do not establish it.
 
+### Independent research branches
+
+Start with `python -m pwo explore local/pilot --live --allow-agy --rounds 2` after checking the provider accounts and sharing permissions. Use `--codex-only` in place of `--allow-agy` for separate sessions from a single provider. Each [research branch](../skills/paper-branch/SKILL.md) receives the same observations and only its own last two reports. It does substantive work in the first round. Later rounds alternate between attacking and refining the idea.
+
+| Branch | Assignment | Scientific task |
+|---|---|---|
+| Mechanism | Astra xhigh | Find a sharp condition or a mathematical separation. |
+| Rival | Fable high | Make the strongest competing explanation succeed in a worked example. |
+| Transfer | Gemini Neon high | Identify a new decision and test it with existing data or a computational model. |
+
+The default is three branches. Set `exploration.branches` to 2 for mechanism and rival alone. To explore an existing paper, set `exploration.manuscript` to a plain filename in `inputs/` ending in .tex, .txt or .md. Use up to 150 kB of main text. Only the branches receive the excerpt directly. Keep the numeric observations registered separately. An existing paper's claims are hypotheses for the reviewers to check.
+
+The [synthesis agent](../skills/paper-synthesis/SKILL.md) reads all three reports and the previous synthesis. It must select exactly one CORE argument and account for every other direction as SUPPORT, RIVAL or PARK. It describes the disagreement and proposes one test with a reversal criterion. The triage reviewer chooses the next action. A direction with unfinished analytical work prevents a scientific stop unless it is explicitly parked. Provisional calculations can be wrong. Check them independently before promoting any result.
+
 ### A round of exploration
+
+After the branches and their synthesis, the following calls challenge the proposed story.
 
 1. [Astra high](../skills/paper-explorer/SKILL.md) writes a research brief of up to 180 words. It states the best supported finding, its strongest rival and an adverse fact. It explains what changed since the previous round.
 2. Two [storyline reviewers](../skills/paper-story-pitch/SKILL.md) work independently. Astra high seeks a surprising mechanism, separation or prediction. Gemini Neon high asks whose decisions or capabilities could change. Each proposes a specific result, its payoff, one decisive test and a falsifier. They cite observations separately from their hypotheses.
@@ -40,11 +56,21 @@ python -m pwo run local/pilot --live --allow-agy
 
 Check provider accounts and permission to share the project before using the mixed profile. Replace `--allow-agy` with `--codex-only` for separate sessions from one model family. Standalone `explore` never writes a manuscript. A normal `run` screens first. Use `--full` only to explicitly bypass exploration. Resuming a manuscript review and reviewing an operator-supplied draft also bypass the screen.
 
-Each round uses four model calls, plus one for an analytical attempt when needed and one before a proposed stop. A call budget of one to eight rounds per invocation defaults to three. Hitting this limit simply saves the latest decision. A failure leaves every completed round on disk. Inspect `exploration/brief.md`, `exploration/latest.json` and the linked round history. A decision other than EXPLORE is reused until inputs, instructions, prior tasks or configuration change. Histories are separate for each source, brief, central question and provider profile.
+Each fresh round uses eight calls by default or seven with two branches. An analytical attempt adds one call when needed, and a proposed stop adds a final challenge. The budget of one to eight rounds per invocation defaults to three. Hitting this limit simply saves progress. Completed branches and syntheses are cached independently by input and provider profile so a failed sibling can be retried. Inspect `exploration/branches.md`, `exploration/brief.md`, `exploration/latest.json` and the linked round history. A decision other than EXPLORE is reused until inputs, instructions, prior tasks or configuration change. Histories are separate for each source, brief, central question and provider profile. The v0.6 research format starts a fresh history and preserves older archives.
 
 Set `exploration.headline` in [project.json](../examples/commuting/project.json) to the metric IDs for a two-minute research talk. Include the strongest baseline and relevant negative results. Add `exploration.context` for units and endpoint definitions. Define `exploration.leads` with distinct keys and CSV filters or JSON pointers. Without an explicit headline, the host shows all registered metrics. Promote a lead into `metrics` and the headline and remove it from `leads` before using it as paper evidence.
 
 For a new study, register reviewed commands and descriptions as described in the [experiment workflow](visual-workflow.md#assigned-models). Then use `python -m pwo explore local/pilot --live --allow-agy --experiments`. The three planners and Gemini implementer receive the previous selection when available. They may only select registered jobs. The host runs them before screening. Include the resulting metric in the headline or as a relevant lead so the panel can assess it. Repeating the invocation with this flag requests another execution.
+
+### Public data and computational scope
+
+Use [existing data](../skills/research-data.md), literature supplements, archived logs, simulations or mathematical examples. Never ask a person to acquire new measurements, run a physical experiment, recruit participants or validate in a lab. A high-value gated dataset may justify a request for local authentication or a manual download. Keep secrets in local credential management and out of project files and prompts.
+
+For an automatic download, add a `datasets` object to `project.json`. Each entry needs a short `description`, a direct public HTTPS `url`, a `citation` and applicable reuse `terms`. A lowercase `sha256` pin is optional. Use a small sufficient subset when possible. Only register files whose terms permit the intended use. The host supplies descriptions, citations and terms to the branch agents. A PUBLIC selection of a known ID triggers automatic acquisition on a live run. A new source without a catalog ID stays a research suggestion. To collect one directly, run `python -m pwo collect local/pilot dataset_id`.
+
+The [downloader](../pwo/datasets.py) accepts direct files on the listed public data hosts. It rejects credentials, query strings and redirects. It never executes or unpacks a download. Every project in the checkout shares a cache in `local/public-data/`, a SQLite transfer ledger and a cumulative 100,000,000,000-byte download ceiling. Failed partial transfers count. Reuse of an intact cached URL costs zero bytes. Disk space can impose a lower limit. The ceiling applies to the host downloader. Separately authorized experiment programs and manually provided files are outside the downloader.
+
+Read receipts and transfer failures in `exploration/latest.json` under `datasets`. A cached dataset is input material. To make evidence available, analyze it offline and register the resulting metrics. A missing source or failed transfer does not establish a model limit.
 
 ## One proof library per paper
 

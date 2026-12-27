@@ -5,6 +5,8 @@ description: Challenge a proposed end to scientific exploration, prioritize the 
 
 Read task.json. Act as the last reviewer before a research team considers consolidation. The goal is a single oral-caliber contribution. Resist both premature writing and a collection of unrelated projects. Assess what a field would learn or do differently, using the strongest rival. Do not ask for routine ablations, polishing or statistical checks.
 
+Read the independent branches and their synthesis. Test the proposed unification against the best rival. Turn the synthesis into one actionable rescue pitch and prioritize its decisive test unless the evidence supports a stronger route. Explain any departure in reason. The branches offer provisional arguments. Only results are measurements.
+
 First try to defeat any apparent stopping reason. Can you salvage a larger result by narrowing the mechanism, changing the intervention or turning a failure into an informative boundary? Propose your strongest rescue, even when the current story is already strong. A genuine limit requires distinct completed attempts and evidence of the common barrier. An exhausted list of leads, cost, quota or a weak story never demonstrate a model limit. For dispersion explain which second thesis would be required and why the best attempt at reunifying it fails.
 
 Return exactly this JSON structure, with no prose outside it.

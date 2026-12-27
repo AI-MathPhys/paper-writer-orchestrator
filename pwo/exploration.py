@@ -3,8 +3,8 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 
-from . import agents, ambition, evidence
-from .common import check, manifest, read, strings, write
+from . import agents, ambition, branches, evidence
+from .common import check, digest, manifest, read, strings, write
 
 
 def _hash(data):
@@ -13,13 +13,16 @@ def _hash(data):
 
 def fingerprint(root, config, mode, prior):
     data = [config, manifest(root / "inputs"), mode, prior, agents.MODELS,
+            digest(agents.SKILLS / "research-data.md"),
             *(manifest(agents.SKILLS / ("paper-" + r))
-              for r in ("explorer", "story-pitch", "story-probe", "triage"))]
+              for r in ("explorer", "story-pitch", "story-probe", "triage", "branch", "synthesis"))]
     return _hash(data)
 
 
 def fixture(role, packet):
     """The real public excerpt falls short of a causal claim, even after both extra rows."""
+    if role in ("branch", "synthesis"):
+        return branches.fixture(role, packet)
     new = packet["new"]
     if role == "story-probe":
         work = {
@@ -80,7 +83,7 @@ def _selector(spec):
 
 def _campaign(config, mode):
     # Never carry a private pitch between provider profiles or unrelated questions.
-    return _hash(["story-v1", mode, config.get("source"), config["brief"],
+    return _hash(["story-v2", mode, config.get("source"), config["brief"],
                   config.get("exploration", {}).get("question")])
 
 
@@ -89,6 +92,9 @@ def handoff(screened, metrics):
     brief = screened["brief"]
     results = {k: v for k, v in screened["results"].items() if k in metrics}
     out = dict(question=brief["question"], results=results)
+    story = screened.get("synthesis")
+    if story and set(story["anchors"]) <= results.keys():
+        out.update(question=story["question"], observation=story["observed"])
     if set(brief["anchors"]) <= results.keys():
         out.update({k: brief[k] for k in ("claim", "insight", "rival", "adverse")})
     return out
@@ -144,9 +150,12 @@ def _publish(folder, history, mode, campaign):
     result = dict(mode=mode, tag="exploration", rounds=len(history), campaign=campaign,
                   results={k: [v["label"], v["raw"]] for k, v in last["results"].items()},
                   **{k: last[k] for k in ("verdict", "fingerprint", "brief", "review", "panel",
-                     "selected", "selected_id", "lead", "pending", "stop", "oral_case", "guards")})
+                     "selected", "selected_id", "lead", "pending", "stop", "oral_case", "guards",
+                     "branches", "synthesis", "datasets")})
     write(folder / "latest.json", result)
-    write(folder / "brief.md", ambition.report(history, mode) +
+    write(folder / "branches.md", branches.report(history))
+    write(folder / "brief.md", "[Parallel directions and synthesis](branches.md)\n\n" +
+          ambition.report(history, mode) +
           f"\n[Evidence and decisions]({campaign}/rounds.json)\n")
     return result
 
@@ -174,6 +183,9 @@ def screen(root, config, mode, providers, prior, rounds=3, retry=False):
                 return fixture(role, task)
             return agents.ask(role, folder, task, providers[route], retry)
 
+        research = branches.investigate(root, config, history, packet, ask, key, mode != "fixture")
+        packet["synthesis"] = research["synthesis"]
+        packet["branches"] = research["branches"]
         if (not packet["fresh"] and packet["previous"].get("selected") and
                 history[-1]["verdict"] in ("EXPLORE", "NEEDS_EVIDENCE")):
             approaches = ("construct", "attack", "reframe")
@@ -203,6 +215,7 @@ def screen(root, config, mode, providers, prior, rounds=3, retry=False):
         judge = ask("triage", "triage", dict(packet, candidates=panel))
         unchanged = mode != "fixture" and prior.get("unchanged")
         decision = ambition.decide(packet, panel, judge, unchanged)
+        branches.guard(packet, decision)
         if decision["stop"]:
             # A fresh session gets the attempted tests and proposed limit, without peer votes.
             challenge = ask("story-pitch", "probe", dict(packet, lens="challenge",
@@ -213,7 +226,7 @@ def screen(root, config, mode, providers, prior, rounds=3, retry=False):
         check(key == fingerprint(root, config, mode, prior), "Exploration inputs changed")
         history.append(dict(round=packet["round"], fingerprint=key, brief=brief, review=judge,
                             new=packet["new"], results=metrics, panel=panel, probe=packet["probe"],
-                            providers=providers if mode != "fixture" else {}, **decision))
+                            providers=providers if mode != "fixture" else {}, **research, **decision))
         write(path, history)
         result = _publish(folder, history, mode, campaign)
         if result["verdict"] != "EXPLORE":
