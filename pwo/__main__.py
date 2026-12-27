@@ -70,6 +70,9 @@ def feedback(args):
 
 
 def main():
+    # Redirected Windows output may otherwise fail after a successful mathematical review.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
     parser = argparse.ArgumentParser(description="Run isolated, evidence-grounded writing cycles.")
     commands = parser.add_subparsers(required=True, dest="command")
     commands.add_parser("doctor")

@@ -1,10 +1,12 @@
 """Check scientific stops independently of generated prose and any live account."""
+import io
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from pwo import ambition, exploration, team
+from pwo.__main__ import main
 from pwo.common import Stop, read, write
 from pwo.cycle import initialize, run
 
@@ -29,6 +31,17 @@ class StopRules(unittest.TestCase):
 
     def decide(self, **kw):
         return ambition.decide(self.packet, self.panel, self.judge, **kw)
+
+    def test_mathematical_pitch_survives_redirected_windows_output(self):
+        display = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+        self.addCleanup(display.close)
+        result = dict(tag="exploration", mode="fixture", verdict="EXPLORE", stop=None,
+                      selected=dict(test="Compare A⁵B⁵ with A⁵C⁵ at fixed Δ."))
+        with patch("sys.stdout", display), patch("sys.argv", ["pwo", "explore", "example"]), \
+                patch("pwo.__main__.run", return_value=result):
+            self.assertEqual(main(), 0)
+        display.flush()
+        self.assertIn(result["selected"]["test"], display.buffer.getvalue().decode("utf-8"))
 
     def test_even_unanimous_enthusiasm_cannot_end_the_first_round(self):
         self.packet.update(round=1, tested=[], new="")
