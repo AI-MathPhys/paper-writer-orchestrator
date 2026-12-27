@@ -59,14 +59,14 @@ class Workspace(unittest.TestCase):
             draft = demo.reply("writer")
             draft["sections"][0]["paragraphs"].append(bad)
             with self.assertRaises(Stop):
-                paper.render(self.snap, draft, self.metrics, self.refs)
+                paper.render(self.snap, draft, self.metrics, self.refs, self.cfg.get("chart"))
 
     def test_tex_data_and_proof_ledger(self):
         draft = demo.reply("writer")
         draft["sections"][0]["proofs"] = [
             {"kind": "lemma", "id": "test", "statement": "Identity",
              "formula": r"x \le x", "proof": r"Reflexivity \input{hidden}"}]
-        self.assertEqual(paper.render(self.snap, draft, self.metrics, self.refs), ["test"])
+        self.assertEqual(paper.render(self.snap, draft, self.metrics, self.refs, self.cfg.get("chart")), ["test"])
         self.assertNotIn(r"\input{hidden}", (self.snap / "main.tex").read_text())
         with self.assertRaises(Stop):
             paper.formula(r"\input{hidden}")
@@ -74,10 +74,11 @@ class Workspace(unittest.TestCase):
     def test_table_or_raw_drift(self):
         evidence.capture(self.root, self.snap, self.cfg, "0001", False)
         out = self.snap / "paper"
-        paper.render(out, demo.reply("writer"), self.metrics, self.refs, self.cfg["chart"])
+        paper.render(out, demo.reply("writer"), self.metrics, self.refs, self.cfg.get("chart"),
+                     self.cfg["tables"])
         paper.verify_inputs(self.snap, self.cfg)
         file = out / "main.tex"
-        write(file, file.read_text().replace("181.20", "198.20"))
+        write(file, file.read_text().replace(" & 30", " & 31"))
         with self.assertRaisesRegex(Stop, "Table"):
             paper.verify_inputs(self.snap, self.cfg)
         path = self.snap / "evidence/raw/benchmark.csv"

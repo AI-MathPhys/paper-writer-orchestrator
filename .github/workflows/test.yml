@@ -28,3 +28,5 @@ jobs:
           python -m pwo run local/first local/second --jobs 2
           python -m pwo verify local/first
           python -m pwo verify local/second
+          python -m pwo feedback local/first --section abstract
+          python -m pwo feedback local/second --section figures

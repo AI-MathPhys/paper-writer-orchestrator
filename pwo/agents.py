@@ -88,12 +88,18 @@ def invoke(provider, prompt, cwd, retry=False, timeout=900):
 
 def ask(role, source, context, provider, retry=False):
     """No transcript sharing. Panel members never receive private planning context."""
-    check(role in ROLES, "Unknown role")
+    check(role in (*ROLES, "section"), "Unknown role")
     check(role not in PANEL or not context, "Panel must be blind")
     skill = (SKILLS / f"paper-{role}" / "SKILL.md").read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory(prefix="pwo-") as temp:
         work = Path(temp)
-        for name in ["evidence", "paper"]:
+        if role == "section":
+            skill += "\n" + context["style"] + "\n## Assigned rubric\n" + context["rubric"]
+            context = context["task"]
+        elif role in ("writer", "outline"):
+            skill += "\n" + context["guide"]["STYLE"] + "\n" + context["guide"]["RUBRICS"]
+            context = {k: v for k, v in context.items() if k != "guide"}
+        for name in ([] if role == "section" else ["evidence", "paper"]):
             if (source / name).is_dir() and (name != "paper" or role in (*PANEL, "chair")):
                 shutil.copytree(source / name, work / name)
         if context:

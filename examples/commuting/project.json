@@ -61,16 +61,64 @@
         "policy": "growing_best_leaf"
       },
       "column": "n_campaigns",
-      "label": "Campaigns per method",
+      "label": "Best-Leaf campaigns",
       "digits": 0
+    },
+    "runs_joint": {
+      "file": "benchmark.csv",
+      "where": {
+        "suite": "1A_commuting_scaling",
+        "depth": 10,
+        "policy": "growing_cd_joint"
+      },
+      "column": "n_campaigns",
+      "label": "CD-Joint campaigns",
+      "digits": 0
+    },
+    "joint_lo": {
+      "file": "benchmark.csv",
+      "where": {
+        "suite": "1A_commuting_scaling",
+        "depth": 10,
+        "policy": "growing_cd_joint"
+      },
+      "column": "evals_ci95_lo",
+      "label": "Growing CD-Joint lower evaluation limit",
+      "digits": 2
+    },
+    "joint_hi": {
+      "file": "benchmark.csv",
+      "where": {
+        "suite": "1A_commuting_scaling",
+        "depth": 10,
+        "policy": "growing_cd_joint"
+      },
+      "column": "evals_ci95_hi",
+      "label": "Growing CD-Joint upper evaluation limit",
+      "digits": 2
+    },
+    "leaf_lo": {
+      "file": "benchmark.csv",
+      "where": {
+        "suite": "1A_commuting_scaling",
+        "depth": 10,
+        "policy": "growing_best_leaf"
+      },
+      "column": "evals_ci95_lo",
+      "label": "Growing Best-Leaf lower evaluation limit",
+      "digits": 2
+    },
+    "leaf_hi": {
+      "file": "benchmark.csv",
+      "where": {
+        "suite": "1A_commuting_scaling",
+        "depth": 10,
+        "policy": "growing_best_leaf"
+      },
+      "column": "evals_ci95_hi",
+      "label": "Growing Best-Leaf upper evaluation limit",
+      "digits": 2
     }
-  },
-  "chart": {
-    "keys": [
-      "joint",
-      "leaf"
-    ],
-    "caption": "Restricted mean evaluations per campaign at depth ten."
   },
   "references": {
     "dag": {
@@ -94,6 +142,50 @@
     "novelty": "codex",
     "theory": "codex",
     "empirical": "codex",
-    "chair": "codex"
-  }
+    "chair": "codex",
+    "section": "codex"
+  },
+  "tables": [
+    {
+      "columns": [
+        "Policy",
+        "Certified/total",
+        "Mean evaluations",
+        "95% interval"
+      ],
+      "rows": {
+        "Growing CD-Joint": [
+          {
+            "ratio": [
+              "completed_joint",
+              "runs_joint"
+            ]
+          },
+          "joint",
+          {
+            "interval": [
+              "joint_lo",
+              "joint_hi"
+            ]
+          }
+        ],
+        "Growing Best-Leaf": [
+          {
+            "ratio": [
+              "completed_leaf",
+              "runs"
+            ]
+          },
+          "leaf",
+          {
+            "interval": [
+              "leaf_lo",
+              "leaf_hi"
+            ]
+          }
+        ]
+      },
+      "caption": "Initial-action certification and restricted mean evaluations per campaign on the depth-ten synthetic commuting graph. Each reported interval describes a single policy mean."
+    }
+  ]
 }

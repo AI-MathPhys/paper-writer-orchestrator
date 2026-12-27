@@ -1,11 +1,13 @@
 """Run with python -m pwo from the checkout."""
 import argparse
+import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 
+from . import agents, editorial
 from .agents import auth
 from .common import Stop, check, git, manifest, read
 from .cycle import initialize, run
@@ -23,6 +25,33 @@ def verify(root, cycle):
     print(f"{root.name} {tag} verified")
 
 
+def feedback(args):
+    root = args.root.resolve()
+    cycle = args.cycle or read(root / "state.json")["last"]["cycle"]
+    verify(root, cycle)
+    folder = root / "cycles" / cycle
+    snapshot = folder / "snapshot"
+    check((snapshot / "editorial/input.json").is_file(), "Select a cycle created with section reviews")
+    check(not args.draft or args.live, "Use --live to review workspace draft.json")
+    check(not args.codex_only or args.live, "Use --live for model calls")
+    items = editorial.targets(snapshot, read(root / "draft.json") if args.draft else None)
+    key = args.section
+    if key is None:
+        print("Available sections - " + ", ".join(items))
+        return
+    check(key in items, "Unknown section. Choose from " + ", ".join(items))
+    if args.live:
+        routes = read(root / "project.json")["providers"]
+        provider = "codex" if args.codex_only else routes.get("section", routes["empirical"])
+        check(provider != "agy" or args.allow_agy, "Confirm your account with --allow-agy")
+        auth(provider)
+        row = agents.ask("section", snapshot, items[key], provider)
+    else:
+        print("Saved review - " + read(folder / "run.json")["mode"])
+        row = read(folder / "editorial" / f"{key}.json")
+    print(json.dumps(editorial.validate_report(key, row), indent=2))
+
+
 def main():
     parser = argparse.ArgumentParser(description="Run isolated, evidence-grounded writing cycles.")
     commands = parser.add_subparsers(required=True, dest="command")
@@ -32,6 +61,14 @@ def main():
     verify_cmd = commands.add_parser("verify")
     verify_cmd.add_argument("root", type=Path)
     verify_cmd.add_argument("--cycle")
+    review = commands.add_parser("feedback", help="List, read or independently recheck one section")
+    review.add_argument("root", type=Path)
+    review.add_argument("--cycle")
+    review.add_argument("--section", help="Omit to list targets")
+    review.add_argument("--live", action="store_true", help="Request fresh feedback without changing state")
+    review.add_argument("--draft", action="store_true", help="Review workspace draft.json with frozen evidence")
+    review.add_argument("--codex-only", action="store_true")
+    review.add_argument("--allow-agy", action="store_true")
     execute = commands.add_parser("run")
     execute.add_argument("projects", type=Path, nargs="+")
     execute.add_argument("--jobs", type=int, default=1, choices=range(1, 5))
@@ -63,6 +100,9 @@ def main():
         return 0
     if args.command == "verify":
         verify(args.root, args.cycle)
+        return 0
+    if args.command == "feedback":
+        feedback(args)
         return 0
 
     options = vars(args).copy()

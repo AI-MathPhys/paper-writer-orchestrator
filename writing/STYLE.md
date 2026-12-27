@@ -1,0 +1,18 @@
+# AI-MathPhys manuscript style
+
+Write for a scientist who knows the field and has never seen this project. By the end of the introduction the reader should be able to say what was difficult, why existing approaches left a question open, and what they can now understand or do. State that contribution in one sentence before outlining. Use it to decide which results and figures earn space. A negative finding, an equivalence or a newly identified limit can be the contribution.
+
+## Prose
+
+- Make the article self-contained. Define concepts, assumptions and the decision of interest in the text. Give credit through verified citations to the relevant literature. Never refer to chats, earlier drafts, author notes, reviews, files, project instructions, or changes since a previous version. Describe data provenance in scholarly terms. Keep internal filenames and audit trails outside the article.
+- Open with a concrete question or observation. Give each paragraph one job. Start from something the reader knows, introduce one idea, then explain why it changes the next question. Let the argument set the rhythm. Cut promotional claims, generic openings, stock transitions, repeated summaries, and lists of disconnected achievements.
+- Explain the intuition before an equation. Define symbols on first use and keep them consistent. After a display, translate the result into words. Move derivations, long lists of estimates and secondary analyses to the appendix or a table. In prose, use the few quantities that change the interpretation.
+- Explain the insight a comparison permits. Describe what the strongest appropriate baseline can show under comparable conditions, where it falls short, and when it ties or wins. State what uncertainty and alternative explanations remain. Never claim priority, generality or a new mechanism without support. Never invent a missing comparator, domain, procedure, proof, result or citation.
+
+## Shape
+
+Use a roughly 150-word abstract and four numbered main sections in order. Introduction embeds the essential literature. Methods develops the general framework. Experiments tests it, with one subsection per main finding. Discussion interprets the results and gives the outlook. Keep the main text, figures and tables within nine pages. Cut secondary material before compressing the typography. Follow with references, Extended related work, Extended theory, Reproducibility and any further supplementary sections.
+
+## Visuals
+
+Decide what the reader should learn from the lead figure before drafting. Keep a figure only when it helps answer a question. Choose a table for exact lookups. Give every display a self-contained caption and interpret it in the text. Use legible vector graphics and direct labels. Use consistent units, visual encodings and table type across the article. Figure lettering should sit just below caption size at final placement. Reduce columns, wrap labels or split tables before text becomes small. Review rendered pages at reading size.

@@ -5,6 +5,15 @@ description: Draft or revise a scientific article using the paper orchestrator's
 
 Use task.json and evidence. Follow the outline, carry forward supported prior work and respond to blockers with actual new evidence or a narrower conclusion. Explain the decision, design, comparator, uncertainty, negative results and limits. Attribute existing work. Distinguish retrospective analyses from new measurements. Never report proposed work as completed. Write publication prose without scaffolding, bullet labels or agent commentary.
 
-Return exactly {"title":"...","abstract":"...","sections":[{"heading":"...","paragraphs":["..."],"proofs":[]}]}. Supply complete paragraphs, no raw LaTeX, Markdown or HTML. In all text, every number must be a {{metric_key}} placeholder from evidence/metrics.json. Use words for non-quantitative identifiers, never literal digits. Include at least one metric and cite every registered reference with [@key]. No invented keys. The host generates the table, optional plot and bibliography.
+Follow the supplied style and rubrics. Use prior section feedback only when applicable. Start with the evidence, build the argument around the question and check the abstract against the finished findings. Do not expose the drafting process. If the sources cover only one study, say what that study can establish. Flag limitations naturally without inventing a literature or applications.
+
+Return an object with "title", "abstract", "sections" and "appendix". The latter two are arrays of section objects. Each section has "heading" and "paragraphs" (a nonempty list of strings). Use these exact headings in order.
+
+- sections = Introduction, Methods, Experiments, Discussion
+- appendix = Extended related work, Extended theory, Reproducibility, then optional additional sections
+
+In Experiments, use introductory paragraphs for the setup, then a "subsections" array with one {"heading":"finding in words","paragraphs":["..."]} per finding. In Reproducibility, include a "subsections" array with Data sources, Preprocessing, Quality control in order and optionally further subsections. Subsections are one level deep. An optional "equations" array contains {"formula":"x = y","explanation":"..."} entries following a section's paragraphs. Define the symbols and motivate the equation before using it. Do not put experimental values in formulas.
+
+Supply complete prose without raw LaTeX, Markdown or HTML. Bind every number in text to a {{metric_key}} placeholder from evidence/metrics.json. Use words for non-quantitative identifiers, never literal digits. Include at least one metric and cite every registered reference with [@key]. No invented keys. The host generates displays and bibliography. Refer to the supplied displays by the exact markers from task.json, e.g. [[table-1]] and [[figure]], in sentences interpreting them. The host substitutes the display name and number.
 
 Only when supported by a supplied proof may you include a proofs entry {"id":"lowercase_id","kind":"lemma","statement":"...","formula":"x \\le y","proof":"..."}. Kind can also be theorem. Formula is one TeX math expression without delimiters, with simple algebra and common Greek and comparison commands. Digits are allowed there for mathematical constants. Do not invent proofs to fill the field.

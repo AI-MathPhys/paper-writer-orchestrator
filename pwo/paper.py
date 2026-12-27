@@ -3,12 +3,13 @@ from decimal import Decimal
 import re
 import subprocess
 
-from .common import check, clean_env, nonempty, read, slug, write
+from .common import check, clean_env, nonempty, read, slug, strings, write
 from .evidence import extract
+from .editorial import validate
 
 ESCAPE = {c: "\\" + c for c in "#$%&_{}"}
 ESCAPE.update({"\\": r"\textbackslash{}", "~": r"\textasciitilde{}", "^": r"\textasciicircum{}"})
-MARK = re.compile(r"\{\{([a-z][a-z0-9_-]*)\}\}|\[@([a-z][a-z0-9_-]*)\]")
+MARK = re.compile(r"\{\{([a-z][a-z0-9_-]*)\}\}|\[@([a-z][a-z0-9_-]*)\]|\[\[(figure|table-\d+)\]\]")
 MATH = set(("alpha beta gamma delta epsilon varepsilon eta theta lambda mu nu pi rho sigma tau "
             "phi psi omega Delta Sigma Phi Psi Omega sqrt frac sum prod min max inf sup log exp "
             "le leq ge geq ne neq pm cdot times to in subset subseteq forall exists mathbb "
@@ -21,6 +22,7 @@ def escape(text):
 
 
 def formula(eq):
+    eq = eq.replace("\N{MINUS SIGN}", "-")
     check(re.fullmatch(r"[A-Za-z0-9 +/*=<>.,:()|^_{}\[\]\\-]+", eq)
           and all(x in MATH for x in re.findall(r"\\([A-Za-z]+)", eq))
           and not re.search(r"\\(?![A-Za-z])|\^\^", eq), "Unsupported formula")
@@ -45,7 +47,96 @@ def plot(metrics, keys):
     return "\n".join([r"\begin{tabular}{l l r}", *rows, r"\end{tabular}"])
 
 
-def render(paper, draft, metrics, refs, chart=None):
+def cell_keys(cell):
+    if isinstance(cell, str):
+        return [cell]
+    check(isinstance(cell, dict) and len(cell) == 1 and set(cell) <= {"interval", "ratio"},
+          "Use a metric key, interval or ratio in a table cell")
+    pair = next(iter(cell.values()))
+    check(strings(pair) and len(pair) == 2, "Expected a pair of metric keys")
+    return pair
+
+
+def cell_text(metrics, cell):
+    values = [metrics[k]["display"] for k in cell_keys(cell)]
+    if isinstance(cell, str):
+        return values[0]
+    if "interval" in cell:
+        check(Decimal(values[0]) <= Decimal(values[1]), "Reversed interval")
+        return "[" + ", ".join(values) + "]"
+    check(Decimal(values[1]) != 0, "Invalid denominator")
+    return "/".join(values)
+
+
+def split_tables(tables):
+    """Keep the row labels when splitting a wide comparison into groups of four values."""
+    for spec in tables:
+        if "columns" not in spec and "rows" not in spec:
+            yield spec
+            continue
+        columns, rows = spec.get("columns"), spec.get("rows")
+        check("keys" not in spec and strings(columns) and len(columns) >= 2
+              and len(set(columns)) == len(columns) and isinstance(rows, dict)
+              and 0 < len(rows) <= 12 and strings(list(rows)), "Check comparison table headers")
+        check(all(isinstance(cells, list) and len(cells) == len(columns) - 1 for cells in rows.values()),
+              "One entry per comparison cell required")
+        for start in range(0, len(columns) - 1, 4):
+            chunk = {name: keys[start:start + 4] for name, keys in rows.items()}
+            yield dict(spec, columns=[columns[0], *columns[start + 1:start + 5]], rows=chunk,
+                       keys=list(dict.fromkeys(k for cells in chunk.values() for cell in cells
+                                              for k in cell_keys(cell))))
+
+
+def display_plan(metrics, chart=None, tables=None):
+    """Use operator-approved measurements and split wide or long tables before typesetting."""
+    if tables is None:
+        keys = list(metrics)
+        tables = [{"caption": "Recorded measurements.", "keys": keys[i:i + 12]}
+                  for i in range(0, len(keys), 12)]
+    check(isinstance(tables, list), "Expected an array of tables")
+    tables = list(split_tables(tables))
+    plan = []
+    for i, spec in enumerate(tables + ([chart] if chart else []), 1):
+        is_chart = i > len(tables)
+        key = "figure" if is_chart else f"table-{i}"
+        keys = spec["keys"]
+        finding = spec.get("finding", 1)
+        check(isinstance(keys, list) and 0 < len(keys) <= (96 if "columns" in spec else 12)
+              and len(set(keys)) == len(keys)
+              and set(keys) <= set(metrics), f"Check or split rows for {key}")
+        check(nonempty(spec["caption"]) and type(finding) is int and finding > 0,
+              f"Missing caption or finding for {key}")
+        plan.append(dict(id=key, type="figure" if is_chart else "table",
+                         marker="[[" + key + "]]", keys=keys,
+                         caption=spec["caption"], finding=finding))
+        if not is_chart and "columns" in spec:
+            plan[-1].update(columns=spec["columns"], rows=spec["rows"])
+    check(set(metrics) == {k for d in plan for k in d["keys"]},
+          "Every declared metric needs a table or figure")
+    return plan
+
+
+def tabular(metrics, spec):
+    columns = spec.get("columns", ["Quantity", "Estimate"])
+    rows = spec.get("rows")
+    if rows is None:
+        lines = [(metrics[k]["label"], [k]) for k in spec["keys"]]
+    else:
+        lines = rows.items()
+    cells = [escape(label) + " & " + " & ".join(cell_text(metrics, cell) for cell in keys) + r"\\"
+             for label, keys in lines]
+    return "\n".join([r"\begin{tabular}{l" + "r" * (len(columns) - 1) + r"}\hline",
+                      " & ".join(map(escape, columns)) + r"\\\hline", *cells,
+                      r"\hline\end{tabular}"])
+
+
+def render(paper, draft, metrics, refs, chart=None, tables=None):
+    validate(draft)
+    plan = display_plan(metrics, chart, tables)
+    display_refs = {d["id"]: d["type"].title() + r"~\ref{" + d["id"] + "}" for d in plan}
+    mentioned = set()
+    check(all(d["finding"] <= len(draft["sections"][2]["subsections"]) for d in plan),
+          "Display refers to missing finding")
     paper.mkdir(parents=True, exist_ok=True)
     used, cited, proofs = set(), set(), []
     bindings = []
@@ -57,8 +148,12 @@ def render(paper, draft, metrics, refs, chart=None):
             plain = text[start:match.start()]
             if plain:
                 pieces.append(literal(plain))
-            key, ref = match.groups()
-            if key:
+            key, ref, display = match.groups()
+            if display:
+                check(display in display_refs, f"Unknown display {display}")
+                mentioned.add(display)
+                pieces.append(display_refs[display])
+            elif key:
                 check(key in metrics, f"Unbound metric {key}")
                 used.add(key)
                 pieces.append(metrics[key]["display"])
@@ -66,58 +161,77 @@ def render(paper, draft, metrics, refs, chart=None):
                 check(ref in refs, f"Unknown citation {ref}")
                 cited.add(ref)
                 pieces.append(r"\cite{" + ref + "}")
-            bindings.append({"location": location, "metric": key, "citation": ref})
+            bindings.append({"location": location, "metric": key, "citation": ref, "display": display})
             start = match.end()
         if text[start:]:
             pieces.append(literal(text[start:]))
         return "".join(pieces)
 
     def literal(s):
-        check("{{" not in s and "[@" not in s and "}}" not in s, "Malformed source marker")
+        check("{{" not in s and "[@" not in s and "}}" not in s and "[[" not in s, "Malformed source marker")
         check(not re.search(r"\d", s), "Bind numeric prose to a metric, including integers")
         return escape(s) if s.strip() else " "
 
-    tex = [r"\documentclass[11pt]{article}", r"\usepackage{amsmath,amssymb}",
+    tex = [r"\documentclass[11pt]{article}", r"\usepackage{amsmath,amssymb,graphicx}",
+           r"\newsavebox{\displaybox}",
+           r"\newcommand{\fitdisplay}{\ifdim\wd\displaybox>1.03\linewidth"
+           r"\PackageError{pwo}{Display too wide. Split columns or shorten labels}{}\fi"
+           r"\ifdim\wd\displaybox>\linewidth\resizebox{\linewidth}{!}{\usebox{\displaybox}}"
+           r"\else\usebox{\displaybox}\fi}",
+           r"\newcommand{\displaytype}{\fontsize{10}{12}\selectfont}",
            r"\setlength{\textwidth}{6.2in}\setlength{\oddsidemargin}{0.15in}",
            r"\setlength{\textheight}{9in}\setlength{\topmargin}{-0.55in}",
            r"\setlength{\parskip}{3pt}\setlength{\parindent}{0pt}",
            r"\newtheorem{theorem}{Theorem}", r"\newtheorem{lemma}{Lemma}",
            r"\setlength{\emergencystretch}{2em}", r"\begin{document}",
            r"\title{\vspace{-2em}\sffamily\bfseries " + inline(draft["title"], "title") + "}",
-           r"\author{Research draft}\date{}\maketitle",
+           r"\author{Anonymous authors}\date{}\maketitle",
            r"\begin{abstract}" + inline(draft["abstract"], "abstract") + r"\end{abstract}"]
-    check(isinstance(draft["sections"], list) and draft["sections"], "No sections")
-    anchor = None
-    for i, section in enumerate(draft["sections"]):
-        title = inline(section["heading"], f"heading {i}")
-        tex.append(r"\section{" + title + "}")
-        check(isinstance(section["paragraphs"], list) and section["paragraphs"], "Empty section")
-        for j, para in enumerate(section["paragraphs"]):
-            tex.append(inline(para, f"section {i} paragraph {j}") + r"\par")
-        if section["heading"].casefold().strip() in {"results", "findings"}:
-            anchor = len(tex)
-        for item in section.get("proofs", []):
+
+    def display(item):
+        kind, key = item["type"], item["id"]
+        tex.append(r"\begin{" + kind + r"}[!htbp]\centering")
+        caption = (r"\caption{" + escape(item["caption"]) + r"}\label{" + key + "}")
+        if kind == "table":
+            tex.extend([caption, r"\smallskip", r"\sbox{\displaybox}{\displaytype%",
+                        tabular(metrics, item) + r"}\fitdisplay"])
+        else:
+            write(paper / "plot.tex", plot(metrics, item["keys"]) + "%\n")
+            tex.extend([r"\sbox{\displaybox}{\displaytype\sffamily\input{plot.tex}}\fitdisplay",
+                        caption])
+        tex.append(r"\end{" + kind + "}")
+
+    def section(block, location, level="section"):
+        title = inline(block["heading"], f"{location} heading")
+        tex.append("\\" + level + "{" + title + "}")
+        for j, para in enumerate(block["paragraphs"], 1):
+            tex.append(inline(para, f"{location} paragraph {j}") + r"\par")
+        for eq in block.get("equations", []):
+            tex.extend([formula(eq["formula"]), inline(eq["explanation"], location) + r"\par"])
+        for item in block.get("proofs", []):
             key, kind = slug(item["id"]), item["kind"]
             check(key not in proofs and kind in ("theorem", "lemma"), "Bad proof id or kind")
             proofs.append(key)
-            tex += [r"\begin{" + kind + r"}\label{" + key + "}",
-                    inline(item["statement"], key), formula(item["formula"]),
-                    r"\end{" + kind + "}", r"\textit{Proof.} " + inline(item["proof"], key)]
+            tex.extend([r"\begin{" + kind + r"}\label{proof:" + key + "}",
+                        inline(item["statement"], key), formula(item["formula"]),
+                        r"\end{" + kind + "}", r"\textit{Proof.} " + inline(item["proof"], key)])
+        for i, child in enumerate(block.get("subsections", []), 1):
+            section(child, f"{location}.{i}", "subsection")
+            if location == "main 3":
+                for item in plan:
+                    if item["finding"] == i:
+                        display(item)
+
+    for i, block in enumerate(draft["sections"], 1):
+        section(block, f"main {i}")
     check(used, "The paper does not discuss any evidence")
+    check(mentioned == set(display_refs), "Interpret all displays in the main text using their markers")
+    tex += [r"\clearpage", r"\typeout{PWO-MAIN-PAGES:\number\numexpr\value{page}-1\relax}",
+            r"\bibliographystyle{plain}", r"\bibliography{refs}", r"\appendix"]
+    for i, block in enumerate(draft["appendix"], 1):
+        section(block, f"appendix {i}")
     check(cited == set(refs), "Every registered reference must be cited")
-    rows = [escape(v["label"]) + " & " + v["display"] + r"\\" for v in metrics.values()]
-    displays = [r"Table~\ref{tab:metrics} lists the recorded measurements.",
-                r"\begin{table}[htbp]\centering\small", r"\begin{tabular}{lr}\hline",
-                r"Quantity & Estimate\\\hline", *rows, r"\hline\end{tabular}",
-                r"\caption{Recorded measurements.}\label{tab:metrics}\end{table}"]
-    if chart:
-        write(paper / "plot.tex", plot(metrics, chart["keys"]) + "\n")
-        displays.insert(1, r"Figure~\ref{fig:comparison} compares the selected estimates.")
-        displays += [r"\begin{figure}[htbp]\centering\small\input{plot.tex}",
-                     r"\caption{" + escape(chart["caption"]) + r"}\label{fig:comparison}\end{figure}"]
-    anchor = anchor or len(tex)
-    tex[anchor:anchor] = displays
-    tex += [r"\bibliographystyle{plain}", r"\bibliography{refs}", r"\end{document}"]
+    tex.append(r"\end{document}")
     bib = []
     for key, row in refs.items():
         authors = " and ".join(escape(a) for a in row["authors"])
@@ -130,6 +244,14 @@ def render(paper, draft, metrics, refs, chart=None):
     write(paper / "bindings.json", bindings)
     write(paper / "obligations.json", proofs)
     return proofs
+
+
+def main_pages(log):
+    found = re.findall(r"^PWO-MAIN-PAGES:(\d+)\s*$", log, re.MULTILINE)
+    check(len(found) == 1 and int(found[0]) > 0, "Cannot measure main text")
+    pages = int(found[0])
+    check(pages <= 9, f"Main text occupies {pages} pages. Move secondary material to the appendix.")
+    return pages
 
 
 def compile_pdf(paper):
@@ -145,6 +267,7 @@ def compile_pdf(paper):
     log = (paper / "main.log").read_text(errors="replace")
     check(not re.search(r"undefined|multiply defined|Rerun to get|^! |Missing character:",
                         log, re.MULTILINE | re.I), "Unresolved TeX reference, glyph or error")
+    write(paper / "layout.json", {"main_pages": main_pages(log), "main_limit": 9})
     pdf = paper / "main.pdf"
     check(pdf.is_file() and pdf.read_bytes().startswith(b"%PDF-"), "No PDF produced")
     for ext in ["aux", "log", "blg", "bbl"]:
@@ -156,10 +279,11 @@ def verify_inputs(snapshot, config):
     evidence = snapshot / "evidence"
     metrics = extract(evidence / "raw", config["metrics"])
     check(metrics == read(evidence / "metrics.json"), "Result drift since capture")
-    table = (snapshot / "paper/main.tex").read_text(encoding="utf-8").split(
-        r"Quantity & Estimate\\\hline" + "\n")[-1].split(r"\hline\end{tabular}")[0]
-    expected = [escape(v["label"]) + " & " + v["display"] + r"\\" for v in metrics.values()]
-    check(table.splitlines() == expected, "Table does not match the ledger")
+    tex = (snapshot / "paper/main.tex").read_text(encoding="utf-8")
+    plan = display_plan(metrics, config.get("chart"), config.get("tables"))
+    tables = re.findall(r"\\begin\{tabular\}.*?\\end\{tabular\}", tex, re.DOTALL)
+    expected = [tabular(metrics, d) for d in plan if d["type"] == "table"]
+    check(tables == expected, "Table does not match the ledger")
     if config.get("chart"):
         check((snapshot / "paper/plot.tex").read_text(encoding="utf-8").strip()
-              == plot(metrics, config["chart"]["keys"]), "Plot drift")
+              == plot(metrics, config["chart"]["keys"]) + "%", "Plot drift")

@@ -3,6 +3,7 @@ from .common import check, nonempty, strings
 from .agents import PANEL
 
 ACCEPT = "ACCEPT_FOR_SUBMISSION"
+REVISE = "REVISE_MANUSCRIPT"
 PIVOT = "PIVOT_TO_RESEARCH"
 
 
@@ -40,7 +41,8 @@ def audit(role, review, references, proofs):
                 verdict="REJECT" if blockers else review["verdict"])
 
 
-def decide(reviews, proposal, previous, current_hashes, cycle, mode, best, verified=False):
+def decide(reviews, proposal, previous, current_hashes, cycle, mode, best, verified=False,
+           editorial=None):
     check(set(reviews) == set(PANEL), "Missing panel member")
     check(proposal["verdict"] in {ACCEPT, PIVOT} and nonempty(proposal["reason"])
           and strings(proposal["tasks"]) and len(proposal["tasks"]) <= 3
@@ -80,7 +82,12 @@ def decide(reviews, proposal, previous, current_hashes, cycle, mode, best, verif
     if proposal["verdict"] != ACCEPT:
         reasons.append("Chair requested research")
     tasks = proposal["tasks"] or list(pending.values())[:3] or reasons[:3]
+    verdict = PIVOT if reasons else ACCEPT
+    if editorial:
+        reasons.append("Revise manuscript sections · " + ", ".join(editorial))
+        if verdict == ACCEPT:
+            verdict = REVISE
     return {"cycle": cycle, "mode": mode, "score": score, "regression": regression,
-            "verdict": PIVOT if reasons else ACCEPT, "reason": proposal["reason"],
+            "verdict": verdict, "reason": proposal["reason"],
             "guards": reasons, "tasks": tasks if reasons else [], "open": pending,
-            "closed": closed, "hashes": current_hashes}
+            "closed": closed, "hashes": current_hashes, "editorial": editorial or {}}
