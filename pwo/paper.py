@@ -2,14 +2,15 @@
 from decimal import Decimal
 import re
 import subprocess
+import shutil
 
-from .common import check, clean_env, nonempty, read, slug, strings, write
+from .common import check, clean_env, digest, nonempty, read, slug, strings, write
 from .evidence import extract
 from .editorial import validate
 
 ESCAPE = {c: "\\" + c for c in "#$%&_{}"}
 ESCAPE.update({"\\": r"\textbackslash{}", "~": r"\textasciitilde{}", "^": r"\textasciicircum{}"})
-MARK = re.compile(r"\{\{([a-z][a-z0-9_-]*)\}\}|\[@([a-z][a-z0-9_-]*)\]|\[\[(figure|table-\d+)\]\]")
+MARK = re.compile(r"\{\{([a-z][a-z0-9_-]*)\}\}|\[@([a-z][a-z0-9_-]*)\]|\[\[(figure(?:-\d+)?|table-\d+)\]\]")
 MATH = set(("alpha beta gamma delta epsilon varepsilon eta theta lambda mu nu pi rho sigma tau "
             "phi psi omega Delta Sigma Phi Psi Omega sqrt frac sum prod min max inf sup log exp "
             "le leq ge geq ne neq pm cdot times to in subset subseteq forall exists mathbb "
@@ -134,9 +135,15 @@ def tabular(metrics, spec):
                       r"\hline\end{tabular}"])
 
 
-def render(paper, draft, metrics, refs, chart=None, tables=None):
+def visual_displays(visuals):
+    return [dict(row["job"], type="figure", marker="[[" + row["job"]["id"] + "]]",
+                 pdf_sha256=row["pdf_sha256"]) for row in (visuals or [])[1:]]
+
+
+def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None):
     validate(draft)
-    plan = display_plan(metrics, chart, tables)
+    check(not (chart and visuals), "Use one figure planner")
+    plan = display_plan(metrics, chart, tables) + visual_displays(visuals)
     display_refs = {d["id"]: d["type"].title() + r"~\ref{" + d["id"] + "}" for d in plan}
     mentioned = set()
     check(all(d["finding"] <= len(draft["sections"][2]["subsections"]) for d in plan),
@@ -192,13 +199,27 @@ def render(paper, draft, metrics, refs, chart=None, tables=None):
            r"\author{Anonymous authors}\date{}\maketitle",
            r"\begin{abstract}" + inline(draft["abstract"], "abstract") + r"\end{abstract}"]
 
+    if visuals:
+        for row in visuals:
+            key = row["job"]["id"]
+            check(re.fullmatch(r"opening|figure-[1-4]", key), "Unexpected asset name")
+            src = paper.parent / "visuals" / (key + ".pdf")
+            check(digest(src) == row["pdf_sha256"], "Reviewed figure changed")
+            shutil.copyfile(src, paper / src.name)
+        tex.append(r"\par\noindent\hbox{\includegraphics[width=\linewidth]{opening.pdf}"
+                   r"\write16{PWO-OPENING-PAGE:\thepage}}\par")
+
     def display(item):
         kind, key = item["type"], item["id"]
         tex.append(r"\begin{" + kind + r"}[!htbp]\centering")
-        caption = (r"\caption{" + escape(item["caption"]) + r"}\label{" + key + "}")
+        content = (inline(item["caption"], key + " caption") if "pdf_sha256" in item
+                   else escape(item["caption"]))
+        caption = (r"\caption{" + content + r"}\label{" + key + "}")
         if kind == "table":
             tex.extend([caption, r"\smallskip", r"\sbox{\displaybox}{\displaytype%",
                         tabular(metrics, item) + r"}\fitdisplay"])
+        elif "pdf_sha256" in item:
+            tex.extend([r"\includegraphics[width=\linewidth]{" + key + ".pdf}", caption])
         else:
             write(paper / "plot.tex", plot(metrics, item["keys"]) + "%\n")
             tex.extend([r"\sbox{\displaybox}{\displaytype\sffamily\input{plot.tex}}\fitdisplay",
@@ -271,6 +292,9 @@ def compile_pdf(paper):
     log = (paper / "main.log").read_text(errors="replace")
     check(not re.search(r"undefined|multiply defined|Rerun to get|^! |Missing character:",
                         log, re.MULTILINE | re.I), "Unresolved TeX reference, glyph or error")
+    if r"\includegraphics[width=\linewidth]{opening.pdf}" in (paper / "main.tex").read_text(encoding="utf-8"):
+        check(re.findall(r"^PWO-OPENING-PAGE:(\d+)", log, re.M) == ["1"],
+              "Graphical abstract must fit on page one")
     write(paper / "layout.json", {"main_pages": main_pages(log), "main_limit": 9})
     pdf = paper / "main.pdf"
     check(pdf.is_file() and pdf.read_bytes().startswith(b"%PDF-"), "No PDF produced")
@@ -288,6 +312,11 @@ def verify_inputs(snapshot, config):
     tables = re.findall(r"\\begin\{tabular\}.*?\\end\{tabular\}", tex, re.DOTALL)
     expected = [tabular(metrics, d) for d in plan if d["type"] == "table"]
     check(tables == expected, "Table does not match the ledger")
+    if (snapshot / "visuals/index.json").exists():
+        for row in read(snapshot / "visuals/index.json")["records"]:
+            name = row["job"]["id"] + ".pdf"
+            check(digest(snapshot / "paper" / name) == row["pdf_sha256"] and tex.count("{"+name+"}") == 1,
+                  "Figure does not match the reviewed artifact")
     if config.get("chart"):
         check((snapshot / "paper/plot.tex").read_text(encoding="utf-8").strip()
               == plot(metrics, config["chart"]["keys"]) + "%", "Plot drift")

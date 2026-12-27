@@ -53,15 +53,18 @@ def parse(raw):
     check(not re.search(r"\\(?:includegraphics|begin\{(?:table|figure))", intro),
           "Check introductory floats before blind review")
     opening = dict(abstract=abstract.group(1).strip(), introduction=intro.strip(), figure_caption="")
+    preface = FLOAT.sub("", main[main.find(r"\end{abstract}") + len(r"\end{abstract}"):].split(
+        r"\section", 1)[0])
+    graphical = argument(preface, "includegraphics") if r"\includegraphics" in preface else None
     figures, tables = [], []
     for m in FLOAT.finditer(main):
         if m[1] == "figure":
             figures.append((argument(m[2], "includegraphics"), argument(m[2], "caption")))
         else:
             tables.append(m[0])
-    if figures:
+    if figures and not graphical:
         opening["figure_caption"] = figures[0][1]
-    return dict(opening=opening, main=main, blocks=blocks, appendix=parts(appendix, "section"),
+    return dict(opening=opening, graphical=graphical, main=main, blocks=blocks, appendix=parts(appendix, "section"),
                 figures=figures, tables=tables, title=argument(tex, "title"),
                 bibliography=re.findall(r"\\bibitem(?:\[[^\n]+?\])?\{([^}]+)\}", doc),
                 proofs=re.findall(r"\\label\{((?:thm|lem|prop):[^}]+)\}", main))
@@ -108,6 +111,10 @@ def prepare(config, folder):
                   main_figures=len(article["figures"]), main_tables=len(article["tables"]),
                   appendix_sections=len(article["appendix"]), bibliography_keys=len(article["bibliography"]))
     write(snap / "narrative/opening.json", article["opening"])
+    if article.get("graphical"):
+        graphic = (tex.parent / article["graphical"]).resolve()
+        check(graphic.is_relative_to(tex.parent) and graphic.suffix == ".pdf", "Invalid graphical abstract")
+        narrative.render_image(track(graphic), snap / "narrative/opening.png")
     for i, (name, _) in enumerate(article["figures"], 1):
         target = (tex.parent / name).resolve()
         check(target.is_relative_to(tex.parent) and target.suffix == ".pdf",
@@ -185,6 +192,9 @@ def tasks(snap, story):
         add(f"additional-{index}", appendix_kind(part), part)
     for index, part in enumerate(article["appendix"], 1):
         add(f"appendix-{index}", appendix_kind(part), part)
+    if article.get("graphical"):
+        add("opening", "Graphical abstract", {"abstract": article["opening"]["abstract"]})
+        images["opening"] = (snap / "narrative/opening.png",)
     for i, (_, caption) in enumerate(article["figures"], 1):
         key = f"figure-{i}"
         if i == 1 or "## Supporting figure" not in guide["RUBRICS"]:

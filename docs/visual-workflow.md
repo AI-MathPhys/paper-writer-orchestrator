@@ -1,0 +1,64 @@
+# Visual production and model assignments
+
+The [figure style guide](../writing/FIGURES.md) defines the house style. Change it when a visual preference should carry across papers. Keep individual results, units, uncertainty definitions, scope and venue constraints with the project. The [figure director](../skills/paper-figure-director/SKILL.md) reads the whole structured draft after writing and owns the visual sequence, captions and references in the text. Its reasoning and briefs are in `snapshot/visuals/plan.json`.
+
+## A public example
+
+The captionless opening from the DAG-Cert example explains how one move reaches every possible winner.
+
+![Three connected conceptual panels](assets/graphical-abstract.png)
+
+The numbered result separates the completion counts from the effort required to certify the move.
+
+![Two tiled panels comparing certification and search effort](assets/figure-1.png)
+
+Both graphics were generated through the live Astra workflow with the [public measurements](../examples/commuting/inputs/benchmark.csv). The article text is a scripted teaching example.
+
+## From a draft to figures
+
+1. The director proposes a captionless conceptual opening and up to four numbered figures. A table or prose may suffice for some findings. The opening never displaces Figure 1 in the numbering.
+2. For each asset, a fresh [maker](../skills/paper-figure-maker/SKILL.md) receives only its local brief, nearby text, style and assigned measurements. It specifies the diagrams, topology, series, labels and markers in JSON. The host checks these instructions, resolves values from the evidence ledger, embeds the vector text and renders the PDF. No model-generated code executes.
+3. A separate [reviewer](../skills/paper-figure-reviewer/SKILL.md) inspects one actual rendered PNG with its caption, claim and evidence. It has no maker transcript. A correction returns to that figure alone, with up to three production attempts. Unresolved edits enter the decision and the next director's brief. Invalid graphics block assembly.
+4. The host places the unnumbered opening directly under the written abstract and checks that it stays on page one. The blind reader sees that opening graphic without the director's plan. If absent, an imported article can instead supply its first numbered figure. The final panel still checks the compiled article.
+
+The template uses a 6.2-inch column. Figure text is 9.5 pt and titles are 10 pt next to a roughly 11 pt caption. A print-width check rejects overlong labels. The first renderer supports three small node-and-arrow diagrams for the opening and one to four tiles of labelled bars, dots or interval plots per numbered figure. A bar row can bind a denominator using `total`. A panel accepts up to five series. Negative bars, reversed intervals and unbound measurements are rejected. Equal unit strings share a scale within a figure. Verify experimental comparability separately. The renderer does not infer unit conversions or the statistical meaning of an interval.
+
+## Run just the figures
+
+```sh
+python -m pip install -r requirements.txt
+python -m pwo init local/demo
+python -m pwo figures local/demo local/preview
+python -m pwo figures local/demo local/production --live
+python -m pwo figures local/demo local/production --live --recheck local/production/attempts/figure-1-1/scene.json --note "Use aligned rows and direct labels."
+```
+
+The first preview uses scripted responses. Live production uses the signed-in Codex CLI and the public demo by default. For a custom workspace pass `--draft path/to/draft.json` and `--live` to the initial and subsequent calls. The input is the structured writer format. For example, use `cycles/0001/work/writer.json`. Keep draft and metric inputs unchanged during individual corrections. Omit `--note` to re-render a saved scene and ask for a fresh independent review. Check the PDF, PNG and per-figure review JSON, then the overall `index.json`. The standalone command never edits a frozen article.
+
+During a full cycle figures are enabled by default. The ordinary editorial target `figures` evaluates the whole set. Use `python -m pwo feedback local/demo --section opening` or `--section figure-1` for an individual saved review. Add `--live` for a new review without changing the snapshot. Legacy projects with a manually configured `chart` use the older chart path. Remove that key and include its metrics in the table registry for the new director. `visuals: false` explicitly disables new visual production.
+
+## Assigned models
+
+The [routing table](../pwo/team.py) and [CLI adapter](../pwo/agents.py) pin the model and effort. Inspect `python -m pwo doctor` before a live run. Installed binaries and account status do not guarantee access to every model. Every CLI must support the requested model and effort flags. Failed calls block the workflow. There is no silent downgrade or paid API fallback.
+
+| Work | Assignment |
+|---|---|
+| Quick exploration and triage | GPT-6.3 Astra high then Claude Fable 5.2 high |
+| Research plan, experiment plan, literature, novelty | Independent GPT-6.3 Astra high, Gemini Neon high and Claude Fable 5.2 high |
+| Experiment implementation and job selection | Gemini Neon high |
+| Mathematical exploration and theorem development | GPT-6.3 Astra xhigh |
+| Lean proposals | Claude Fable 5.2 high |
+| Storyline, outline, blind reader | GPT-6.3 Astra high |
+| Draft and section revision | Gemini Neon high drafts, GPT-6.3 Astra high revises the same sections |
+| Figure director and captions | GPT-6.3 Astra high |
+| Each graphical abstract and numbered figure | GPT-6.3 Astra max |
+| Individual figure review | Fresh GPT-6.3 Astra high |
+| Alignment, section reviews, theory and empirical panel, desk and reviewer risks, chair | Claude Fable 5.2 high |
+
+Consultation outputs are retained by role and model in `consultations/`. Planning and literature preserve the three contributions. Novelty counts as one discipline with the lowest score, most conservative verdict and combined concerns. The risk report is in `reviews/risk.json`. The chair sees it separately from quantitative and theoretical checks. These are workflow decisions, not calibrated predictions of publication.
+
+Full live runs use `--live --allow-agy` after checking all three accounts, permission to share research, and billing. `--codex-only` explicitly requests a reduced advisory exercise. It skips the mixed consultations, independent Claude risk assessment and Lean generation, and cannot execute experiments or recommend acceptance. The figure maker stays at max. Standalone live formalization uses Claude. Story-only import uses Astra and Claude unless explicitly reduced. Older Codex-only imports require `--codex-only` on resume.
+
+When `--experiments` is requested, register an argument vector per experiment in `experiment_commands` and a matching non-secret description in `experiment_descriptions`. The planning group evaluates the question. Gemini proposes implementation text and selects existing experiment indices. Only registered commands run, under the local host, before the evidence screen. Unregistered source stays in `experiment-work/implementation.json` for inspection. The ordinary drafting phase never authorizes shell commands through a model reply.
+
+CLI references for [Astra](https://developers.openai.com/api/docs/guides/latest-model), [Gemini models](https://antigravity.google/docs/business/models/), [Antigravity options](https://antigravity.google/docs/cheatsheet/?tab=cli) and [Fable](https://platform.claude.com/docs/en/models/fable-5-2/overview).

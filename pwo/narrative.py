@@ -1,6 +1,7 @@
 """Derive a story before writing, then measure what an independent first reader understood."""
 from pathlib import Path
 import subprocess
+import shutil
 import tempfile
 
 from . import agents, editorial
@@ -52,6 +53,8 @@ def save_opening(snapshot, chart):
                "figure_caption": chart["caption"] if chart else ""}
     out = snapshot / "narrative"
     write(out / "opening.json", opening)
+    if (snapshot / "visuals/opening.png").is_file():
+        shutil.copyfile(snapshot / "visuals/opening.png", out / "opening.png")
     if chart:
         # Standalone rendering prevents the rest of the findings from entering the reader's image.
         with tempfile.TemporaryDirectory() as temp:
@@ -97,7 +100,9 @@ def compare(folder, mode, routes, retry=False, resume=False):
     out = folder / "narrative"
     story = read(snap / "narrative/storyline.json")
     opening = read(snap / "narrative/opening.json")
-    images = (snap / "narrative/figure.png",) if opening["figure_caption"] else ()
+    graphical = snap / "narrative/opening.png"
+    images = ((graphical,) if graphical.exists() else
+              (snap / "narrative/figure.png",) if opening["figure_caption"] else ())
 
     reader_replaced = False
 

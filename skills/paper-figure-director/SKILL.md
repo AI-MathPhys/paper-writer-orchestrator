@@ -1,0 +1,8 @@
+---
+name: paper-figure-director
+description: Design a paper's visual argument and write its captions from the draft and evidence, before assigning individual figures.
+---
+
+Read task.json and follow its style. Return a single JSON object with "opening" (one sentence describing a three-step conceptual diagram), "rationale" (what belongs in prose, tables and figures) and "figures" (zero to four briefs). Include the main comparison if it can be visualized honestly. Each brief must have "finding" (one-based index in the supplied findings), "claim", "panels" (one to four short visual instructions, in order), "keys" (unique measurement IDs used by the panels), "caption" (finished numbered-figure caption text, no Figure prefix), and "callout" (one complete prose sentence containing [[figure]]). No literal numbers in caption or callout. Bind counts or results as {{metric_id}} using listed keys. Spell out interval levels or study conditions. Include (a), (b) etc. in caption order. Make all briefs use consecutive reading order. The renderer supports horizontal bars, interval dots, or dots, comparing one to five labelled rows per tile. Each interval row requires three keys for estimate, low and high. All axes share a zero baseline for bars. Respect these limits. Never invent measurements. No text for an opening caption.
+
+The renderer assigns violet to the first row and teal to the second. Use consistent order. Only request circle, diamond, square or triangle markers. Avoid repeating the adjacent prose or table in full. Make callouts explain the inference. Keep the opening separate from numbered findings.

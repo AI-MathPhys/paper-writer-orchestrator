@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from . import agents, demo, editorial, evidence, exploration, formal, narrative, paper
+from . import agents, demo, editorial, evidence, exploration, figures, formal, narrative, paper, team
 from .common import Stop, check, clean_env, git, manifest, nonempty, read, strings, write
 from .decision import audit, decide
 
@@ -84,25 +84,20 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
             check(config == read(SAMPLE / "project.json") and
                   manifest(root / "inputs") == manifest(SAMPLE / "inputs"),
                   "Fixture mode only supports the unmodified example")
-        routes = dict(config["providers"])
-        routes.setdefault("section", routes["empirical"])
-        routes.setdefault("storyline", routes["outline"])
-        routes.setdefault("reader", routes["section"])
-        routes.setdefault("alignment", routes["chair"])
-        check(set(routes) == {*agents.ROLES, "section", "storyline", "reader", "alignment"},
-              "Define each role exactly once")
+        routes = team.schedule(codex_only)
         check(not git(root, "diff", "--cached", "--name-only"), "Commit your staged work first")
-        if codex_only:
-            routes = {r: "codex" for r in routes}
+        check(not (experiments and (codex_only or not allow_agy)),
+              "Mixed-model experiment execution requires --allow-agy and Gemini Neon")
         screened = None
         if explore_only or not (full or resume or review_only):
-            light = {"explorer": routes["engineer"], "triage": routes["chair"]}
+            light = {k: routes[k] for k in ("explorer", "triage")}
             if live:
                 for provider in set(light.values()):
                     check(provider != "agy" or allow_agy, "Confirm your account with --allow-agy")
                     agents.auth(provider)
             if experiments:
-                experiment(root, config)
+                agents.preflight(routes, allow_agy)
+                experiment(root, team.plan_execution(root, config, retry))
             pivot = previous.get("verdict") == "PIVOT_TO_RESEARCH" and previous.get("open")
             prior_open = {}
             if pivot:
@@ -142,12 +137,20 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
         else:
             snapshot.mkdir(parents=True)
             write(folder / "run.json", {"mode": mode, "routes": routes if live else {},
+                                         "models": agents.MODELS if live else {},
+                                         "consultations": team.TRIO if mode == "live" else [],
                                          "refresh": refresh, "experiments": experiments})
         try:
             def ask(role, context=None):
                 print(f"[{root.name}/{cycle}] {role}", flush=True)
-                data = (agents.ask(role, snapshot, context, routes[role], retry)
-                        if live else demo.reply(role))
+                if live and not codex_only and role in ("engineer", "literature", "novelty"):
+                    data = team.consult(role, snapshot, context, folder, retry, refs=(
+                        config["references"] if role == "literature" else refs if role == "novelty" else None),
+                        proofs=proofs if role == "novelty" else None)
+                elif live:
+                    data = agents.ask(role, snapshot, context, routes[role], retry)
+                else:
+                    data = demo.reply(role)
                 target = folder / "work"
                 write(target / f"{role}.json", data)
                 return data
@@ -169,7 +172,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 check(nonempty(engineering["plan"]) and strings(engineering["gaps"]), "Invalid plan")
                 write(folder / "plan.md", "# Research plan\n\n" + engineering["plan"] + "\n")
                 if experiments and not screened:
-                    experiment(root, config)
+                    experiment(root, team.plan_execution(root, config, retry))
                 if screened:
                     check(screened["fingerprint"] == exploration.fingerprint(root, config, mode, prior_open),
                           "Evidence changed since exploration")
@@ -182,6 +185,11 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 brief["storyline"] = narrative.validate("storyline", intent, anchors=anchors)
                 write(snapshot / "narrative/storyline.json", intent)
                 rules = editorial.guide()
+                if live and not review_only and config.get("theory", True):
+                    math = ask("math", dict(brief=config["brief"], story=intent,
+                                            definitions=config.get("definitions", "")))
+                    check(strings(math["results"]) and strings(math["open"]), "Invalid math report")
+                    brief["theory"] = math
                 outline = ask("outline", {**brief, "engineer": engineering, "guide": rules,
                                           "chart": config.get("chart")})
                 check(strings(outline["sections"]) and outline["sections"] and
@@ -209,13 +217,29 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                     draft = ask("writer", {**brief, "outline": outline, "literature": lit,
                                            "engineer": engineering, "displays": displays,
                                            "guide": rules, "section_feedback": edits})
+                    if live and not codex_only:
+                        write(folder / "work/neon-draft.json", draft)
+                        draft = agents.ask("writer", snapshot, {**brief, "outline": outline,
+                            "literature": lit, "engineer": engineering, "displays": displays,
+                            "guide": rules, "section_feedback": edits, "draft_to_revise": draft},
+                            routes["revision"], retry)
+                        write(folder / "work/writer.json", draft)
+                editorial.validate(draft)
+                visuals = None
+                if config.get("visuals", True) and not chart:
+                    visuals = figures.produce(snapshot / "visuals", draft, metrics, intent, live, retry,
+                                              {k: v for k, v in edits.items()
+                                               if k == "opening" or k.startswith("figure")})
+                    draft = figures.attach(draft, visuals)
+                    displays += paper.visual_displays(visuals)
                 editorial.save_inputs(snapshot, draft, intent, displays, rules)
-                proofs = paper.render(snapshot / "paper", draft, metrics, refs, chart, config.get("tables"))
+                proofs = paper.render(snapshot / "paper", draft, metrics, refs, chart,
+                                      config.get("tables"), visuals)
                 paper.verify_inputs(snapshot, config)
                 warnings = paper.compile_pdf(snapshot / "paper")
                 lean = config.get("lean", {})
                 formal.run(snapshot / "paper/main.tex", snapshot / "formal", lean, root,
-                           live=bool(live and lean and not review_only),
+                           live=bool(live and lean and not review_only and not codex_only),
                            build=bool(live and lean.get("check")), sync=bool(live and lean.get("sync")),
                            limit=lean.get("limit", 0))
                 narrative.save_opening(snapshot, chart)
@@ -238,6 +262,12 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
             alignment = narrative.compare(folder, mode, routes, retry, resume)
             sections = editorial.review_all(folder, mode, routes["section"], retry, resume)
 
+            if (snapshot / "visuals/index.json").exists():
+                for record in read(snapshot / "visuals/index.json")["records"]:
+                    key = record["job"]["id"]
+                    sections[key] = editorial.validate_report(key, record["review"])
+                    write(folder / "editorial" / (key + ".json"), sections[key])
+
             def review(role):
                 cached = folder / "work" / f"{role}.json"
                 if not cached.exists():
@@ -256,10 +286,13 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 reviews = dict(zip(agents.PANEL, pool.map(review, agents.PANEL)))
             write(folder / "proof-ledger.json", reviews["theory"]["proofs"])
             write(folder / "citation-audit.json", reviews["novelty"]["citations"])
-            proposal = ask("chair", {"reports": reviews, "editorial": sections, "alignment": alignment,
+            risk = team.risk(snapshot, folder, retry, resume) if mode == "live" else None
+            proposal = ask("chair", {"risk": risk, "reports": reviews, "editorial": sections, "alignment": alignment,
                                      "review_warning": editorial.review_warning(sections),
                                      "previous": previous, "sha256": hashes})
             changes = editorial.summarize(folder, sections, proposal["coherence"], mode)
+            if risk and risk["blockers"]:
+                changes["risk"] = risk["blockers"]
             if alignment["edits"]:
                 changes["alignment"] = alignment["edits"]
             check(hashes == manifest(snapshot), "Candidate changed during review")

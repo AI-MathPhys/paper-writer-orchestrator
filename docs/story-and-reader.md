@@ -5,10 +5,10 @@ A paper can be technically sound while its opening leads readers toward a second
 ## Three calls
 
 1. The [storyline agent](../skills/paper-storyline/SKILL.md) receives a brief and registered evidence before the outline. It identifies the scientific question, existing gap, contribution, insight, decisive evidence, scope and visual. An anchor must exist in the supplied inventory. Its relevance still needs judgment. When auditing an existing paper, the agent gets Methods onward and selected research records. Its framing is an inferred candidate. It has no authority to replace an author's stated goal.
-2. The [reader](../skills/paper-reader/SKILL.md) receives only the abstract, introduction and optional first figure with caption. Each request runs in a new directory. The first figure is rendered separately so the adjacent results never enter this call. If no figure exists the reader gets no image. A missing or falsely reported image stops the review.
+2. The [reader](../skills/paper-reader/SKILL.md) receives only the abstract, introduction and a captionless graphical abstract when supplied, otherwise the first numbered graphic and its caption. Each request runs in a new directory. The first figure is rendered separately so the adjacent results never enter this call. If no figure exists the reader gets no image. A missing or falsely reported image stops the review.
 3. The [alignment reviewer](../skills/paper-alignment/SKILL.md) sees the two reports and compares their meanings across seven dimensions. It can identify a reasonable alternative framing. A partial match or conflict generates one to three edits, which remain separate from evidence blockers. The next writing cycle can use them. Agreement does not validate a scientific result.
 
-For a normal cycle, inspect `cycles/0001/narrative/index.md`. The frozen story, reader input and optional graphic live in `snapshot/narrative/`. The feedback directory holds independent reader and alignment JSON reports. Providers default to the outline, section and chair routes respectively. Set `storyline`, `reader` and `alignment` under `providers` to override them.
+For a normal cycle, inspect `cycles/0001/narrative/index.md`. The frozen story, reader input and optional graphic live in `snapshot/narrative/`. The feedback directory holds independent reader and alignment JSON reports. Astra high handles the story and the first reading. Fable high assesses alignment on a mixed run.
 
 ## Audit a paper that already exists
 
@@ -38,14 +38,14 @@ Optionally supply `author_intent` as a short scientific question or framing to t
 ```sh
 python -m pwo review-tex local/review.json local/inspection
 python -m pwo review-tex local/review.json local/inspection --resume --live --story-only
-python -m pwo review-tex local/review.json local/inspection --resume --live
+python -m pwo review-tex local/review.json local/inspection --resume --live --allow-agy
 ```
 
-The first command only prepares inputs and images. Inspect `snapshot/narrative/opening.json`, the actual `figure.png` if present, `snapshot/evidence/`, `snapshot/pages/` and `snapshot/sources.json` before a live run. No model calls occur in preparation. A live import sends selected content to the signed-in Codex service and consumes subscription quota. It uses no other model provider. Only run it with permission to share the material. The second command runs the three narrative calls. The third reuses them and completes the remaining reviews. You may go directly from preparation to the full review. Changes to sources or the configuration require a new output directory.
+The first command only prepares inputs and images. Inspect `snapshot/narrative/opening.json`, the actual `opening.png` or `figure.png` if present, `snapshot/evidence/`, `snapshot/pages/` and `snapshot/sources.json` before a live run. No model calls occur in preparation. A default live import uses the [mixed model assignments](visual-workflow.md). Use `--codex-only` on both live commands for a reduced Codex review. Only run it with permission to share the material. The second command runs the three narrative calls. The third reuses them and completes the remaining reviews. You may go directly from preparation to the full review. Changes to sources or the configuration require a new output directory.
 
 If every section receives the maximum number of corrections, the report flags the pattern so an editor can check for reviewer bias. Supporting figures are reviewed for their individual scientific purpose. Only the first figure reviewer receives the proposed lead visual.
 
-The full run adds one call for each focused review, three independent research reviews and a chair. The main-text panel has selected evidence, the theory reviewer also gets recognized proof appendices, and the empirical reviewer receives rendered main pages. Appendix sections get individual text reviews. Supplementary figure captions may be read in those sections, but only primary figures receive separate images. The host checks citation and proof report coverage for the specified keys. It cannot independently establish source support, solve proof obligations or rerun experiments. Imported reviews are always advisory.
+The full run adds one call for each focused review, a three-model novelty consultation, theory and empirical reviews, a final risk assessment and a chair. The main-text panel has selected evidence, the theory reviewer also gets recognized proof appendices, and the empirical reviewer receives rendered main pages. Appendix sections get individual text reviews. Supplementary figure captions may be read in those sections, but only primary figures receive separate images. The host checks citation and proof report coverage for the specified keys. It cannot independently establish source support, solve proof obligations or rerun experiments. Imported reviews are always advisory.
 
 ## Reading the outputs
 

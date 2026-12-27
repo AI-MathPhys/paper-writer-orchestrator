@@ -13,6 +13,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: python -m pip install -r requirements.txt
       - name: Install PDF and bibliography tools
         run: |
           sudo apt-get update -qq
@@ -30,5 +31,9 @@ jobs:
           python -m pwo verify local/second
           python -m pwo feedback local/first --section abstract
           python -m pwo feedback local/second --section figures
+          python -m pwo feedback local/first --section opening
+          python -m pwo feedback local/first --section figure-1
+          test -s local/first/cycles/0001/snapshot/paper/opening.pdf
+          test -s local/first/cycles/0001/snapshot/visuals/figure-1-review.json
           test -s local/first/cycles/0001/narrative/index.md
           test -s local/second/cycles/0001/narrative/reader.json

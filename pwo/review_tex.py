@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import subprocess
 
-from . import agents, editorial, formal, manuscript, narrative
+from . import agents, editorial, formal, manuscript, narrative, team
 from .common import check, clean_env, digest, manifest, read, write
 from .decision import audit, decide
 from .cycle import report
@@ -35,7 +35,7 @@ def verify(config, root):
         check(digest(Path(filename)) == expected, "Source changed. Start a new review.")
 
 
-def run(config, root, *, live=False, resume=False, story_only=False):
+def run(config, root, *, live=False, resume=False, story_only=False, codex_only=False, allow_agy=False):
     config, root = config.resolve(), root.resolve()
     check(resume or not root.exists(), "Use a new output directory or --resume")
     if not resume:
@@ -55,13 +55,29 @@ def run(config, root, *, live=False, resume=False, story_only=False):
     lock = root / ".running"
     lock.touch(exist_ok=False)
     try:
-        agents.auth("codex")
-        review(config, root, snap, resume, story_only)
+        routes = team.schedule(codex_only)
+        mode = "codex-only" if codex_only else "live"
+        profile = root / "review-mode.json"
+        if profile.exists():
+            check(read(profile)["mode"] == mode, "Resume with the original review profile")
+        elif (root / "story-hash.json").exists():
+            check(codex_only, "Older reviews require explicit --codex-only")
+        if codex_only:
+            agents.auth("astra")
+        elif story_only:
+            agents.auth("astra")
+            agents.auth("fable")
+        else:
+            check(allow_agy, "Mixed review sends evidence to three providers. Include --allow-agy or --codex-only")
+            for model in team.TRIO:
+                agents.auth(model)
+        write(profile, dict(mode=mode, routes=routes))
+        review(config, root, snap, resume, story_only, routes, mode)
     finally:
         lock.unlink(missing_ok=True)
 
 
-def review(config, root, snap, resume, story_only):
+def review(config, root, snap, resume, story_only, routes, mode):
     article = read(snap / "manuscript.json")
     anchors = list(read(snap / "evidence/metrics.json"))
     story_path = snap / "narrative/storyline.json"
@@ -71,19 +87,19 @@ def review(config, root, snap, resume, story_only):
                    "brief": read(config).get("author_intent") or
                    "Infer the best supported argument from the body and selected evidence. "
                    "Do not assume the strongest claim in the paper is valid."}
-        story = agents.ask("storyline", snap, context, "codex")
+        story = agents.ask("storyline", snap, context, routes["storyline"])
         write(story_path, narrative.validate("storyline", story, anchors=anchors))
         write(root / "story-hash.json", {"sha256": digest(story_path)})
     check(read(root / "story-hash.json")["sha256"] == digest(story_path), "Storyline changed")
     story = narrative.validate("storyline", read(story_path), anchors=anchors)
-    comparison = narrative.compare(root, "codex-only", {"reader": "codex", "alignment": "codex"},
+    comparison = narrative.compare(root, mode, routes,
                                    resume=resume)
     if story_only:
         verify(config, root)
         print("Communication check", comparison["verdict"], flush=True)
         return
     items, images = manuscript.tasks(snap, story)
-    sections = editorial.review_all(root, "codex-only", "codex", False, resume,
+    sections = editorial.review_all(root, mode, routes["section"], False, resume,
                                     items=items, images=images)
     refs = read(snap / "evidence/references.json")
     proofs = read(snap / "paper/obligations.json")
@@ -94,7 +110,9 @@ def review(config, root, snap, resume, story_only):
             return audit(role, read(path), refs, proofs)
         print(role, flush=True)
         pages = sorted((snap / "pages").glob("page-*.png")) if role == "empirical" else ()
-        row = agents.ask(role, snap, None, "codex", images=pages)
+        row = (team.consult(role, snap, None, root, refs=refs, proofs=proofs)
+               if role == "novelty" and mode == "live"
+               else agents.ask(role, snap, None, routes[role], images=pages))
         checked = audit(role, row, refs, proofs)
         write(path, checked)
         return checked
@@ -111,9 +129,13 @@ def review(config, root, snap, resume, story_only):
                "sha256": read(root / "inputs.json")["snapshot"],
                "editorial": {key: {"verdict": row["verdict"], "takeaway": row["takeaway"]}
                              for key, row in sections.items()}}
-    proposal = agents.ask("chair", snap, context, "codex")
+    if mode == "live":
+        context["risk"] = team.risk(snap, root, resume=resume)
+    proposal = agents.ask("chair", snap, context, routes["chair"])
     write(root / "reviews/chair.json", proposal)
-    edits = editorial.summarize(root, sections, proposal["coherence"], "codex-only")
+    edits = editorial.summarize(root, sections, proposal["coherence"], mode)
+    if context.get("risk", {}).get("blockers"):
+        edits["risk"] = context["risk"]["blockers"]
     if comparison["edits"]:
         edits["alignment"] = comparison["edits"]
     verify(config, root)
@@ -121,7 +143,7 @@ def review(config, root, snap, resume, story_only):
     layout = read(snap / "sources.json")["layout"]
     if layout["main_pages"] > layout["main_limit"]:
         edits["length"] = [f"Reduce {layout['main_pages']} main pages to {layout['main_limit']}."]
-    decision = decide(reviews, proposal, {}, manifest(snap), "import", "codex-only", {},
+    decision = decide(reviews, proposal, {}, manifest(snap), "import", mode, {},
                       verified=False, editorial=edits)
     if (snap / "formal/coverage.json").exists():
         formal.guard(decision, read(snap / "formal/coverage.json"))

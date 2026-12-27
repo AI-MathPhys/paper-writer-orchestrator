@@ -2,7 +2,7 @@
 
 A local Python workflow for turning experimental records into a LaTeX draft, gathering independent reviews and deciding which evidence to collect next. Run one cycle per paper across several isolated Git workspaces.
 
-[Storyline and reader](docs/story-and-reader.md) · [Writing workflow](docs/writing-workflow.md) · [Style](writing/STYLE.md) · [Rubrics](writing/RUBRICS.md) · [Research and design notes](docs/research.md) · [Example project](examples/commuting/project.json) · [Role skills](skills) · [Tests](tests/test_orchestrator.py)
+[Figures and model assignments](docs/visual-workflow.md) · [Visual style](writing/FIGURES.md) · [Storyline and reader](docs/story-and-reader.md) · [Writing workflow](docs/writing-workflow.md) · [Style](writing/STYLE.md) · [Rubrics](writing/RUBRICS.md) · [Research and design notes](docs/research.md) · [Example project](examples/commuting/project.json) · [Role skills](skills) · [Tests](tests/test_orchestrator.py)
 
 ```mermaid
 flowchart TD
@@ -18,11 +18,13 @@ flowchart TD
   D --> F[Plan displays from bound metrics]
   E --> G[Write sections]
   F --> G
-  G --> P[Lean inventory and formalizer]
+  G --> FV[Global figure and caption design]
+  FV --> FA[Individual makers and visual reviewers]
+  FA --> P[Lean inventory and formalizer]
   P --> H{Evidence + PDF checks}
   H -->|Failure| I[Block and retain diagnostics]
   H -->|Pass| T[Tag Git snapshot]
-  T --> R[Blind reading of opening and first figure]
+  T --> R[Blind reading of the opening]
   R --> V[Compare first impression with intended message]
   S --> V
   V --> U[Separate reviews of sections, findings and displays]
@@ -45,17 +47,24 @@ Start with `python -m pwo explore local/example` after initialization. The explo
 
 New projects include a dedicated Lean library. The formalizer proposes proofs for review, tracks statement changes and records checked declarations. Open mathematical items block final acceptance. See [exploration and Lean verification](docs/exploration-and-lean.md) for the commands, call budgets and adoption workflow.
 
+## Visual workflow
+
+[See the worked example and model assignments](docs/visual-workflow.md). The director reads the draft and plans captions and placement. Each graphic is made in its own GPT-6.3 Astra max session and independently reviewed from a rendered image. The opening is unnumbered and captionless. Result panels have tinted title strips, colored letters and evidence-bound marks.
+
+![Example of a captionless graphical abstract](docs/assets/graphical-abstract.png)
+
 ## Test the argument
 
-The storyline agent picks the question and decisive comparison before outlining. An isolated reader gets only the abstract, introduction and optional first figure. A separate call compares the two reports and identifies up to three changes. Open `cycles/0001/narrative/index.md` after a run.
+The storyline agent picks the question and decisive comparison before outlining. An isolated reader gets only the abstract, introduction and graphical abstract, or the first numbered figure when no opening graphic exists. A separate call compares the two reports and identifies up to three changes. Open `cycles/0001/narrative/index.md` after a run.
 
-Already have a manuscript? [Review an existing TeX article and PDF](docs/story-and-reader.md#audit-a-paper-that-already-exists) without rewriting them. Prepare the inputs offline, then choose a three-call first reading or a full section and scientific review. Live imports use signed-in Codex. Check confidentiality before sharing research materials.
+Already have a manuscript? [Review an existing TeX article and PDF](docs/story-and-reader.md#audit-a-paper-that-already-exists) without rewriting them. Prepare the inputs offline, then choose a three-call first reading or a full section and scientific review. Mixed imports use the assigned providers. Add `--codex-only` for an explicitly reduced review. Check confidentiality before sharing research materials.
 
 ## Run the public example
 
-Use Python 3.10+, Git, pdfLaTeX and BibTeX with the standard AMS packages. Poppler’s `pdftoppm` enables rendered-page review and is required for first-figure previews. Existing-paper review also needs `pdftotext`. There are no Python runtime dependencies outside the standard library. Run from this checkout.
+Use Python 3.10+, Git, pdfLaTeX and BibTeX with the standard AMS packages. Poppler renders the preview images. Existing-paper review also needs `pdftotext`. Install Matplotlib for vector figures. Run from this checkout.
 
 ```sh
+python -m pip install -r requirements.txt
 python -m pwo init local/example
 python -m pwo run local/example
 python -m pwo verify local/example
@@ -82,18 +91,18 @@ python -m pwo init local/pilot
 python -m pwo run local/pilot --live --codex-only
 ```
 
-After the exploration screen, a full example uses eight research, drafting and decision calls, three narrative calls and ten focused editorial calls in separate Codex sessions. Add two calls per new exploration round and one per open mathematical item on live generated drafts with a Lean project. More findings, tables and supplements add calls. It uses your ChatGPT login and subscription quota. Same-family review is advisory and cannot issue an acceptance recommendation. Use a fresh workspace for each real paper so fixture feedback never contaminates it.
+The reduced exercise uses signed-in Codex. It skips Claude formalization and final risk assessment, Gemini experiments and the three-model consultations. It cannot issue an acceptance recommendation. Start a fresh workspace for an independent mixed review.
 
-The mixed profile uses Claude for outline and writing and Codex for the research plan, literature, section reviews, three scientific reviewers and chair. If omitted, the optional `section` provider follows `empirical`. Configure each role in `project.json`. Run the following after checking the CLI accounts and preparing the inputs.
+The default live profile uses the [assigned models and effort levels](docs/visual-workflow.md#assigned-models). Mixed research planning, experiment planning, literature and novelty check each use three independent calls. A fresh figure plan takes one call plus separate maker and reviewer calls per graphic. Corrections add calls for the affected figure alone. Check each account, confidentiality and subscription terms before enabling a live project.
 
 ```sh
-python -m pwo run local/pilot --live --refresh
+python -m pwo run local/pilot --live --allow-agy --refresh
 python -m pwo verify local/pilot
 ```
 
 - `--live` authorizes sending that workspace's research materials to the configured model services. Check each project's confidentiality constraints first. Inputs are copied locally and included in model context. The host does not push project data to a remote.
 - `--refresh` looks up declared identifiers with Crossref or arXiv and requires an exact metadata match. Without it, the host checks cached metadata and withholds acceptance. Network failure stops the cycle. `--discover` separately sends public search terms to Crossref. Results are leads, never automatically admitted citations.
-- `--allow-agy` enables an optional role set to `agy`, for example the chair. Verify your Antigravity account first. Google's migration for individual Gemini CLI accounts is covered in the [adapter notes](docs/research.md#cli-and-registry-references).
+- `--allow-agy` enables Gemini Neon through Antigravity for mixed work. Verify your Antigravity account first. Google's migration for individual Gemini CLI accounts is covered in the [adapter notes](docs/research.md#cli-and-registry-references).
 - The host removes common model API keys and cloud overrides in child environments, checks Codex and Claude login modes and has no API fallback. It cannot enforce a provider's billing settings, paid overage preferences or account limits. Check those separately. The Claude and Antigravity adapters have not been exercised end to end.
 - `--retry` retries one quota-related CLI failure after a randomized 15–30 minute delay. Each process has a timeout. There is no background loop. CLI errors, invalid responses and missing files block the run.
 - `--resume` continues interrupted section or panel reviews at the latest unchanged local tag. Repeat the original provider flags, for example `python -m pwo run local/pilot --live --codex-only --resume`. It revalidates completed reports. If the failure happened before the tag, correct the cause and start another cycle.
@@ -128,7 +137,7 @@ The writer returns structured sections. `{{cost}}` binds a value and `[@paper_ke
 
 ### Experiment boundary
 
-The engineer creates a plan. A human specifies the actual executables in `experiment_commands`, for example `[["python", "export_results.py"]]`. Only `--live --experiments` runs them, from the workspace, before evidence capture. The script may read `cycles/<id>/plan.md` and must write the declared files in `inputs/`. This executes local code with your permissions. Use reviewed workspaces and programs. The host never evaluates an agent reply as code or a shell command.
+Add `experiment_descriptions` with one non-secret description per registered command. Three planners assess the experiment. Gemini Neon proposes an implementation and selects the registered jobs. The operator specifies the actual executables in `experiment_commands`, for example `[["python", "export_results.py"]]`. Only `--live --allow-agy --experiments` runs them, from the workspace, before evidence capture. The script must write the declared files in `inputs/`. This executes local code with your permissions. Use reviewed workspaces and programs. The host never evaluates an agent reply as code or a shell command.
 
 ### Run several papers
 
@@ -157,7 +166,7 @@ The driver requires no outstanding editorial corrections, all panel members to p
 
 ### Boundaries of this version
 
-This release targets concise empirical studies. It uses a generic article layout with a nine-page main text budget, multiple grouped results tables, one optional bar chart, simple mathematical displays and up to 240 kB of input text per call. The empirical reviewer receives up to twelve rendered pages when Poppler is available. Independent directories and file hashes isolate ordinary workflow state. They do not constitute a security sandbox for untrusted programs. A Git tag records an exact candidate but someone with local repository access can change it. The system checks declared quantities and reviewer responses. It cannot prove every prose claim, peer-review a field autonomously or validate an entire Lean development.
+This release targets concise empirical studies. It uses a generic article layout with a nine-page main text budget, multiple grouped results tables, a graphical abstract and up to four numbered tiled figures, simple mathematical displays and up to 240 kB of input text per call. The empirical reviewer receives up to twelve rendered pages when Poppler is available. Independent directories and file hashes isolate ordinary workflow state. They do not constitute a security sandbox for untrusted programs. A Git tag records an exact candidate but someone with local repository access can change it. The system checks declared quantities and reviewer responses. It cannot prove every prose claim, peer-review a field autonomously or validate an entire Lean development.
 
 ## Tests
 

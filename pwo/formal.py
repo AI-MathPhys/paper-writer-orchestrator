@@ -164,11 +164,11 @@ def suggest(root, items, cfg, ledger, output, limit):
         if path.exists():
             continue
         if not calls:
-            agents.auth("codex")
+            agents.auth("fable")
         elif limit and calls >= limit:
             break
         calls += 1
-        reply = agents.ask("formalizer", root, task, "codex")
+        reply = agents.ask("formalizer", root, task, "fable")
         kind = reply.get("kind")
         check(kind in {"proof", "partial", "blocked", "counterexample", "notation"} and
               nonempty(reply.get("correspondence")) and nonempty(reply.get("remaining")) and

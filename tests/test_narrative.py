@@ -211,10 +211,10 @@ class Narrative(unittest.TestCase):
             return demo.reply(role)
 
         with patch("pwo.agents.auth"), patch("pwo.agents.ask", side_effect=ask):
-            review_tex.run(config, self.root, live=True, resume=True, story_only=True)
+            review_tex.run(config, self.root, live=True, resume=True, story_only=True, codex_only=True)
             self.assertEqual(roles, ["storyline", "reader", "alignment"])
             self.assertFalse((self.root / "decision.json").exists())
-            review_tex.run(config, self.root, live=True, resume=True)
+            review_tex.run(config, self.root, live=True, resume=True, codex_only=True)
             self.assertEqual(roles.count("reader"), 1)
             self.assertEqual(roles.count("storyline"), 1)
             self.assertEqual(roles[-1], "chair")
@@ -234,7 +234,7 @@ class Narrative(unittest.TestCase):
             if role == "reader":
                 self.assertEqual(set(context), agents.READER_FIELDS)
                 self.assertNotIn("storyline", context)
-                return reader(False)
+                return reader(True)
             if role == "alignment":
                 data = aligned()
                 data["axes"]["gap"]["status"] = "PARTIAL"
@@ -242,6 +242,11 @@ class Narrative(unittest.TestCase):
                 return data
             if role == "section":
                 return dict(target=context["task"]["target"], verdict="PASS", edits=[], takeaway="OK")
+            if role.startswith("figure-"):
+                from pwo import figures
+                return figures.scripted(role, context)
+            if role == "math":
+                return dict(results=[], open=[])
             if role == "writer" and observed.count("writer") > 1:
                 self.assertIn("alignment", context["section_feedback"])
             if role == "formalizer":
@@ -255,7 +260,8 @@ class Narrative(unittest.TestCase):
             self.assertIn("alignment", decision["editorial"])
             self.assertLess(observed.index("storyline"), observed.index("outline"))
             self.assertLess(observed.index("writer"), observed.index("reader"))
-            self.assertLess(observed.index("writer"), observed.index("formalizer"))
+            self.assertNotIn("formalizer", observed)
+            self.assertLess(observed.index("writer"), observed.index("figure-director"))
             self.assertLess(observed.index("reader"), observed.index("alignment"))
             run(project, live=True, codex_only=True, full=True)
 

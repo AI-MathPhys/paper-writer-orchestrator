@@ -35,14 +35,31 @@ def feedback(args):
     check(not args.draft or args.live, "Use --live to review workspace draft.json")
     check(not args.codex_only or args.live, "Use --live for model calls")
     items = editorial.targets(snapshot, read(root / "draft.json") if args.draft else None)
+    visual = snapshot / "visuals"
+    records = ({r["job"]["id"]: r for r in read(visual / "index.json")["records"]}
+               if (visual / "index.json").exists() else {})
     key = args.section
     if key is None:
-        print("Available sections - " + ", ".join(items))
+        print("Available sections - " + ", ".join([*items, *records]))
         return
-    check(key in items, "Unknown section. Choose from " + ", ".join(items))
-    if args.live:
-        routes = read(root / "project.json")["providers"]
-        provider = "codex" if args.codex_only else routes.get("section", routes["empirical"])
+    check(key in items or key in records, "Unknown section. Choose from " + ", ".join([*items, *records]))
+    if args.live and key in records:
+        from . import figures
+        check(not args.draft, "Use the frozen text when rechecking its rendered graphic")
+        auth("astra")
+        job = records[key]["job"]
+        draft = read(snapshot / "editorial/input.json")["draft"]
+        local = (draft["abstract"] if key == "opening" else
+                 draft["sections"][2]["subsections"][job["finding"] - 1])
+        metrics = read(snapshot / "evidence/metrics.json")
+        measures = {k: {f: metrics[k][f] for f in ("label", "display")} for k in job["keys"]}
+        style = (visual / "style.md").read_text(encoding="utf-8")
+        row = figures.assess(job, local, measures, visual / (key + ".png"),
+                             lambda role, task, images: agents.ask(
+                                 role, snapshot, dict(task, style=style), "astra", images=images))
+    elif args.live:
+        from . import team
+        provider = team.schedule(args.codex_only)["section"]
         check(provider != "agy" or args.allow_agy, "Confirm your account with --allow-agy")
         auth(provider)
         row = agents.ask("section", snapshot, items[key], provider)
@@ -56,11 +73,18 @@ def main():
     parser = argparse.ArgumentParser(description="Run isolated, evidence-grounded writing cycles.")
     commands = parser.add_subparsers(required=True, dest="command")
     commands.add_parser("doctor")
+    visual = commands.add_parser("figures", help="Direct, render and review a paper's figures")
+    visual.add_argument("root", type=Path)
+    visual.add_argument("output", type=Path)
+    visual.add_argument("--draft", type=Path, help="Structured article JSON for a custom project")
+    visual.add_argument("--live", action="store_true", help="Use signed-in Astra high and max")
+    visual.add_argument("--recheck", type=Path, help="Re-render and review one saved maker scene")
+    visual.add_argument("--note", help="Give this revision request to the selected figure's maker")
     lean = commands.add_parser("formalize", help="Inventory, propose and check Lean results")
     lean.add_argument("tex", type=Path)
     lean.add_argument("output", type=Path)
     lean.add_argument("--config", type=Path, help="Per-paper Lean configuration")
-    lean.add_argument("--live", action="store_true", help="Ask signed-in Codex for inert proposals")
+    lean.add_argument("--live", action="store_true", help="Ask Claude Fable 5.2 high for inert proposals")
     lean.add_argument("--limit", type=int, default=0, help="Cap proposals, zero covers every open item")
     lean.add_argument("--check", action="store_true", help="Build the trusted local Lake project")
     lean.add_argument("--sync", action="store_true", help="Update the paper repository's Lean ledger")
@@ -72,7 +96,9 @@ def main():
     imported = commands.add_parser("review-tex", help="Review an existing article without editing it")
     imported.add_argument("config", type=Path)
     imported.add_argument("output", type=Path)
-    imported.add_argument("--live", action="store_true", help="Use signed-in Codex for the audit")
+    imported.add_argument("--live", action="store_true", help="Use live signed-in reviewers")
+    imported.add_argument("--allow-agy", action="store_true", help="Confirm mixed-provider review")
+    imported.add_argument("--codex-only", action="store_true", help="Reduced advisory review")
     imported.add_argument("--resume", action="store_true", help="Reuse unchanged review inputs")
     imported.add_argument("--story-only", action="store_true",
                           help="Stop after storyline, blind first reading and comparison")
@@ -101,7 +127,7 @@ def main():
     for flag, description in {
         "live": "Use signed-in CLIs. Without this flag only the canned example runs.",
         "resume": "Continue the latest interrupted panel at its unchanged Git tag.",
-        "codex-only": "Use ChatGPT-backed Codex for all roles. Always advisory.",
+        "codex-only": "Reduced advisory run without the mixed panel, experiment execution or Lean proposals.",
         "allow-agy": "Confirm you have checked the Google account and billing settings.",
         "refresh": "Recheck registered references via Crossref or arXiv before writing.",
         "discover": "Send the outline's search terms to Crossref.",
@@ -113,6 +139,15 @@ def main():
         if flag in {"live", "codex-only", "allow-agy", "experiments", "retry"}:
             explore.add_argument("--" + flag, action="store_true", help=description)
     args = parser.parse_args()
+    if args.command == "figures":
+        from . import figures
+        check(not args.recheck or args.live, "Rechecking requires --live")
+        check(not args.note or args.recheck, "Use --note with --recheck")
+        rows = (figures.recheck(args.root, args.output, args.recheck, args.draft, args.note) if args.recheck
+                else figures.standalone(args.root, args.output, args.live, args.draft))
+        for row in rows:
+            print(row["job"]["id"], row["review"]["verdict"])
+        return 0
     if args.command == "adopt-lean":
         from . import formal
         print("Staged for local checking", formal.adopt(args.tex, args.config, args.proposal, args.module))
@@ -129,9 +164,15 @@ def main():
     if args.command == "review-tex":
         from . import review_tex
         review_tex.run(args.config, args.output, live=args.live, resume=args.resume,
-                       story_only=args.story_only)
+                       story_only=args.story_only, codex_only=args.codex_only, allow_agy=args.allow_agy)
         return 0
     if args.command == "doctor":
+        from . import team
+        for name, model in agents.MODELS.items():
+            print(name, *model)
+        print("Planning, literature and novelty", *team.TRIO)
+        for role, model in team.ROUTES.items():
+            print(role, model)
         for binary in ["git", "pdflatex", "bibtex", "pdftoppm", "pdftotext"]:
             print(binary, "available" if shutil.which(binary) else "missing")
         for name in ("codex", "claude", "agy"):

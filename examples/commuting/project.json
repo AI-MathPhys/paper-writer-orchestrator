@@ -153,17 +153,7 @@
   "support_files": [
     "source.md"
   ],
-  "providers": {
-    "engineer": "codex",
-    "outline": "claude",
-    "literature": "codex",
-    "writer": "claude",
-    "novelty": "codex",
-    "theory": "codex",
-    "empirical": "codex",
-    "chair": "codex",
-    "section": "codex"
-  },
+  "visuals": true,
   "tables": [
     {
       "columns": [

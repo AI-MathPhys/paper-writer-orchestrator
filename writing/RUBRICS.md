@@ -36,6 +36,10 @@ Separate data sources and selection, preprocessing, and quality control. Specify
 
 Identify the scientific question this supplement answers, the evidence behind it, and the scope of the conclusion. Check that the main argument can stand without it. Recommend moving indispensable assumptions or results into the body.
 
+## Graphical abstract
+
+Judge the captionless opening on its own. Does the sequence show the problem, the idea and the scientific payoff without the reader having to infer a hidden assumption? Check the direction of arrows, consistent terms, ambiguity of illustrative examples and print legibility. Leave numbering and quantitative captions to the results figures.
+
 ## Figures
 
 Name the question a lead figure should answer and decide whether a figure is warranted. Recommend keeping, changing, dropping or adding it with a concrete design and rationale. Compare a plausible alternative, including a table. Prefer intervals or paired differences when the data support them. Avoid implying a paired effect with aggregate values. Check scales, group order, direct labels, units, sample counts, uncertainty definitions, color independence and caption. Distinguish a design recommendation from a rendered-page inspection.

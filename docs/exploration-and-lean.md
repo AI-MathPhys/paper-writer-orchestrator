@@ -4,7 +4,7 @@
 
 Run `python -m pwo explore local/pilot --live --codex-only` for a research decision without a manuscript. A normal `run` starts with the same screen. It continues to writing only after **ADVANCE**. Use `--full` to explicitly skip the screen. Resume and operator-draft reviews already have a manuscript, so they bypass it.
 
-The [explorer](../skills/paper-explorer/SKILL.md) gets the question, selected high-level results, limitations, reference titles and the last decision. The [reviewer](../skills/paper-triage/SKILL.md) sees the same observations and a short argument. The explorer must supply a rival explanation, an adverse fact and a testable claim. The reviewer identifies the one outcome most likely to overturn that claim. Neither role receives the manuscript, raw files, plots or the editing guide. Routing follows the engineer and chair respectively.
+The [explorer](../skills/paper-explorer/SKILL.md) gets the question, selected high-level results, limitations, reference titles and the last decision. The [reviewer](../skills/paper-triage/SKILL.md) sees the same observations and a short argument. The explorer must supply a rival explanation, an adverse fact and a testable claim. The reviewer identifies the one outcome most likely to overturn that claim. Neither role receives the manuscript, raw files, plots or the editing guide. Astra high explores and Fable high reviews on mixed runs.
 
 | Decision | What happens |
 |---|---|
@@ -15,7 +15,7 @@ The [explorer](../skills/paper-explorer/SKILL.md) gets the question, selected hi
 
 The first pass cannot advance past an available lead without looking at another result. A request to explore with no selected lead stops for evidence. Each additional round must include a fresh selector and cite its key. This checks provenance. It cannot establish that the model interpreted the values correctly. A strong negative result can warrant a paper. There is no requirement that the proposed method win.
 
-Read `exploration/brief.md` and the linked records. The default limit is three rounds per invocation, adjustable via `--rounds 1` through `--rounds 8`. Each fresh round costs two model calls. An unfinished EXPLORE decision continues on the next invocation. A terminal decision is reused until the inputs, project configuration, prior research tasks, mode or role instructions change. `--experiments` executes the operator's registered commands once before screening. A model cannot invent a shell command. No experiment is launched by default.
+Read `exploration/brief.md` and the linked records. The default limit is three rounds per invocation, adjustable via `--rounds 1` through `--rounds 8`. Each fresh round costs two model calls. An unfinished EXPLORE decision continues on the next invocation. A terminal decision is reused until the inputs, project configuration, prior research tasks, mode or role instructions change. `--live --allow-agy --experiments` executes the registered commands selected by Gemini Neon before screening. A model cannot invent a shell command. No experiment is launched by default.
 
 In [project.json](../examples/commuting/project.json), set `exploration.headline` to the metric IDs you would show in a two-minute research talk. Include the strongest baseline and any negative result necessary for interpretation. Add `exploration.context` for units, censoring and the meaning of the endpoint. Define `exploration.leads` with the same CSV filters or JSON pointers as metrics, with distinct keys and selectors. If omitted, every registered metric is visible from the start. Leads are exploratory. Promote a lead to `metrics` and remove it from `leads` before quoting it in a paper. Only ordinary bound metrics enter final numerical claims.
 
@@ -36,7 +36,7 @@ New workspaces include a small pinned Lean 4 project in `lean/`. An existing Git
 }
 ```
 
-A generated draft and each newly imported flattened article get a local inventory and ledger in `snapshot/formal/`. A live generated draft with a configured library asks the [formalizer](../skills/paper-formalizer/SKILL.md) for one proposal per open item, prioritizing named results. Set `limit` to cap calls. Zero means all open items. The agent uses signed-in Codex, even with mixed drafting providers. It sees the statement, short nearby text, context, import names, mapping and any supplied `diagnostics` keyed by label. Include relevant definitions in context. Existing-article review and operator-draft review make no formalizer calls. Standalone commands use the explicit flags below.
+A generated draft and each newly imported flattened article get a local inventory and ledger in `snapshot/formal/`. A live generated draft with a configured library asks the [formalizer](../skills/paper-formalizer/SKILL.md) for one proposal per open item, prioritizing named results. Set `limit` to cap calls. Zero means all open items. The formalizer uses Claude Fable 5.2 high. Reduced Codex-only runs inventory the mathematics without requesting proposals. It sees the statement, short nearby text, context, import names, mapping and any supplied `diagnostics` keyed by label. Include relevant definitions in context. Existing-article review and operator-draft review make no formalizer calls. Standalone commands use the explicit flags below.
 
 ```sh
 python -m pwo formalize main.tex audit

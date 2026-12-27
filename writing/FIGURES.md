@@ -1,0 +1,17 @@
+# Visual language for AI-MathPhys papers
+
+## Opening
+
+Place a single, unnumbered graphical abstract immediately under the written abstract, before the Introduction. Keep it on page one. No float, caption, figure reference, logo, decorative banner or repeated abstract. Tell the story left to right. What is ambiguous? What information does the method use? What becomes knowable? Use three restrained conceptual diagrams. Prefer an informative arrow or comparison over another sentence. Keep the graphic readable when the rest of the page is hidden.
+
+## Evidence
+
+Give one numbered figure to one scientific question. Choose the smallest useful set of panels, generally two per row. Use aligned white tiles with a thin blue-grey outline and a quiet tinted header. Begin the header with a colored bold lowercase letter in parentheses, followed by a short dark title in sentence case. Align headings, baselines and gutters. Keep body text near 9.5–10 pt for an 11 pt caption at the final manuscript width. Shorten labels or split panels before reducing type.
+
+Use a muted violet for the central series, teal for the comparison and slate for context. Keep a consistent meaning across the whole paper. Pair color with direct labels or marker shapes. Avoid gradients, shadows, saturated backgrounds, ornamental icons and unexplained arrows. Preserve white space and the same visual hierarchy on every panel.
+
+A numbered caption starts with a concise finding and explains the panels in order, using (a), (b) and so on. Identify the comparison, units, population and uncertainty where meaningful. State what the intervals describe and any censoring convention. Preserve ties, reversals and limitations. Compare quantities on common scales when units match. Do not imply paired differences from separate marginal intervals. Repeated numeric lookups belong in a table.
+
+## Responsibility
+
+The director sees the draft, the storyline and available measurements. It chooses the visual argument, panel sequence, placement and captions. Each maker gets one brief. Each fresh reviewer sees only the corresponding image, caption, local claim and measurement records. Check that a reader could identify the comparison without the rest of the paper. If any panel needs revision, return the precise problem to that maker. Keep the graphical abstract separate from Figure 1.
