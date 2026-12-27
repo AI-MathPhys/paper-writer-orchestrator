@@ -255,6 +255,8 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
 
                 chart = config.get("chart")
                 displays = paper.display_plan(metrics, chart, config.get("tables"), paper.supplement(snapshot))
+                directed = config.get("visuals", True) and not chart
+                brief["director_selects_tables"] = bool(directed)
                 lit = literature()
                 check(set(lit["sources"]) == set(refs) and strings(lit["gaps"]),
                       "Literature agent omitted a registered source")
@@ -274,12 +276,13 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                         write(folder / "work/writer.json", draft)
                 editorial.validate(draft)
                 visuals = None
-                if config.get("visuals", True) and not chart:
+                if directed:
                     visuals = figures.produce(snapshot / "visuals", draft, metrics, intent, live, retry,
                                               {k: v for k, v in edits.items()
-                                               if k == "opening" or k.startswith("figure")})
+                                               if k == "opening" or k.startswith(("figure", "table", "supplement-flow"))
+                                               or k == "length"}, tables=displays)
                     draft = figures.attach(draft, visuals)
-                    displays += paper.visual_displays(visuals)
+                    displays = paper.arrange(displays, visuals)
                 editorial.save_inputs(snapshot, draft, intent, displays, rules)
                 proofs = paper.render(snapshot / "paper", draft, metrics, refs, chart,
                                       config.get("tables"), visuals)

@@ -165,6 +165,23 @@ def visual_displays(visuals):
                  pdf_sha256=row["pdf_sha256"]) for row in (visuals or [])[1:]]
 
 
+def arrange(items, visuals):
+    """Use stable ledger IDs even when print order or section assignment changes."""
+    layout = visuals[0].get("layout", {}) if visuals else {}
+    arranged = []
+    for item in items + visual_displays(visuals):
+        key = item["id"]
+        if key in layout.get("main_tables", {}):
+            choice = layout["main_tables"][key]
+            item = dict(item, finding=choice["finding"], reason=choice["reason"])
+        if key in layout.get("supplementary", []) or item.get("placement") == "supplement":
+            item = dict(item, finding=0)
+        arranged.append(dict(item, placement="main" if item["finding"] else "supplement"))
+    order = {key: i for i, key in enumerate(layout.get("supplementary", []))}
+    arranged.sort(key=lambda item: (not item["finding"], item["finding"], order.get(item["id"], 0)))
+    return arranged
+
+
 def bibliography(order, refs):
     """Typeset one numeric entry per key in source order, including appendix-only citations."""
     check(set(order) == set(refs), "Every registered reference must be cited")
@@ -182,9 +199,10 @@ def bibliography(order, refs):
 def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None):
     validate(draft)
     check(not (chart and visuals), "Use one figure planner")
-    all_items = display_plan(metrics, chart, tables, supplement(paper.parent))
-    plan = [item for item in all_items if item["finding"]] + visual_displays(visuals)
-    display_refs = {d["id"]: d["type"].title() + r"~\ref{" + d["id"] + "}" for d in plan}
+    all_items = arrange(display_plan(metrics, chart, tables, supplement(paper.parent)), visuals)
+    plan = [item for item in all_items if item["finding"]]
+    display_refs = {d["id"]: ("" if d["finding"] else "Supplementary ") + d["type"].title()
+                    + r"~\ref{" + d["id"] + "}" for d in all_items}
     mentioned = set()
     check(all(d["finding"] <= len(draft["sections"][2]["subsections"]) for d in plan),
           "Display refers to missing finding")
@@ -276,20 +294,27 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None):
             key, kind = slug(item["id"]), item["kind"]
             check(key not in proofs and kind in ("theorem", "lemma"), "Bad proof id or kind")
             proofs.append(key)
+            if item.get("motivation"):
+                tex.append(inline(item["motivation"], key + " motivation") + r"\par")
             tex.extend([r"\begin{" + kind + r"}\label{proof:" + key + "}",
                         inline(item["statement"], key), formula(item["formula"]),
-                        r"\end{" + kind + "}", r"\textit{Proof.} " + inline(item["proof"], key)])
+                        r"\end{" + kind + "}", r"\textit{Proof.} " + inline(item["proof"], key) + r"\par"])
         for i, child in enumerate(block.get("subsections", []), 1):
             section(child, f"{location}.{i}", "subsection")
             if location == "main 3":
                 for item in plan:
                     if item["finding"] == i:
                         display(item)
+        if location == "main 1":
+            tex.append(r"\paragraph{Our contribution.} " + inline(block["contribution"], "contribution") + r"\par")
+        if location == "main 4":
+            tex.append(r"\paragraph{Outlook.}")
+            tex.extend(inline(p, "outlook") + r"\par" for p in block["outlook"])
 
     for i, block in enumerate(draft["sections"], 1):
         section(block, f"main {i}")
     check(used, "The paper does not discuss any evidence")
-    check(mentioned == set(display_refs), "Interpret all displays in the main text using their markers")
+    check({d["id"] for d in plan} <= mentioned, "Interpret all displays in the main text using their markers")
     tex += [r"\clearpage", r"\typeout{PWO-MAIN-PAGES:\number\numexpr\value{page}-1\relax}"]
     reference_position = len(tex)
     tex += [r"\clearpage", r"\appendix"]
@@ -297,8 +322,21 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None):
         section(block, f"appendix {i}")
     extra = [item for item in all_items if not item["finding"]]
     if extra:
-        tex.append(r"\clearpage\section{Complete benchmark comparisons}")
+        layout = visuals[0].get("layout", {}) if visuals else {}
+        tex.append(r"\section{Supporting comparisons}" if layout else r"\clearpage\section{Complete benchmark comparisons}")
+        lead = layout.get("supplement_lead") or (
+            "How consistent are the comparisons across the evaluation settings? "
+            "Read each estimate alongside its baseline and the units of evaluation before comparing settings.")
+        tex.append(inline(lead, "supplementary comparisons") + r"\par")
+        starts = {g["displays"][0]: g for g in layout.get("groups", [])}
         for item in extra:
+            group = starts.get(item["id"])
+            if group:
+                tex.append(r"\subsection{" + inline(group["heading"], "supplementary heading") + "}")
+                tex.append(inline(group["paragraph"], "supplementary interpretation") + r"\par")
+            if item["type"] == "figure":
+                text = item["callout"].replace("[[figure]]", item["marker"])
+                tex.append(inline(text, "supplementary figure") + r"\par")
             display(item)
     tex.insert(reference_position, bibliography(cited, refs))
     for heading in STATEMENTS:
@@ -356,6 +394,8 @@ def verify_inputs(snapshot, config):
         "\\section*{" + heading + "}\n" + PLACEHOLDER in tex for heading in STATEMENTS),
         "Fixed statement drift")
     plan = display_plan(metrics, config.get("chart"), config.get("tables"), supplement(snapshot))
+    if (snapshot / "visuals/index.json").exists():
+        plan = arrange(plan, read(snapshot / "visuals/index.json")["records"])
     tables = re.findall(r"\\begin\{tabular\}.*?\\end\{tabular\}", tex, re.DOTALL)
     expected = [tabular(metrics, d) for d in plan if d["type"] == "table"]
     if config.get("chart"):

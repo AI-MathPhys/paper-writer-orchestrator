@@ -57,6 +57,11 @@ jobs:
           test ! -d local/draft/cycles
           python -m pwo verify local/second
           python -m pwo feedback local/first --section abstract
+          python -m pwo feedback local/first --section outlook
+          python -m pwo feedback local/first --section supplement-flow
+          grep -Fq '\paragraph{Our contribution.}' local/first/cycles/0001/snapshot/paper/main.tex
+          grep -Fq '\paragraph{Outlook.}' local/first/cycles/0001/snapshot/paper/main.tex
+          test -s local/first/cycles/0001/snapshot/visuals/placement.json
           python -m pwo feedback local/second --section figures
           python -m pwo feedback local/first --section opening
           python -m pwo feedback local/first --section figure-1

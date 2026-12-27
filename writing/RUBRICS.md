@@ -2,11 +2,11 @@
 
 ## Abstract
 
-Aim for 150 words. Start with the scientific difficulty, explain the new idea in plain language, and give the strongest supported insight and its consequence. Name applications only when tested. If several domains matter, say what was learned in each and why the connection matters. Keep numbers to the minimum that makes the conclusion credible. Cut unexplained symbols, citations, hype and metric lists. Check that the takeaway survives reading the abstract alone.
+Aim for 150 words. Can a reader explain the new perspective, why it matters and what it makes possible? Follow the thread from difficulty to insight to consequence. When several applications establish breadth, explain the shared insight that connects them. Name only demonstrated settings. Remove individual numerical results, citations, technical shorthand, benchmark lists and unsupported claims of a paradigm shift. Check how each sentence prepares the next.
 
 ## Introduction
 
-Trace the problem from an example through the closest lines of cited work. Explain what each could resolve and the remaining obstacle. Make the central question and the proposed solution clear, then foreshadow the decisive comparison and its implications. Which earlier approach could most plausibly deliver the same insight? Give it fair credit. Flag gaps in the source record instead of inventing history. End with a reason to read the framework.
+Orient a reader to the field, the current obstacle and why it matters. Compare how the closest cited approaches address it, what they accomplish and why the gap persists. Give fair credit to the strongest alternative. Check that a distinct closing paragraph headed “Our contribution.” explains the conceptual innovation and its impact at a high level. Replace a paper roadmap, experiment inventory or metric summary with the idea and its significance.
 
 ## Methods
 
@@ -18,7 +18,11 @@ Review one finding and its common setup. The heading should communicate a result
 
 ## Discussion
 
-Return to the opening question and explain how the findings change our understanding or practice. Distinguish observation from explanation. Include credible competing interpretations, limitations, evidence that would change the conclusion and concrete next steps. Explain what the next experiment would distinguish. Avoid repeating the abstract or introducing unreported results.
+Return to the opening question and explain how the findings change understanding or practice. Distinguish observation from explanation. Include credible competing interpretations, limitations and evidence that would change the conclusion. Leave forward-looking proposals to the closing outlook. Avoid repeating the abstract or introducing unreported results.
+
+## Outlook
+
+Use at most two brief, connected paragraphs. Identify a specific unresolved question or opportunity that follows from the contribution. Explain what the next step would let us learn or decide. Remove recaps, generic promises, new findings and lists of possible projects.
 
 ## Extended related work
 
@@ -36,13 +40,17 @@ Separate data sources and selection, preprocessing, and quality control. Specify
 
 Identify the scientific question this supplement answers, the evidence behind it, and the scope of the conclusion. Check that the main argument can stand without it. Recommend moving indispensable assumptions or results into the body.
 
+## Supplementary narrative
+
+Read the supplement independently. Can you reconstruct the problem, assumptions, notation and significance from this text alone? Trace the question across sections, subsections, proofs and empirical checks. Identify the first place where a reader loses the thread. Explain how to bridge that specific transition. Require motivation before formal results, interpretation after them, and an explanation for each supporting comparison. Where theory meets experiments, distinguish what the measurements can test from mechanisms they cannot identify. Flag unrelated experiments, unexplained method lists and paragraphs overloaded with numbers. Put lookup values into tables and explain their meaning in prose. Treat marked omissions as unobserved. Do not infer what the main paper says.
+
 ## Graphical abstract
 
 Judge the captionless opening on its own. Does the sequence show the problem, the idea and the scientific payoff without the reader having to infer a hidden assumption? Check the direction of arrows, consistent terms, ambiguity of illustrative examples and print legibility. Leave numbering and quantitative captions to the results figures.
 
 ## Figures
 
-Name the question a lead figure should answer and decide whether a figure is warranted. Recommend keeping, changing, dropping or adding it with a concrete design and rationale. Compare a plausible alternative, including a table. Prefer intervals or paired differences when the data support them. Avoid implying a paired effect with aggregate values. Check scales, group order, direct labels, units, sample counts, uncertainty definitions, color independence and caption. Distinguish a design recommendation from a rendered-page inspection.
+Identify the central inference each main figure makes easier than a table. Compare figures against tables for redundancy and assess the space spent on each. The opening is separate. Usually one or two numbered figures suffice. With two, keep both to a single row. Recommend moving supporting material to the supplement with an explanation of its role. Check scales, group order, direct labels, units, sample counts, uncertainty definitions, color independence and caption. Distinguish a design recommendation from a rendered-page inspection.
 
 ## Supporting figure
 

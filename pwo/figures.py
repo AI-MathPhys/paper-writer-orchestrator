@@ -16,8 +16,17 @@ def jobs(plan, metrics, findings):
     check(nonempty(plan["opening"]) and nonempty(plan["rationale"]) and
           isinstance(plan["figures"], list) and len(plan["figures"]) <= 4, "Invalid visual plan")
     requests = [dict(id="opening", claim=plan["opening"], keys=[], caption="")]
+    main = [spec for spec in plan["figures"] if spec.get("placement") == "main"]
+    check(len(main) <= 2 or nonempty(plan.get("exception")),
+          "Explain why more than two main figures are indispensable or move secondary figures to the supplement")
     last = 1
+    supporting = False
     for i, spec in enumerate(plan["figures"], 1):
+        check(spec.get("placement") in ("main", "supplement") and nonempty(spec.get("why_visual")),
+              "Give a placement and explain what a figure reveals beyond a table")
+        if spec["placement"] == "supplement" and not supporting:
+            supporting, last = True, 1
+        check(not supporting or spec["placement"] == "supplement", "List main figures before supplementary figures")
         finding, keys = spec["finding"], spec["keys"]
         check(type(finding) is int and last <= finding <= len(findings), "Invalid figure order")
         last = finding
@@ -25,6 +34,8 @@ def jobs(plan, metrics, findings):
               "Use registered figure measurements")
         check(nonempty(spec["claim"]) and strings(spec["panels"]) and 1 <= len(spec["panels"]) <= 4,
               "Specify the claim and one to four panels")
+        check(supporting or len(main) < 2 or len(spec["panels"]) <= 2,
+              "With multiple main figures keep each to one row of at most two panels")
         caption = spec["caption"]
         check(nonempty(caption) and re.findall(r"\(([a-z])\)", caption) ==
               list("abcd"[:len(spec["panels"])]), "Caption must describe each panel in order")
@@ -37,19 +48,64 @@ def jobs(plan, metrics, findings):
     return requests
 
 
+def placement(plan, candidates, findings):
+    """Choose complete, ledger-backed tables. Unselected rows remain in the supplement."""
+    available = {t["id"]: t for t in candidates if t["finding"] and t["type"] == "table"}
+    selected = {}
+    check(isinstance(plan.get("main_tables"), list), "Select the main tables, possibly none")
+    for item in plan["main_tables"]:
+        key = item["id"]
+        check(key in available and key not in selected, "Unknown or duplicate main table")
+        check(type(item["finding"]) is int and 1 <= item["finding"] <= len(findings)
+              and nonempty(item.get("reason")), "Give a finding and reason for each main table")
+        marker = available[key]["marker"]
+        sentence = item.get("callout")
+        check(nonempty(sentence) and sentence.count(marker) == 1
+              and not re.search(r"[\d{}\[\]]", sentence.replace(marker, "")),
+              "Each main table needs an interpretation with its exact marker")
+        selected[key] = {field: item[field] for field in ("finding", "reason", "callout")}
+        selected[key]["keys"] = available[key]["keys"]
+    extra = [t["id"] for t in candidates if t["id"] not in selected]
+    extra += [f"figure-{i}" for i, f in enumerate(plan["figures"], 1) if f["placement"] == "supplement"]
+    lead = plan.get("supplement_lead", "")
+    if extra:
+        check(nonempty(lead) and not re.search(r"[\d{}\[\]]", lead),
+              "Introduce the supplementary comparisons with a short self-contained scientific question")
+    groups = plan.get("supplement_groups", [])
+    check(isinstance(groups, list) and (len(extra) <= 2 or len(groups) >= 2),
+          "Group longer supplements by scientific question and connect the comparisons")
+    if groups:
+        order = []
+        for group in groups:
+            check(strings(group["displays"]) and group["displays"] and
+                  all(nonempty(group[k]) and not re.search(r"[\d{}\[\]]", group[k])
+                      for k in ("heading", "paragraph")), "Explain the scientific role of each display group")
+            order.extend(group["displays"])
+        check(sorted(order) == sorted(extra), "Include every supplementary display exactly once")
+        extra = order
+    return dict(main_tables=selected, supplementary=extra, supplement_lead=lead if extra else "", groups=groups,
+                rationale=plan["rationale"])
+
+
 def scripted(role, task):
     if role == "figure-director":
         return dict(opening="Certify a route even when the winner is unknown.",
-                    rationale="Pair completion with search effort to explain the comparison.",
+                    rationale="Keep the contrast in search effort visible and reserve exact lookups for the supplement.",
+                    main_tables=[],
+                    supplement_lead="How precisely can we distinguish the costs of the policies? "
+                                    "The two intervals overlap slightly. Each describes an individual mean, "
+                                    "so neither gives the uncertainty in the difference between policies.",
                     figures=[dict(finding=1, claim="Evaluation costs differ at equal completion.",
+                                  placement="main", why_visual="Aligned panels show how equal completion can coexist "
+                                                               "with separated ranges of search effort.",
                                   keys=["joint", "joint_lo", "joint_hi", "leaf", "leaf_lo", "leaf_hi",
                                         "completed_joint", "completed_leaf"],
                                   panels=["Completion", "Restricted mean evaluations with intervals"],
                                   caption="Search effort at equal completion. (a) Completed campaigns for "
                                   "each policy on the depth-ten graph. (b) Restricted mean evaluations "
                                   "per campaign with marginal ninety-five percent intervals.",
-                                  callout="The cost comparison in [[figure]] concerns policies with "
-                                  "the same observed completion count.")])
+                                  callout="The intervals in [[figure]] show how far apart the two estimates "
+                                          "lie relative to their individual uncertainty.")])
     key = task["job"]["id"]
     if role == "figure-reviewer":
         return dict(target=key, verdict="PASS", edits=[], takeaway="Scripted test only.")
@@ -82,7 +138,7 @@ def assess(job, claim, data, image, ask):
     return report
 
 
-def produce(folder, draft, metrics, story, live=False, retry=False, previous=None):
+def produce(folder, draft, metrics, story, live=False, retry=False, previous=None, tables=None):
     """Store validated scene data, actual PDF previews, and independent review records."""
     style = STYLE.read_text(encoding="utf-8")
     findings = draft["sections"][2]["subsections"]
@@ -94,9 +150,18 @@ def produce(folder, draft, metrics, story, live=False, retry=False, previous=Non
             return scripted(role, task)
         return agents.ask(role, folder, dict(task, style=style), ROUTES[role], retry, images=images)
 
-    plan = ask("figure-director", dict(draft=draft, findings=findings, story=story, metrics=measures,
-                                      prior_visual_feedback=previous or {}))
-    requests = jobs(plan, metrics, findings)
+    brief = dict(draft=draft, findings=findings, story=story, metrics=measures, tables=tables or [],
+                 main_pages=[9, 10], prior_visual_feedback=previous or {})
+    for attempt in range(2):
+        plan = ask("figure-director", brief)
+        try:
+            requests = jobs(plan, metrics, findings)
+            layout = placement(plan, tables or [], findings)
+            break
+        except (Stop, KeyError, TypeError) as exc:
+            if not live or attempt:
+                raise
+            brief.update(correction=str(exc), prior_plan=plan)
     write(folder / "plan.json", plan)
     write(folder / "style.md", style)
     records = []
@@ -126,6 +191,9 @@ def produce(folder, draft, metrics, story, live=False, retry=False, previous=Non
         write(folder / f"{key}.json", scene)
         write(folder / f"{key}-review.json", report)
         records.append(dict(job=job, review=report, pdf_sha256=digest(pdf), attempts=attempt))
+    if tables is not None:
+        records[0]["layout"] = layout
+        write(folder / "placement.json", layout)
     write(folder / "index.json", dict(mode="live" if live else "fixture", routes=ROUTES, records=records,
                                      inputs=fingerprint([draft, metrics])))
     return records
@@ -133,8 +201,26 @@ def produce(folder, draft, metrics, story, live=False, retry=False, previous=Non
 
 def attach(draft, records):
     result = deepcopy(draft)
+    for key, table in records[0].get("layout", {}).get("main_tables", {}).items():
+        finding = result["sections"][2]["subsections"][table["finding"]-1]
+        marker = "[[" + key + "]]"
+        paragraphs = finding["paragraphs"]
+        if marker in " ".join(paragraphs):
+            continue
+        # Attach the lookup to a comparison the author already made when possible.
+        for i, text in enumerate(paragraphs):
+            matches = [m for m in re.finditer(r"\{\{([^}]+)\}\}", text) if m[1] in table["keys"]]
+            if len({m[1] for m in matches}) >= 2:
+                stop = text.find(".", matches[-1].end())
+                stop = len(text) if stop < 0 else stop
+                paragraphs[i] = text[:stop] + " (" + marker + ")" + text[stop:]
+                break
+        else:
+            paragraphs.append(table["callout"])
     for entry in records[1:]:
         job = entry["job"]
+        if job["placement"] == "supplement":
+            continue
         paragraphs = result["sections"][2]["subsections"][job["finding"]-1]["paragraphs"]
         marker = "[[" + job["id"] + "]]"
         # A reference can live in an existing comparison. Never restate the same measurements.
@@ -166,7 +252,9 @@ def standalone(root, output, live, draft=None):
     if live:
         agents.auth("astra-max")
     metrics = evidence.extract(root / "inputs", cfg["metrics"])
-    return produce(output, article, metrics, cfg["brief"], live)
+    from .paper import display_plan
+    return produce(output, article, metrics, cfg["brief"], live,
+                   tables=display_plan(metrics, tables=cfg.get("tables")))
 
 
 def recheck(root, output, scene_path, draft=None, note=None):

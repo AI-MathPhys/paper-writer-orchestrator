@@ -43,8 +43,8 @@ class Sections(unittest.TestCase):
         self.draft["appendix"].append({"heading": "More data", "paragraphs": ["SUPPLEMENT"]})
         items = editorial.targets(self.snap, self.draft)
         self.assertEqual(list(items), ["abstract", "introduction", "methods", "finding-1",
-                                       "finding-2", "discussion", "related-work", "theory",
-                                       "reproducibility", "supplement-1", "figures", "table-1"])
+                                       "finding-2", "discussion", "outlook", "related-work", "theory",
+                                       "reproducibility", "supplement-1", "supplement-flow", "figures", "table-1"])
         write(self.snap / "paper/main.tex", "WHOLE_PAPER")
         write(self.snap / "evidence/raw/source.md", "RAW_DOCUMENT")
 

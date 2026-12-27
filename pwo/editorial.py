@@ -1,5 +1,6 @@
 """One small, independently reviewable manuscript unit per request."""
 from concurrent.futures import ThreadPoolExecutor
+import json
 from pathlib import Path
 import re
 
@@ -26,6 +27,8 @@ def rubric(text, heading):
 
 def validate(draft):
     check(nonempty(draft.get("title")) and nonempty(draft.get("abstract")), "Title and abstract required")
+    check(not re.search(r"\d|\{\{|\[\[|\[@", draft["abstract"]),
+          "Keep individual measurements, citations and display references out of the abstract")
 
     def headings(nodes):
         check(isinstance(nodes, list), "Expected section list")
@@ -35,6 +38,12 @@ def validate(draft):
 
     main, appendix = draft.get("sections"), draft.get("appendix")
     check(headings(main) == MAIN, "Expected Introduction, Methods, Experiments, Discussion")
+    contribution = main[0].get("contribution")
+    check(nonempty(contribution) and "\n" not in contribution and not re.search(r"\{\{|\[\[", contribution),
+          "End the introduction with one high-level contribution paragraph")
+    outlook = main[3].get("outlook")
+    check(strings(outlook) and 1 <= len(outlook) <= 2 and all("\n" not in p for p in outlook),
+          "Outlook requires one or two forward-looking paragraphs")
     check(headings(appendix)[:3] == APPENDIX, "Expected extended related work, theory, reproducibility")
     check(main[2].get("subsections"), "Give each experimental finding a subsection")
     check(headings(appendix[2].get("subsections", []))[:3] == REPRO,
@@ -43,6 +52,11 @@ def validate(draft):
         children = section.get("subsections", [])
         headings(children)
         for block in [section, *children]:
+            check(not re.fullmatch(r"(?i)(?:our contribution[s]?|outlook)\.?", block["heading"].strip()),
+                  "Use the dedicated contribution and outlook fields")
+            for proof in block.get("proofs", []):
+                if section in appendix and len(block["proofs"]) > 1:
+                    check(nonempty(proof.get("motivation")), "Connect each supplementary result to the argument")
             check(not re.search(r"(?i)\bchecklist\b", block["heading"]) and not re.fullmatch(
                   r"(?i)(?:code|data|code and data|data and code) availability(?: statement)?|"
                   r"(?:AI use|use of AI|AI disclosure)(?: statement)?", block["heading"].strip()),
@@ -62,13 +76,32 @@ def save_inputs(snapshot, draft, outline, displays, rules):
     write(snapshot / "editorial/guide.json", rules)
 
 
+def supplement_target(items, rules, parts):
+    """A reader who sees only the supplement can detect missing definitions and transitions."""
+    if not parts or "## Supplementary narrative" not in rules["RUBRICS"]:
+        return
+    texts = [p if isinstance(p, str) else json.dumps(p, ensure_ascii=False) for p in parts]
+    # Keep both sides of every transition when a long supplement needs excerpts.
+    budget = 51000 // len(texts)
+    def excerpt(text):
+        return text if len(text) <= budget else text[:budget//2] + "\n[Middle omitted]\n" + text[-(budget//2):]
+    kind = "Supplementary narrative"
+    task = dict(target="supplement-flow", kind=kind, title="Supplementary material",
+                scope="Independent reading. Judge continuity and meaning using only these passages.",
+                content=[excerpt(t) for t in texts])
+    items["supplement-flow"] = dict(task=task, style=rules["STYLE"], rubric=rubric(rules["RUBRICS"], kind))
+
+
 def targets(snapshot, draft=None):
     """Build an allowlist of fields. Never copy the entire paper to a local reviewer."""
     spec = read(snapshot / "editorial/input.json")
     rules = read(snapshot / "editorial/guide.json")
-    if draft is None:
+    frozen = draft is None
+    if frozen:
         draft = spec["draft"]
-    validate(draft)
+    # Archived cycles keep their original contract and section names for feedback.
+    if "## Outlook" in rules["RUBRICS"]:
+        validate(draft)
     evidence = snapshot / "evidence"
     scope = read(evidence / "scope.json")
     metrics = read(evidence / "metrics.json")
@@ -96,12 +129,21 @@ def targets(snapshot, draft=None):
     for i, finding in enumerate(main[2]["subsections"], 1):
         add(f"finding-{i}", MAIN[2], dict(setup=setup, finding=finding,
             displays=[d for d in displays if d["finding"] == i]), data=True)
-    add("discussion", MAIN[3], main[3], data=True)
+    add("discussion", MAIN[3], {k: v for k, v in main[3].items() if k != "outlook"}, data=True)
+    if "## Outlook" in rules["RUBRICS"]:
+        add("outlook", "Outlook", main[3]["outlook"])
     add("related-work", APPENDIX[0], appendix[0], literature=True)
     add("theory", APPENDIX[1], appendix[1])
     add("reproducibility", APPENDIX[2], appendix[2], data=True)
     for i, section in enumerate(appendix[3:], 1):
         add(f"supplement-{i}", "Supplement", section, data=True)
+    parts = [*appendix, *[d for d in displays if not d["finding"]]]
+    tex = snapshot / "paper/main.tex"
+    if frozen and tex.is_file():
+        tail = policy.review_text(tex.read_text(encoding="utf-8")).partition(r"\appendix")[2]
+        if tail:
+            parts = [s for s in re.split(r"(?m)(?=^\\section\{)", tail) if s.strip()]
+    supplement_target(items, rules, parts)
     add("figures", "Figures", {"proposal": spec["story"]["visual"], "displays": displays,
                               "findings": [s["heading"] for s in main[2]["subsections"]]}, data=True)
     for display in displays:

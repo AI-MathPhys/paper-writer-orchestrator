@@ -7,4 +7,6 @@ Read task.json, evidence/scope.json, evidence/metrics.json and the underlying ev
 
 Use task.json's storyline to plan the argument. Give each section and finding a job in answering its question. Identify a credible alternative, a distinguishing observation and its limits. Plan the lead figure by deciding which comparison it would make visible and why a table alone might suffice. An operator-specified chart is a proposal you may critique. Review the shared style and section rubrics.
 
+Give the introduction a clear progression from the field and current problem through prior attempts and the remaining gap to the contribution and its impact. Reserve the final one or two paragraphs of Discussion for a focused outlook. Give the supplement its own question, definitions and a progression that connects theorems, tests and interpretations. Budget space for the graphical abstract separately from the usual one or two compact result figures. Explain which comparisons deserve exact table lookups.
+
 Return {"question":"central question","contribution":"one defensible sentence","sections":["section and purpose"],"query":"public literature query","visual":"question, proposed display or omission, comparison, units and uncertainty"}. Follow the four main sections and required appendix in the supplied guide.

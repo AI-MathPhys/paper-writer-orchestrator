@@ -199,11 +199,16 @@ def tasks(snap, story):
     setup = results.split(r"\subsection", 1)[0] if findings else ""
     for index, part in enumerate(findings or [results], 1):
         add(f"finding-{index}", "Experiments", setup + "\n" + part)
-    add("discussion", "Discussion", discussion)
+    split = re.split(r"\\(?:paragraph|subsection)\*?\{(?:outlook|future work)\.?\}", discussion,
+                     maxsplit=1, flags=re.I)
+    add("discussion", "Discussion", split[0] if "## Outlook" in guide["RUBRICS"] else discussion)
+    if len(split) == 2 and "## Outlook" in guide["RUBRICS"]:
+        add("outlook", "Outlook", split[1])
     for index, part in enumerate(extras, 1):
         add(f"additional-{index}", appendix_kind(part), part)
     for index, part in enumerate(article["appendix"], 1):
         add(f"appendix-{index}", appendix_kind(part), part)
+    editorial.supplement_target(items, guide, article["appendix"])
     if article.get("graphical"):
         add("opening", "Graphical abstract", {"abstract": article["opening"]["abstract"]})
         images["opening"] = (snap / "narrative/opening.png",)

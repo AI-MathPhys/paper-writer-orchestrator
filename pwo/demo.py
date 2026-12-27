@@ -27,28 +27,35 @@ def reply(role):
     if role == "writer":
         return {
             "title": "How much search does the first move require?",
-            "abstract": "A search algorithm often has to recommend an initial action while many "
-                        "possible continuations remain uncertain. When different actions can lead "
-                        "to the same outcome, distinguishing between those continuations may do "
-                        "little to improve the recommendation. We examine this distinction in a "
-                        "published experiment on a synthetic graph where the order of some moves "
-                        "does not matter. We compare a policy designed to certify the initial "
-                        "decision with a policy that searches for the best terminal outcome. "
-                        "Both policies issued a certificate in every campaign, yet the decision "
-                        "policy used fewer evaluations on average. The difference raises a "
-                        "question about which shared outcomes matter. Moving a strong candidate "
-                        "from one branch to a region reachable through several branches would "
-                        "change the information needed to justify a move while leaving the graph "
-                        "itself intact. Such a comparison could help explain the observed gap.",
+            "abstract": "How much of a search problem must we solve before we can safely make "
+                        "the first move? A search algorithm can spend much of its effort deciding "
+                        "which destination is best. Yet several promising destinations may all be "
+                        "reachable through the same initial move. In that case, identifying the "
+                        "winner can require information that the decision itself does not need. "
+                        "We use this distinction to interpret a published comparison on a synthetic "
+                        "search graph where different sequences of moves can reach the same outcome. "
+                        "A policy that sought to justify the first move used fewer evaluations on "
+                        "average than a policy that sought the best destination, even though both "
+                        "completed every search. The comparison suggests a different way to judge "
+                        "progress in planning. An observation matters to the immediate decision "
+                        "when it changes which first moves can still be justified.",
             "sections": [
                 {"heading": "Introduction", "paragraphs": [
                     "Suppose two routes lead to the same promising destination. Learning which "
                     "destination is best may be expensive, even when one route already reaches "
                     "every plausible winner. How much search does the first turn require?",
-                    "Joint Root Certification formalizes the question of when the available "
-                    "information justifies an initial action [@dag]. We examine a published "
-                    "comparison in which both search policies finish every campaign. This "
-                    "allows us to ask how their evaluation costs differ at equal completion."]},
+                    "In sequential planning, a search procedure evaluates possible outcomes "
+                    "to decide which action to take now. Searching for the best terminal outcome "
+                    "answers that question, but may keep the planner waiting while it compares "
+                    "destinations that would all justify the same action.",
+                    "Joint Root Certification formalizes when the available information justifies "
+                    "an initial action [@dag]. The existence of a certificate leaves a practical "
+                    "question open. How much work does finding it save when both policies "
+                    "eventually reach a decision?"],
+                 "contribution": "We separate the cost of justifying a move from the chance of "
+                                 "finishing the search. This distinction lets a planner ask which "
+                                 "uncertainties still matter to the next action, even when the "
+                                 "best destination remains unknown."},
                 {"heading": "Methods", "paragraphs": [
                     "Let R(a) denote the terminal outcomes reachable after action a. Write W "
                     "for a nonempty set containing every outcome that could still be the unique "
@@ -79,38 +86,56 @@ def reply(role):
                     "The comparison makes the choice of search objective consequential even "
                     "when completion is the same. It leaves open whether shared outcomes explain "
                     "the difference. Search order could also change how quickly either policy "
-                    "finds useful evidence.",
-                    "A discriminating experiment would hold the graph fixed and move its "
+                    "finds useful evidence."],
+                 "outlook": ["A discriminating experiment would hold the graph fixed and move its "
                     "strongest terminal reward between a shared and an exclusive outcome. "
                     "Running both policies on each instance would reveal whether the cost gap "
                     "changes with the location of the winner."]}
             ],
             "appendix": [
                 {"heading": "Extended related work", "paragraphs": [
-                    "Pelissier considers certification as the search graph grows [@dag]. The "
-                    "comparison here isolates the difference between two policies at a common "
-                    "depth. It cannot establish how their costs scale as graphs grow."]},
+                    "A planner has to choose a first move before it knows which destination "
+                    "will prove best. When can it stop searching? Pelissier studies how the "
+                    "cost of certifying a move changes as the search graph grows [@dag]. "
+                    "Here we hold the depth fixed and ask how the stopping objective affects "
+                    "the work required.",
+                    "On a commuting graph, taking the same steps in different orders can lead "
+                    "to the same destination. That convergence gives the planner a choice. "
+                    "Growing Best-Leaf seeks the best destination. Growing CD-Joint seeks a "
+                    "first move guaranteed to keep the best destination within reach. "
+                    "The distinction matters when several destinations could still win."]},
                 {"heading": "Extended theory", "paragraphs": [
-                    "If two plausible winners remain and both are reachable through the same "
-                    "action, resolving their order is unnecessary for that choice. If instead "
-                    "each is reachable only through a different action, the two cases require "
-                    "different recommendations. This set argument describes a sufficient "
-                    "condition and gives no bound on the cost of learning it."]},
+                    "Assume each possible assignment of rewards has a unique best destination. "
+                    "We call a destination a candidate if it wins under at least one assignment "
+                    "consistent with the observations. If a first move reaches every candidate, it "
+                    "reaches the winner in every case consistent with the observations. "
+                    "The planner can justify that move while the ranking remains uncertain.",
+                    "Conversely, if two possible winners each require a different first move, "
+                    "the choice depends on which one wins. The reachability argument explains "
+                    "when a decision is possible. Its practical value depends on the cost of "
+                    "obtaining enough information to make that decision."]},
                 {"heading": "Reproducibility", "paragraphs": [
-                    "The analysis uses published aggregate statistics [@dag]."],
+                    "Certifying a move before settling the ranking could save evaluations. "
+                    "Published aggregate statistics [@dag] let us check whether the policies "
+                    "differ in effort and completion. They do not record which destinations "
+                    "remained candidates at the stopping time, so we cannot attribute a saving "
+                    "to this particular mechanism."],
                  "subsections": [
                      {"heading": "Data sources", "paragraphs": [
-                         "Select the depth-ten commuting scaling results for Growing CD-Joint "
-                         "and Growing Best-Leaf. These policies address the two search goals "
-                         "under comparison."]},
+                         "We selected the depth-ten commuting graph and retained the published "
+                         "summary for each of the two policies. A campaign is one search in "
+                         "which the policy attempts to certify the initial decision."]},
                      {"heading": "Preprocessing", "paragraphs": [
-                         "Retain the campaign counts, certification counts and restricted "
-                         "mean evaluations for each policy. Display the means to two decimal "
-                         "places without pooling observations across policies."]},
+                         "We used the reported restricted mean number of evaluations as the "
+                         "measure of search effort. We retained each policy's estimate and "
+                         "interval directly. The aggregate records do not specify the truncation "
+                         "rule or establish that the policies faced identical stopping budgets."]},
                      {"heading": "Quality control", "paragraphs": [
-                         "Each policy and depth selection returned a single record. We compared "
-                         "the certification count with the campaign count for each policy. "
-                         "Individual trials were unavailable for a paired analysis."]}]}
+                         "Each policy and depth selection returned a single record. For both "
+                         "policies the certification count matched the campaign count. Growing "
+                         "CD-Joint therefore achieved its lower reported mean without leaving "
+                         "more campaigns unfinished. The aggregate records cannot tell us how "
+                         "often it saved work on the same instance."]}]}
             ]}
     if role in PANEL:
         problem = "Test whether relocating the strongest terminal changes the savings."

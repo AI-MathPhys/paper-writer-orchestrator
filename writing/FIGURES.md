@@ -6,6 +6,8 @@ Place a single, unnumbered graphical abstract immediately under the written abst
 
 ## Evidence
 
+Plan figures and tables together for 9–10 main pages. The graphical abstract has its own space. Usually one or two additional figures and a small set of tables carry the argument. Zero numbered figures is appropriate when prose and tables suffice. For multiple main figures, keep each to one row of one or two panels. Justify any exceptional need for a third main figure. Use graphics to make a relationship, reversal, separation or uncertainty pattern visible. Prefer tables for exact lookups across many methods. Omit redundant displays from the main text. Keep supporting evidence in the supplement with an introduction that explains how to read it and why it matters.
+
 Give one numbered figure to one scientific question. Choose the smallest useful set of panels, generally two per row. Use aligned white tiles with a thin blue-grey outline and a quiet tinted header. Begin the header with a colored bold lowercase letter in parentheses, followed by a short dark title in sentence case. Align headings, baselines and gutters. Keep body text near 9 pt and panel titles near 9.5 pt for a 10 pt caption at the 5.5-inch NeurIPS width. Shorten labels or split panels before reducing type.
 
 Use a muted violet for the central series, teal for the comparison and slate for context. Keep a consistent meaning across the whole paper. Pair color with direct labels or marker shapes. Avoid gradients, shadows, saturated backgrounds, ornamental icons and unexplained arrows. Preserve white space and the same visual hierarchy on every panel.

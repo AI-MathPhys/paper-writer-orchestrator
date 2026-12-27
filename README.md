@@ -1,6 +1,8 @@
 # Paper Writer Orchestrator
 
-**v0.10 specializes the orchestrator in ICLR, ICML and NeurIPS papers aiming for spotlight or oral recognition.** Work can start with a question, an experimental record or an existing manuscript. Each paper has its own Git workspace.
+**v0.11 specializes the orchestrator in ICLR, ICML and NeurIPS papers aiming for spotlight or oral recognition.** Work can start with a question, an experimental record or an existing manuscript. Each paper has its own Git workspace.
+
+The [writer](skills/paper-writer/SKILL.md) gives the abstract a single qualitative argument, closes the introduction with **Our contribution.** and ends Discussion with a brief **Outlook.** A separate reader evaluates the supplement on its own. The [display director](skills/paper-figure-director/SKILL.md) considers the figures and tables together, keeping only the comparisons central to the argument in the main text.
 
 Every role follows the [shared research and review scope](skills/paper-scope.md). Reviewers focus on the scientific advance, its strongest rival explanations, evidence and communication. They ignore author counts, affiliations, email details, availability statements and AI use declarations. They still check how the study was conducted and whether the reported evidence supports its conclusions.
 
@@ -69,7 +71,7 @@ flowchart TD
   D --> F[Plan displays from bound metrics]
   E --> G[Write sections]
   F --> G
-  G --> FV[Global figure and caption design]
+  G --> FV[Choose main tables and figures, then organize the supplement]
   FV --> FA[Individual makers and visual reviewers]
   FA --> PF[Lean inventory and formalizer]
   PF --> H{Evidence + PDF checks}
@@ -144,6 +146,8 @@ Keep the house style in [STYLE.md](writing/STYLE.md), local review criteria in [
 ```sh
 python -m pwo feedback local/example
 python -m pwo feedback local/example --section abstract
+python -m pwo feedback local/example --section outlook
+python -m pwo feedback local/example --section supplement-flow
 ```
 
 These commands list targets and read a saved review. For a fresh review of one passage, add `--live --codex-only`. Add `--draft` to use a revised workspace `draft.json` with the same frozen evidence and display plan. Single-section checks print the result and leave the prior decision intact.
@@ -198,7 +202,7 @@ Example metric declarations inside `project.json` follow this format.
 }
 ```
 
-The writer returns structured sections. `{{cost}}` binds a value and `[@paper_key]` binds a citation. The host rejects raw digits in ordinary manuscript text, unknown keys and unreferenced registry entries. Use `[[figure]]` and `[[table-1]]` in the main text to interpret each configured display. The [writer contract](skills/paper-writer/SKILL.md) documents optional theorem and lemma blocks. Use `--live --review-only` to supply your own structured `draft.json` in place of the writer. The separate `review-tex` command handles existing single-file articles. Flatten multi-file LaTeX projects first.
+The writer returns structured sections. `{{cost}}` binds a value and `[@paper_key]` binds a citation. The host rejects raw digits in ordinary manuscript text, unknown keys and unreferenced registry entries. For directed articles, the host attaches selected display references after drafting. Manual chart configurations use explicit `[[figure]]` and `[[table-1]]` markers. The [writer contract](skills/paper-writer/SKILL.md) documents optional theorem and lemma blocks. Use `--live --review-only` to supply your own structured `draft.json` in place of the writer. The separate `review-tex` command handles existing single-file articles. Flatten multi-file LaTeX projects first.
 
 ### Experiment boundary
 
@@ -231,7 +235,7 @@ The driver requires no outstanding editorial corrections, all panel members to p
 
 ### Boundaries of this version
 
-The NeurIPS preprint layout supports multiple grouped results tables, a graphical abstract and up to four numbered tiled figures, simple mathematical displays and up to 240 kB of input text per call. The empirical reviewer receives up to twelve rendered pages when Poppler is available. Independent directories and file hashes isolate ordinary workflow state. They do not constitute a security sandbox for untrusted programs. A Git tag records an exact candidate but someone with local repository access can change it. The system checks declared quantities and reviewer responses. It cannot prove every prose claim, peer-review a field autonomously or validate an entire Lean development.
+The NeurIPS preprint layout supports multiple grouped results tables, a graphical abstract and usually one or two main result figures with a total of up to four across the article and supplement, simple mathematical displays and up to 240 kB of input text per call. The empirical reviewer receives up to twelve rendered pages when Poppler is available. Independent directories and file hashes isolate ordinary workflow state. They do not constitute a security sandbox for untrusted programs. A Git tag records an exact candidate but someone with local repository access can change it. The system checks declared quantities and reviewer responses. It cannot prove every prose claim, peer-review a field autonomously or validate an entire Lean development.
 
 ## Tests
 

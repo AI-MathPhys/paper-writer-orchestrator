@@ -11,11 +11,11 @@ KINDS = {
     "approach": "Methods", "model": "Methods", "framework": "Methods",
     "results": "Experiments", "experiments": "Experiments", "evaluation": "Experiments",
     "experimental results": "Experiments", "empirical evaluation": "Experiments",
-    "discussion": "Discussion", "outlook": "Discussion", "conclusion": "Discussion",
+    "discussion": "Discussion", "outlook": "Outlook", "future work": "Outlook", "conclusion": "Discussion",
     "conclusions": "Discussion", "limitations": "Discussion", "discussion and outlook": "Discussion",
     "related work": "Extended related work", "proofs": "Extended theory",
     "extended related work": "Extended related work", "extended theory": "Extended theory",
-    "complete benchmark comparisons": "Supplement",
+    "complete benchmark comparisons": "Supplement", "supporting comparisons": "Supplement",
     "appendix": "Supplement", "supplementary material": "Supplement",
     "reproducibility": "Reproducibility", "reproducibility and software availability": "Reproducibility",
     "references": "references", "bibliography": "references"
@@ -45,6 +45,8 @@ def sections(text):
     text = re.sub(r"\\end\{abstract\}", "\n", text)
     text = re.sub(r"\\(?:begin\{thebibliography\}|bibliography\{[^{}]*\})", "\nReferences\n", text)
     text = re.sub(r"\\appendix\b", "\n## Appendix\n", text)
+    text = re.sub(r"\\paragraph\*?\{(?:Outlook|Future work)\.?\}", "\n## Outlook\n", text, flags=re.I)
+    text = re.sub(r"(?im)^\s*(?:#+\s*)?(?:Outlook|Future work)\.\s+", "\n## Outlook\n", text)
     text = re.sub(r"\\(sub)?section\*?\{((?:[^{}]|\{[^{}]*\})+)\}",
                   lambda m: ("\n### " if m[1] else "\n## ") + " ".join(m[2].split()) + "\n", text)
     result = []
@@ -171,8 +173,14 @@ def review(root, output, row, packet, mode):
                     story={k: story[k] for k in ("question", "contribution")}, scope=scope,
                     measurements=facts if part["kind"] in ("Experiments", "Discussion", "Abstract") else {})
         items[key] = dict(task=task, style=rules["STYLE"], rubric=editorial.rubric(rules["RUBRICS"], part["kind"]))
+    support = [p for p in parts if p["kind"] in ("Supplement", "Extended theory", "Reproducibility",
+                                                "Extended related work") and p["title"] != "Supplied prose"]
+    editorial.supplement_target(items, rules, support)
     reviews = editorial.review_all(output, mode, routes["section"], False, False, items=items)
-    write(output / "parts.json", {k: p["title"] for k, p in named.items()})
+    titles = {k: p["title"] for k, p in named.items()}
+    if "supplement-flow" in items:
+        titles["supplement-flow"] = "Supplementary narrative"
+    write(output / "parts.json", titles)
     coherence = dict(takeaway=alignment["takeaway"] if alignment else scope,
                      edits=[e["action"] for e in alignment["edits"]] if alignment else [])
     editorial.summarize(output, reviews, coherence, mode)
