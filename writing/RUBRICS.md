@@ -50,7 +50,7 @@ Judge the captionless opening on its own. Does the sequence show the problem, th
 
 ## Figures
 
-Identify the central inference each main figure makes easier than a table. Compare figures against tables for redundancy and assess the space spent on each. The opening is separate. Usually one or two numbered figures suffice. With two, keep both to a single row. Recommend moving supporting material to the supplement with an explanation of its role. Check scales, group order, direct labels, units, sample counts, uncertainty definitions, color independence and caption. Distinguish a design recommendation from a rendered-page inspection.
+Identify the central inference each main figure makes easier than a table. Compare figures against tables for redundancy and assess the space spent on each. Check that at least one numbered main figure illustrates an experimental finding. The graphical abstract and supplementary figures are separate. If the full set lacks one, propose a specific comparison to plot from the evidence. Usually one or two numbered main figures suffice. With two, keep both to a single row. Recommend moving supporting material to the supplement with an explanation of its role. Check scales, group order, direct labels, units, sample counts, uncertainty definitions, color independence and caption. Distinguish a design recommendation from a rendered-page inspection.
 
 ## Supporting figure
 
@@ -58,4 +58,4 @@ Identify the specific scientific question addressed by this figure from the supp
 
 ## Tables
 
-Specify what the reader needs to look up. Identify redundant columns or rows, missing baselines, units, uncertainties, denominators or precision issues. Suggest a concrete split or removal if needed. Preserve comparable type size, consistent ordering, and clear captions. Do not claim to have seen the PDF in this review.
+Specify what the reader needs to look up. Suggest moving a main table to the supplement when the experiment figure already makes its point clear. Identify redundant columns or rows, missing baselines, units, uncertainties, denominators or precision issues. Suggest a concrete split or removal if needed. Preserve comparable type size, consistent ordering, and clear captions. Do not claim to have seen the PDF in this review.

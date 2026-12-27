@@ -13,14 +13,14 @@ def reply(role):
                 "insight": "Equal completion can conceal large differences in search effort.",
                 "evidence": "Compare restricted means under full observed certification.",
                 "scope": "Aggregate data cannot isolate the effect of shared outcomes.",
-                "visual": "Put means, intervals and completion in one table.",
+                "visual": "Show how search costs differ at full completion. Reserve exact values for a supplementary table.",
                 "anchors": ["joint", "leaf", "dag"]}
     if role == "outline":
         return {"question": "How much search is needed to justify the initial action?",
                 "contribution": "Two policies reach the same completion count at different costs.",
                 "sections": ["Introduction", "Methods", "Experiments", "Discussion"],
                 "query": "first action certification shared search graphs",
-                "visual": "Compare means and marginal intervals alongside completion in a single table."}
+                "visual": "Plot the restricted mean evaluations and marginal intervals at equal completion."}
     if role == "literature":
         return {"sources": {"dag": "The abstract defines certification of an initial action."},
                 "gaps": ["No broader literature search in fixture mode."]}

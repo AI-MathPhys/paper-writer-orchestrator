@@ -141,9 +141,7 @@ def review(config, root, snap, resume, story_only, routes, mode):
     verify(config, root)
     check(digest(story_path) == read(root / "story-hash.json")["sha256"], "Storyline changed")
     layout = read(snap / "sources.json")["layout"]
-    length = policy.length_edit(layout["main_pages"])
-    if length:
-        edits["length"] = [length]
+    policy.apply_layout_edits(edits, layout)
     decision = decide(reviews, proposal, {}, manifest(snap), "import", mode, {},
                       verified=False, editorial=edits)
     if (snap / "formal/coverage.json").exists():

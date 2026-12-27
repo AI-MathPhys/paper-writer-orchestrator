@@ -14,6 +14,18 @@ def length_edit(pages):
     return f"Main text occupies {pages} pages. Target 9 or 10 before references. {action}"
 
 
+def apply_layout_edits(edits, layout):
+    """Keep incomplete drafts reviewable while recording required revisions."""
+    length = length_edit(layout["main_pages"])
+    if length:
+        edits["length"] = [length]
+    if layout.get("main_figures") == 0:
+        edits["figures"] = [*edits.get("figures", []), dict(
+            location="Experiments", problem="The main text has no numbered experiment figure.",
+            action="Plot the central comparison alongside the finding. Move redundant exact values "
+                   "to a supplementary table.")]
+
+
 # Exclude publication administration without suppressing discussion of how data were
 # obtained, whether code implements the method, or how a model was evaluated.
 ADMIN = re.compile(

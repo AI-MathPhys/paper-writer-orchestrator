@@ -1,8 +1,8 @@
 # Paper Writer Orchestrator
 
-**v0.11 specializes the orchestrator in ICLR, ICML and NeurIPS papers aiming for spotlight or oral recognition.** Work can start with a question, an experimental record or an existing manuscript. Each paper has its own Git workspace.
+**v0.11.1 specializes the orchestrator in ICLR, ICML and NeurIPS papers aiming for spotlight or oral recognition.** Work can start with a question, an experimental record or an existing manuscript. Each paper has its own Git workspace.
 
-The [writer](skills/paper-writer/SKILL.md) gives the abstract a single qualitative argument, closes the introduction with **Our contribution.** and ends Discussion with a brief **Outlook.** A separate reader evaluates the supplement on its own. The [display director](skills/paper-figure-director/SKILL.md) considers the figures and tables together, keeping only the comparisons central to the argument in the main text.
+The [writer](skills/paper-writer/SKILL.md) gives the abstract a single qualitative argument, closes the introduction with **Our contribution.** and ends Discussion with a brief **Outlook.** A separate reader evaluates the supplement on its own. The [display director](skills/paper-figure-director/SKILL.md) reserves space for at least one numbered figure in Experiments, separate from the graphical abstract. Main tables are optional. When a figure makes the finding clear, the director can put the exact values in a supplementary table.
 
 Every role follows the [shared research and review scope](skills/paper-scope.md). Reviewers focus on the scientific advance, its strongest rival explanations, evidence and communication. They ignore author counts, affiliations, email details, availability statements and AI use declarations. They still check how the study was conducted and whether the reported evidence supports its conclusions.
 

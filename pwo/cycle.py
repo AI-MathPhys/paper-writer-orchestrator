@@ -344,9 +344,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
             changes = editorial.summarize(folder, sections, proposal["coherence"], mode)
             layout = snapshot / "paper/layout.json"
             if layout.exists():
-                length = policy.length_edit(read(layout)["main_pages"])
-                if length:
-                    changes["length"] = [length]
+                policy.apply_layout_edits(changes, read(layout))
             if risk and risk["blockers"]:
                 changes["risk"] = risk["blockers"]
             if alignment["edits"]:

@@ -61,6 +61,8 @@ jobs:
           python -m pwo feedback local/first --section supplement-flow
           grep -Fq '\paragraph{Our contribution.}' local/first/cycles/0001/snapshot/paper/main.tex
           grep -Fq '\paragraph{Outlook.}' local/first/cycles/0001/snapshot/paper/main.tex
+          sed -n '/\\section{Experiments}/,/\\section{Discussion}/p' local/first/cycles/0001/snapshot/paper/main.tex | grep -F '\pwoGraphic{figure-1}'
+          sed -n '/\\appendix/,$p' local/first/cycles/0001/snapshot/paper/main.tex | grep -F '\label{table-1}'
           test -s local/first/cycles/0001/snapshot/visuals/placement.json
           python -m pwo feedback local/second --section figures
           python -m pwo feedback local/first --section opening

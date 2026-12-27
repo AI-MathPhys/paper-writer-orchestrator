@@ -17,6 +17,8 @@ def jobs(plan, metrics, findings):
           isinstance(plan["figures"], list) and len(plan["figures"]) <= 4, "Invalid visual plan")
     requests = [dict(id="opening", claim=plan["opening"], keys=[], caption="")]
     main = [spec for spec in plan["figures"] if spec.get("placement") == "main"]
+    check(main, "Include at least one numbered main experiment figure tied to a finding. "
+          "The graphical abstract, tables and supplementary figures do not count.")
     check(len(main) <= 2 or nonempty(plan.get("exception")),
           "Explain why more than two main figures are indispensable or move secondary figures to the supplement")
     last = 1
@@ -96,8 +98,8 @@ def scripted(role, task):
                                     "The two intervals overlap slightly. Each describes an individual mean, "
                                     "so neither gives the uncertainty in the difference between policies.",
                     figures=[dict(finding=1, claim="Evaluation costs differ at equal completion.",
-                                  placement="main", why_visual="Aligned panels show how equal completion can coexist "
-                                                               "with separated ranges of search effort.",
+                                  placement="main", why_visual="Aligned panels show the cost gap relative to the "
+                                                               "width of the marginal intervals at equal completion.",
                                   keys=["joint", "joint_lo", "joint_hi", "leaf", "leaf_lo", "leaf_hi",
                                         "completed_joint", "completed_leaf"],
                                   panels=["Completion", "Restricted mean evaluations with intervals"],

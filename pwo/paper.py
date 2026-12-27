@@ -201,6 +201,9 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None):
     check(not (chart and visuals), "Use one figure planner")
     all_items = arrange(display_plan(metrics, chart, tables, supplement(paper.parent)), visuals)
     plan = [item for item in all_items if item["finding"]]
+    if visuals is not None:
+        check(any(item["type"] == "figure" for item in plan),
+              "The directed draft needs a numbered main experiment figure")
     display_refs = {d["id"]: ("" if d["finding"] else "Supplementary ") + d["type"].title()
                     + r"~\ref{" + d["id"] + "}" for d in all_items}
     mentioned = set()
@@ -368,11 +371,13 @@ def compile_pdf(paper):
     log = (paper / "main.log").read_text(errors="replace")
     check(not re.search(r"undefined|multiply defined|Rerun to get|^! |Missing character:",
                         log, re.MULTILINE | re.I), "Unresolved TeX reference, glyph or error")
-    if r"\pwoGraphic{opening}" in (paper / "main.tex").read_text(encoding="utf-8"):
+    tex = (paper / "main.tex").read_text(encoding="utf-8")
+    if r"\pwoGraphic{opening}" in tex:
         check(re.findall(r"^PWO-OPENING-PAGE:(\d+)", log, re.M) == ["1"],
               "Graphical abstract must fit on page one")
     pages = main_pages(log)
     write(paper / "layout.json", {"main_pages": pages, "main_min": MIN_PAGES, "main_limit": MAX_PAGES,
+                                  "main_figures": tex.partition(r"\appendix")[0].count(r"\begin{figure}"),
                                   "in_range": not length_edit(pages)})
     check(pages <= MAX_PAGES, length_edit(pages))
     pdf = paper / "main.pdf"
