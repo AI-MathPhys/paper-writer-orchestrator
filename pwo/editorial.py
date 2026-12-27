@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import re
 
-from . import agents
+from . import agents, policy
 from .common import Stop, check, nonempty, read, strings, write
 
 WRITING = Path(__file__).resolve().parents[1] / "writing"
@@ -43,7 +43,14 @@ def validate(draft):
         children = section.get("subsections", [])
         headings(children)
         for block in [section, *children]:
+            check(not re.search(r"(?i)\bchecklist\b", block["heading"]) and not re.fullmatch(
+                  r"(?i)(?:code|data|code and data|data and code) availability(?: statement)?|"
+                  r"(?:AI use|use of AI|AI disclosure)(?: statement)?", block["heading"].strip()),
+                  "Leave fixed statements and the checklist out of the draft")
             check(strings(block.get("paragraphs")) and block["paragraphs"], "Empty prose block")
+            check(not any(policy.PLACEHOLDER in p or re.match(r"(?i)^(?:code availability|data availability|"
+                      r"AI use statement|(?:NeurIPS )?checklist)\s*[:.]", p.strip()) for p in block["paragraphs"]),
+                  "Leave administrative statements to the renderer")
             check(block is section or "subsections" not in block, "Use a single subsection level")
 
 
@@ -112,7 +119,10 @@ def validate_report(key, row):
     for edit in edits:
         check(isinstance(edit, dict) and all(nonempty(edit.get(k)) for k in
               ("location", "problem", "action")), f"Incomplete edit for {key}")
-    return row
+    scoped = policy.filter_report(row)
+    if edits and not scoped["edits"]:
+        scoped["verdict"] = "PASS"
+    return scoped
 
 
 def review_all(folder, mode, provider, retry, resume, *, items=None, images=None):
@@ -135,7 +145,8 @@ def review_all(folder, mode, provider, retry, resume, *, items=None, images=None
             pictures = (images or {}).get(key)
             options = {"images": pictures} if pictures else {}
             row = agents.ask("section", folder / "snapshot", items[key], provider, retry, **options)
-        write(path, validate_report(key, row))
+        row = validate_report(key, row)
+        write(path, row)
         return row
 
     with ThreadPoolExecutor(max_workers=3) as pool:
@@ -151,6 +162,7 @@ def review_warning(reviews):
 
 
 def summarize(folder, reviews, coherence, mode):
+    coherence = policy.filter_report(coherence)
     check(nonempty(coherence["takeaway"]) and strings(coherence["edits"])
           and len(coherence["edits"]) <= 3, "Missing coherence check")
     lines = ["# Section feedback", "", f"Review mode · {mode}", ""]

@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import subprocess
 
-from . import agents, editorial, formal, manuscript, narrative, team
+from . import agents, editorial, formal, manuscript, narrative, policy, team
 from .common import check, clean_env, digest, manifest, read, write
 from .decision import audit, decide
 from .cycle import report
@@ -141,8 +141,9 @@ def review(config, root, snap, resume, story_only, routes, mode):
     verify(config, root)
     check(digest(story_path) == read(root / "story-hash.json")["sha256"], "Storyline changed")
     layout = read(snap / "sources.json")["layout"]
-    if layout["main_pages"] > layout["main_limit"]:
-        edits["length"] = [f"Reduce {layout['main_pages']} main pages to {layout['main_limit']}."]
+    length = policy.length_edit(layout["main_pages"])
+    if length:
+        edits["length"] = [length]
     decision = decide(reviews, proposal, {}, manifest(snap), "import", mode, {},
                       verified=False, editorial=edits)
     if (snap / "formal/coverage.json").exists():

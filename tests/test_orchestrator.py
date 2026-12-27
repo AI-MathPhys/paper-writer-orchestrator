@@ -148,6 +148,7 @@ class Workspace(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("PWO_TEX_TEST") == "1", "set PWO_TEX_TEST=1 for real TeX")
     def test_real_cycle_and_tamper(self):
         first = run(self.root, full=True)
+        self.assertIn("length", first["editorial"])
         second = run(self.root, full=True)
         self.assertEqual(second["verdict"], PIVOT)
         self.assertEqual(first["open"], second["open"])

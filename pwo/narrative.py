@@ -31,7 +31,7 @@ def validate(role, row, *, anchors=(), figure=False):
     report = {"target": "alignment", "verdict": "REVISE" if revise else "PASS",
               "takeaway": row["takeaway"], "edits": row["edits"]}
     check(bool(report["edits"]) == revise, "An alignment mismatch requires an edit")
-    editorial.validate_report("alignment", report)
+    report = editorial.validate_report("alignment", report)
     return {**row, **report}
 
 
@@ -59,7 +59,7 @@ def save_opening(snapshot, chart):
         # Standalone rendering prevents the rest of the findings from entering the reader's image.
         with tempfile.TemporaryDirectory() as temp:
             work = Path(temp)
-            plot = (paper / "plot.tex").read_text(encoding="utf-8")
+            plot = source.split(r"\displaytype\sffamily%" + "\n", 1)[1].split("\n" + r"}\fitdisplay", 1)[0]
             write(work / "chart.tex", r"""\documentclass[11pt]{article}
 \pagestyle{empty}
 \begin{document}

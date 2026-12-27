@@ -6,7 +6,7 @@ Place a single, unnumbered graphical abstract immediately under the written abst
 
 ## Evidence
 
-Give one numbered figure to one scientific question. Choose the smallest useful set of panels, generally two per row. Use aligned white tiles with a thin blue-grey outline and a quiet tinted header. Begin the header with a colored bold lowercase letter in parentheses, followed by a short dark title in sentence case. Align headings, baselines and gutters. Keep body text near 9.5–10 pt for an 11 pt caption at the final manuscript width. Shorten labels or split panels before reducing type.
+Give one numbered figure to one scientific question. Choose the smallest useful set of panels, generally two per row. Use aligned white tiles with a thin blue-grey outline and a quiet tinted header. Begin the header with a colored bold lowercase letter in parentheses, followed by a short dark title in sentence case. Align headings, baselines and gutters. Keep body text near 9 pt and panel titles near 9.5 pt for a 10 pt caption at the 5.5-inch NeurIPS width. Shorten labels or split panels before reducing type.
 
 Use a muted violet for the central series, teal for the comparison and slate for context. Keep a consistent meaning across the whole paper. Pair color with direct labels or marker shapes. Avoid gradients, shadows, saturated backgrounds, ornamental icons and unexplained arrows. Preserve white space and the same visual hierarchy on every panel.
 

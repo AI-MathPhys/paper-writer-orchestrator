@@ -3,7 +3,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from . import agents, ambition, cycle, evidence, exploration, ingest, intake_review, team
+from . import agents, ambition, cycle, embedded, evidence, exploration, ingest, intake_review, policy, team
 from .common import check, digest, manifest, nonempty, read, strings, write
 
 STAGES = ("IDEA", "PROPOSAL", "PILOT", "STUDY", "DRAFT", "FINAL")
@@ -27,7 +27,7 @@ def _packet(root, index, goal):
     for key, item in index["artifacts"].items():
         info = dict(item)
         if item["kind"] == "document":
-            content = (root / "inputs" / item["file"]).read_text(encoding="utf-8")
+            content = policy.review_text(embedded.prose((root / "inputs" / item["file"]).read_text(encoding="utf-8")))
             parts = intake_review.sections(content)
             headings = list(dict.fromkeys(p["kind"] for p in parts))
             info.update(sections=headings, excerpt=intake_review.sample(content, parts, budget),
@@ -257,7 +257,8 @@ def start(root, *, sources=(), idea="", goal=None, live=False, codex_only=False,
         check(goal in GOALS, "Unknown intake goal")
         folder = root / "intake" / mode / goal
         packet = _packet(root, index, goal)
-        identity = exploration._hash([mode, packet, digest(agents.SKILLS / "paper-intake/SKILL.md"), agents.MODELS])
+        identity = exploration._hash([mode, packet, digest(agents.SKILLS / "paper-intake/SKILL.md"),
+                                      digest(agents.SKILLS / "paper-scope.md"), agents.MODELS])
         saved = folder / "assessment.json"
         if saved.exists() and read(saved)["identity"] == identity:
             reply = read(saved)["reply"]

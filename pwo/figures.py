@@ -77,7 +77,7 @@ def assess(job, claim, data, image, ask):
             if field in reviewed:
                 reviewed[field] = reviewed[field].replace("{{" + metric + "}}", row["display"])
     report = ask("figure-reviewer", dict(job=reviewed, local_text=claim, metrics=data), (image,))
-    editorial.validate_report(key, report)
+    report = editorial.validate_report(key, report)
     check((report["verdict"] == "PASS") == (not report["edits"]), "Inconsistent figure review")
     return report
 

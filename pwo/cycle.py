@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from . import agents, consolidation, demo, editorial, evidence, exploration, figures, formal, narrative, paper, team
+from . import agents, consolidation, demo, editorial, evidence, exploration, figures, formal, narrative, paper, policy, team
 from .common import Stop, check, clean_env, git, manifest, nonempty, read, strings, write
 from .decision import audit, decide
 
@@ -80,7 +80,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
     with lock(root):
         config = read(root / "project.json")
         state = read(root / "state.json") if (root / "state.json").exists() else {}
-        previous = state.get("last", {})
+        previous = policy.previous_work(state.get("last", {}))
         best = state.get("best", {})
         mode = ("codex-only" if codex_only else "live") if live else "fixture"
         check(mode != "fixture" or not (experiments or refresh or discover or codex_only),
@@ -217,7 +217,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                     brief["prior_draft"] = read(cycles / prior / "work/writer.json")
                 edits = previous.get("editorial", {})
                 if previous.get("regression") and prior:
-                    edits = read(cycles / prior / "decision.json").get("editorial", {})
+                    edits = policy.previous_work(read(cycles / prior / "decision.json")).get("editorial", {})
                 engineering = ask("engineer", {**brief, "measurements": measures})
                 check(nonempty(engineering["plan"]) and strings(engineering["gaps"]), "Invalid plan")
                 write(folder / "plan.md", "# Research plan\n\n" + engineering["plan"] + "\n")
@@ -255,11 +255,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
 
                 chart = config.get("chart")
                 displays = paper.display_plan(metrics, chart, config.get("tables"), paper.supplement(snapshot))
-                with ThreadPoolExecutor(max_workers=2) as pool:
-                    future = pool.submit(literature)
-                    if chart:
-                        write(folder / "work/plot.tex", paper.plot(metrics, chart["keys"]))
-                    lit = future.result()
+                lit = literature()
                 check(set(lit["sources"]) == set(refs) and strings(lit["gaps"]),
                       "Literature agent omitted a registered source")
                 if review_only:
@@ -343,6 +339,11 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                                      "review_warning": editorial.review_warning(sections),
                                      "previous": previous, "sha256": hashes})
             changes = editorial.summarize(folder, sections, proposal["coherence"], mode)
+            layout = snapshot / "paper/layout.json"
+            if layout.exists():
+                length = policy.length_edit(read(layout)["main_pages"])
+                if length:
+                    changes["length"] = [length]
             if risk and risk["blockers"]:
                 changes["risk"] = risk["blockers"]
             if alignment["edits"]:

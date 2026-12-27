@@ -2,7 +2,7 @@
 import re
 import subprocess
 
-from . import editorial, formal, narrative
+from . import editorial, embedded, formal, narrative, policy
 from .common import check, clean_env, digest, nonempty, read, slug, write
 from .evidence import select
 
@@ -32,7 +32,7 @@ def argument(text, command):
 
 
 def parse(raw):
-    tex = uncomment(raw)
+    tex = uncomment(policy.review_text(embedded.prose(raw)))
     check(r"\begin{document}" in tex and r"\end{document}" in tex, "Expected a complete article")
     doc = tex.split(r"\begin{document}", 1)[1].split(r"\end{document}", 1)[0]
     check(not re.search(r"\\(?:input|include|subfile)\s*\{", doc), "Provide a flattened article")
@@ -55,11 +55,16 @@ def parse(raw):
     opening = dict(abstract=abstract.group(1).strip(), introduction=intro.strip(), figure_caption="")
     preface = FLOAT.sub("", main[main.find(r"\end{abstract}") + len(r"\end{abstract}"):].split(
         r"\section", 1)[0])
-    graphical = argument(preface, "includegraphics") if r"\includegraphics" in preface else None
+    def graphic(source):
+        if r"\pwoGraphic{" in source:
+            return argument(source, "pwoGraphic") + ".pdf"
+        return argument(source, "includegraphics")
+
+    graphical = graphic(preface) if re.search(r"\\(?:pwoGraphic|includegraphics)", preface) else None
     figures, tables = [], []
     for m in FLOAT.finditer(main):
-        if m[1] == "figure":
-            figures.append((argument(m[2], "includegraphics"), argument(m[2], "caption")))
+        if m[1] == "figure" and r"\begin{tabular}" not in m[2]:
+            figures.append((graphic(m[2]), argument(m[2], "caption")))
         else:
             tables.append(m[0])
     if figures and not graphical:
@@ -81,7 +86,7 @@ def page_info(text):
     page = i + int(any(len(line.strip()) > 4 for line in before[1:]))
     first = next((i for i, p in enumerate(pages, 1) if re.search(r"Figure\s+1[.:]", p)), None)
     return {"total_pages": len(pages), "main_pages": page, "first_figure_page": first,
-            "references_start": i + 1, "main_limit": 9}
+            "references_start": i + 1, "main_min": policy.MIN_PAGES, "main_limit": policy.MAX_PAGES}
 
 
 def prepare(config, folder):
@@ -98,7 +103,8 @@ def prepare(config, folder):
     tex = track(base / cfg["tex"])
     pdf = track(base / cfg["pdf"])
     check(tex.suffix == ".tex" and pdf.suffix == ".pdf", "Expected .tex and .pdf")
-    article = parse(tex.read_text(encoding="utf-8-sig"))
+    raw = tex.read_text(encoding="utf-8-sig")
+    article = parse(raw)
     text = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", str(pdf), "-"],
                           capture_output=True, check=True, timeout=90, env=clean_env()).stdout.decode()
     layout = page_info(text)
@@ -111,16 +117,22 @@ def prepare(config, folder):
                   main_figures=len(article["figures"]), main_tables=len(article["tables"]),
                   appendix_sections=len(article["appendix"]), bibliography_keys=len(article["bibliography"]))
     write(snap / "narrative/opening.json", article["opening"])
-    if article.get("graphical"):
-        graphic = (tex.parent / article["graphical"]).resolve()
-        check(graphic.is_relative_to(tex.parent) and graphic.suffix == ".pdf", "Invalid graphical abstract")
-        narrative.render_image(track(graphic), snap / "narrative/opening.png")
-    for i, (name, _) in enumerate(article["figures"], 1):
+    def image_source(name):
+        key = name.removesuffix(".pdf")
+        if re.fullmatch(r"opening|figure-[1-4]", key) and r"\pwoGraphic{" + key + "}" in raw:
+            target = snap / "figures" / name
+            embedded.restore(raw, key, target)
+            return target
         target = (tex.parent / name).resolve()
         check(target.is_relative_to(tex.parent) and target.suffix == ".pdf",
               "Use standalone figure PDFs inside the manuscript folder")
+        return track(target)
+
+    if article.get("graphical"):
+        narrative.render_image(image_source(article["graphical"]), snap / "narrative/opening.png")
+    for i, (name, _) in enumerate(article["figures"], 1):
         image = snap / ("narrative/figure.png" if i == 1 else f"figures/figure-{i}.png")
-        narrative.render_image(track(target), image)
+        narrative.render_image(image_source(name), image)
 
     selected = {}
     for key, spec in cfg["evidence"].items():

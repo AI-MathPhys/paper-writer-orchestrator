@@ -101,7 +101,8 @@ class Sections(unittest.TestCase):
 
     def test_main_limit_excludes_appendix(self):
         self.assertEqual(paper.main_pages("PWO-MAIN-PAGES:9\nOutput written (17 pages)"), 9)
-        for bad in ["PWO-MAIN-PAGES:10", "PWO-MAIN-PAGES:0", "", "PWO-MAIN-PAGES:1\nPWO-MAIN-PAGES:2"]:
+        self.assertEqual(paper.main_pages("PWO-MAIN-PAGES:10"), 10)
+        for bad in ["PWO-MAIN-PAGES:0", "", "PWO-MAIN-PAGES:1\nPWO-MAIN-PAGES:2"]:
             with self.assertRaises(Stop):
                 paper.main_pages(bad)
 
@@ -143,10 +144,12 @@ class Sections(unittest.TestCase):
                      self.cfg["chart"], self.cfg["tables"])
         evidence.copy_inputs(SAMPLE, self.snap / "evidence/raw", self.cfg)
         paper.verify_inputs(self.snap, self.cfg)
-        self.assertIn(r"\displaytype\sffamily\input{plot.tex}", (out / "main.tex").read_text())
+        tex = (out / "main.tex").read_text()
+        self.assertIn(paper.plot(self.metrics, ["joint", "leaf"]), tex)
+        self.assertFalse((out / "plot.tex").exists())
         if os.environ.get("PWO_TEX_TEST") == "1":
             paper.compile_pdf(out)
-        write(out / "plot.tex", "changed")
+        write(out / "main.tex", tex.replace(r"\rule", r"\fake"))
         with self.assertRaisesRegex(Stop, "Plot drift"):
             paper.verify_inputs(self.snap, self.cfg)
 
@@ -160,8 +163,8 @@ class Sections(unittest.TestCase):
         render()
         tex = (out / "main.tex").read_text(encoding="utf-8")
         self.assertLess(tex.index(r"\clearpage"), tex.index("PWO-MAIN-PAGES"))
-        self.assertLess(tex.index("PWO-MAIN-PAGES"), tex.index(r"\bibliography{refs}"))
-        self.assertLess(tex.index(r"\bibliography{refs}"), tex.index(r"\appendix"))
+        self.assertLess(tex.index("PWO-MAIN-PAGES"), tex.index(r"\begin{thebibliography}"))
+        self.assertLess(tex.index(r"\end{thebibliography}"), tex.index(r"\appendix"))
         self.assertIn(r"\fontsize{10}{12}", tex)
         self.assertIn(r"\resizebox{\linewidth}", tex)
         self.assertIn("30/30 & 181.20 & [156.83, 207.60]", tex)
@@ -178,7 +181,7 @@ class Sections(unittest.TestCase):
                          self.cfg.get("chart"), self.cfg["tables"])
             paper.compile_pdf(out)
 
-        paras = ["Consider an additional hypothesis about the first move. " * 8] * 85
+        paras = ["Consider an additional hypothesis about the first move. " * 8] * 145
         self.draft["appendix"].append(dict(heading="Supplement", paragraphs=paras))
         render()
         self.assertLess(read(out / "layout.json")["main_pages"], 9)

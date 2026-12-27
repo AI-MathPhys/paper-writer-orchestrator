@@ -203,7 +203,7 @@ def main():
         print("Planning, literature and novelty", *team.TRIO)
         for role, model in team.ROUTES.items():
             print(role, model)
-        for binary in ["git", "pdflatex", "bibtex", "pdftoppm", "pdftotext"]:
+        for binary in ["git", "pdflatex", "pdftoppm", "pdftotext"]:
             print(binary, "available" if shutil.which(binary) else "missing")
         for name in ("codex", "claude", "agy"):
             try:

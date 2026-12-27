@@ -29,7 +29,9 @@ class FigureWorkflow(unittest.TestCase):
                      None, self.cfg["tables"], rows)
         source = (self.root / "paper/main.tex").read_text()
         opening = source.split(r"\end{abstract}")[1].split(r"\section{Introduction}")[0]
-        self.assertIn("{opening.pdf}", opening)
+        self.assertIn(r"\pwoGraphic{opening}", opening)
+        self.assertNotIn(r"\includegraphics", source)
+        self.assertFalse((self.root / "paper/opening.pdf").exists())
         self.assertNotIn(r"\caption", opening)
         self.assertNotIn(r"\begin{figure}", opening)
         parsed = manuscript.parse(source)

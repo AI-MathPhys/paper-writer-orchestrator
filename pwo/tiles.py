@@ -1,11 +1,12 @@
-"""Draw the host-validated figure scene at its actual 6.2 inch print width."""
+"""Draw each reviewed figure at the NeurIPS text width."""
 import math
 import re
 from threading import Lock
 
+from . import embedded
 from .common import check, nonempty, strings
 
-WIDTH, GAP = 446.4, 6
+WIDTH, GAP = 396, 6
 INK, MUTED, EDGE, BAND = "#243650", "#475E75", "#A9BFD2", "#EAF0F6"
 VIOLET, TEAL = "#6746A4", "#126F73"
 LOCK = Lock()  # Matplotlib font caches and rcParams are process-wide.
@@ -84,11 +85,11 @@ def _render(scene, job, metrics, directory):
     ax = fig.add_axes([0, 0, 1, 1], xlim=(0, WIDTH), ylim=(total, 0))
     ax.axis("off")
 
-    def measure(s, size=9.5, bold=False):
+    def measure(s, size=9, bold=False):
         font = FontProperties(family="DejaVu Sans", size=size, weight="bold" if bold else "normal")
         return renderer.get_text_width_height_descent(s, font, False)[0] / 2
 
-    def label(x, y, s, width, size=9.5, color=INK, bold=False, align="center"):
+    def label(x, y, s, width, size=9, color=INK, bold=False, align="center"):
         check("\n" not in s and measure(s, size, bold) <= width,
               f"Shorten '{s}' to fit {width:.0f} pt without shrinking type")
         ax.text(x, y, s, fontsize=size, color=color, family="DejaVu Sans", weight="bold" if bold
@@ -169,10 +170,10 @@ def _render(scene, job, metrics, directory):
         w = WIDTH if len(panels) == 3 and index == 2 and not opening else tile
         box(x+.5, y+.5, w-1, height-1, "white")
         ax.add_patch(Rectangle((x+1, y+1), w-2, 20, lw=0, color=BAND))
-        label(x+15, y+11, f"({chr(97+index)})", 20, 10, VIOLET, True)
-        label(x+29, y+11, p["title"], w-34, 10, INK, True, "left")
+        label(x+15, y+11, f"({chr(97+index)})", 20, 9.5, VIOLET, True)
+        label(x+27, y+11, p["title"], w-31, 9.5, INK, True, "left")
         (diagram if opening else chart)(p, x, y, w)
     directory.mkdir(parents=True, exist_ok=True)
-    with mpl.rc_context({"pdf.fonttype": 42, "text.usetex": False, "savefig.bbox": None}):
-        fig.savefig(directory / (job["id"] + ".pdf"), metadata={"CreationDate": None})
+    with mpl.rc_context({"text.usetex": False}):
+        embedded.save(fig, directory / (job["id"] + ".pdf"))
     fig.clear()

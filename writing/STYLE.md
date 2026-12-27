@@ -11,7 +11,11 @@ Write for a scientist who knows the field and has never seen this project. By th
 
 ## Shape
 
-Use a roughly 150-word abstract and four numbered main sections in order. Introduction embeds the essential literature. Methods develops the general framework. Experiments tests it, with one subsection per main finding. Discussion interprets the results and gives the outlook. Keep the main text, figures and tables within nine pages. Cut secondary material before compressing the typography. Follow with references, Extended related work, Extended theory, Reproducibility and any further supplementary sections.
+Use a roughly 150-word abstract and four numbered main sections in order. Introduction embeds the essential literature. Methods develops the general framework. Experiments tests it, with one subsection per main finding. Discussion interprets the results and gives the outlook. Aim for an ICLR, ICML or NeurIPS spotlight or oral. Write 9 or 10 pages in the NeurIPS template, counting the abstract, figures and tables. Add depth where it changes understanding. Never pad a short paper. Move secondary material to the supplement before compressing typography. Follow with references, Extended related work, Extended theory, Reproducibility and any further supplementary sections.
+
+## Production and review scope
+
+Keep all text, display data, figures, citations and supplementary material in main.tex alongside the NeurIPS style file. Cite numerically in order of first appearance. Put references before the supplement. Omit the checklist. The renderer owns the code availability, data availability and AI use statements. Each is fixed to [XXX - will tell you later]. Reviewers ignore these fields and author counts, affiliations and emails. Review the scientific methods, evidence, reproducibility, argument and writing in depth.
 
 ## Visuals
 

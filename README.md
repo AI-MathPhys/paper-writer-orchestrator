@@ -1,10 +1,14 @@
 # Paper Writer Orchestrator
 
-A local Python workflow that helps researchers develop an idea, plan and check experiments, draft a paper or review an existing manuscript. Each paper has its own Git workspace.
+**v0.10 specializes the orchestrator in ICLR, ICML and NeurIPS papers aiming for spotlight or oral recognition.** Work can start with a question, an experimental record or an existing manuscript. Each paper has its own Git workspace.
+
+Every role follows the [shared research and review scope](skills/paper-scope.md). Reviewers focus on the scientific advance, its strongest rival explanations, evidence and communication. They ignore author counts, affiliations, email details, availability statements and AI use declarations. They still check how the study was conducted and whether the reported evidence supports its conclusions.
+
+A generated paper needs only `main.tex` and `neurips_2026.sty`. The [writing workflow](docs/writing-workflow.md#manuscript-format) covers the 9–10 page target, embedded figures, numeric citations and fixed statements. This is the group's working format for all three venues.
 
 ## Start with what you have
 
-**v0.9 adds [project intake](docs/intake.md).** Give the orchestrator a question, proposal, manuscript, results folder or GitHub repository. It estimates how far the research has progressed and chooses a first action. You can specify the scope independently. A finished paper can go straight to a polish pass, and a mature study can start consolidation.
+Give [project intake](docs/intake.md) a question, proposal, manuscript, results folder or GitHub repository. It estimates how far the research has progressed and chooses a first action. You can specify the scope independently. A finished paper can go straight to a polish pass, and a mature study can start consolidation.
 
 ```sh
 python -m pwo intake local/idea --idea "Can equal forecast errors lead to different inventory decisions?"
@@ -120,7 +124,7 @@ Already have a manuscript? [Review an existing TeX article and PDF](docs/story-a
 
 ## Run the public example
 
-Use Python 3.10+, Git, pdfLaTeX and BibTeX with the standard AMS packages. Poppler renders the preview images. Existing-paper review also needs `pdftotext`. Install Matplotlib for vector figures. Run from this checkout.
+Use Python 3.10+, Git, pdfLaTeX with the standard AMS packages, Times fonts, geometry and environ. On Debian the CI job uses texlive-latex-base, texlive-latex-recommended, texlive-latex-extra and texlive-fonts-recommended. Poppler renders the preview images. Existing-paper review also needs `pdftotext`. Install Matplotlib for vector figures. Run from this checkout.
 
 ```sh
 python -m pip install -r requirements.txt
@@ -174,7 +178,7 @@ Use [intake](docs/intake.md) to create a **new** workspace alongside the origina
 
 1. Set `brief`, `source` (prefer a repository URL pinned to a commit), `parameters` and `limitations`. Include what was not measured. Put source excerpts and supporting materials in `inputs/` and name them in `support_files`. Use plain filenames, with no subdirectories.
 2. Review the exploration headline and leads and configure the paper’s Lean repository. Define `metrics` using lowercase IDs. Each CSV filter must match exactly one row. JSON selectors use a slash-separated JSON pointer. Precision is the number of decimal places to display. Use `tables` to group counts, estimates and intervals. The optional `chart` specifies two to eight nonnegative estimates in common units.
-3. Register references with DOI or modern arXiv identifiers, title, ordered authors, year and venue, following the example. Include citable passages with locators in `support_files`. The host generates BibTeX. A successful lookup establishes metadata, while the novelty reviewer judges source support.
+3. Register references with DOI or modern arXiv identifiers, title, ordered authors, year and venue, following the example. Include citable passages with locators in `support_files`. The host generates the inline numeric bibliography. A successful lookup establishes metadata, while the novelty reviewer judges source support.
 4. Run a cycle. Inspect the decision before the next invocation. Add evidence to address the open findings. The working draft and prior decision feed the next plan.
 
 Example metric declarations inside `project.json` follow this format.
@@ -227,7 +231,7 @@ The driver requires no outstanding editorial corrections, all panel members to p
 
 ### Boundaries of this version
 
-This release targets concise empirical studies. It uses a generic article layout with a nine-page main text budget, multiple grouped results tables, a graphical abstract and up to four numbered tiled figures, simple mathematical displays and up to 240 kB of input text per call. The empirical reviewer receives up to twelve rendered pages when Poppler is available. Independent directories and file hashes isolate ordinary workflow state. They do not constitute a security sandbox for untrusted programs. A Git tag records an exact candidate but someone with local repository access can change it. The system checks declared quantities and reviewer responses. It cannot prove every prose claim, peer-review a field autonomously or validate an entire Lean development.
+The NeurIPS preprint layout supports multiple grouped results tables, a graphical abstract and up to four numbered tiled figures, simple mathematical displays and up to 240 kB of input text per call. The empirical reviewer receives up to twelve rendered pages when Poppler is available. Independent directories and file hashes isolate ordinary workflow state. They do not constitute a security sandbox for untrusted programs. A Git tag records an exact candidate but someone with local repository access can change it. The system checks declared quantities and reviewer responses. It cannot prove every prose claim, peer-review a field autonomously or validate an entire Lean development.
 
 ## Tests
 

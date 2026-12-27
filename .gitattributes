@@ -1,3 +1,4 @@
 * text=auto eol=lf
 *.pdf binary
 *.png binary
+writing/neurips_2026.sty -text -whitespace

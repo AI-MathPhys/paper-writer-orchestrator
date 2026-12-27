@@ -1,4 +1,5 @@
 """The chair proposes. These rules determine what can advance."""
+from . import policy
 from .common import check, nonempty, strings
 from .agents import PANEL
 
@@ -8,6 +9,7 @@ PIVOT = "PIVOT_TO_RESEARCH"
 
 
 def audit(role, review, references, proofs):
+    review = policy.filter_report(review)
     check(review["verdict"] in {"PASS", "BORDERLINE", "REJECT"}, f"{role} verdict")
     check(type(review["score"]) is int and 1 <= review["score"] <= 10, f"{role} score")
     check(strings(review["blockers"]) and strings(review["challenges"])
@@ -43,12 +45,15 @@ def audit(role, review, references, proofs):
 
 def decide(reviews, proposal, previous, current_hashes, cycle, mode, best, verified=False,
            editorial=None):
+    proposal = policy.filter_report(proposal)
+    reviews = {key: policy.filter_report(review) for key, review in reviews.items()}
+    editorial = policy.previous_work({"editorial": editorial or {}})["editorial"]
     check(set(reviews) == set(PANEL), "Missing panel member")
     check(proposal["verdict"] in {ACCEPT, PIVOT} and nonempty(proposal["reason"])
           and strings(proposal["tasks"]) and len(proposal["tasks"]) <= 3
           and isinstance(proposal["resolved"], dict), "Invalid chair response")
     check(proposal["verdict"] != PIVOT or proposal["tasks"], "A pivot needs a task")
-    pending = dict(previous.get("open", {}))
+    pending = policy.previous_work(previous).get("open", {})
     changed = {p for p, digest in current_hashes.items() if p.startswith("evidence/raw/")
                and previous.get("hashes", {}).get(p) != digest}
     closed = {}

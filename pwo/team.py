@@ -1,7 +1,7 @@
 """Explicit role contracts for the mixed-model paper workflow."""
 from concurrent.futures import ThreadPoolExecutor
 
-from . import agents
+from . import agents, embedded, policy
 from .common import check, nonempty, read, strings, write
 from .decision import audit
 
@@ -64,9 +64,10 @@ def risk(snap, folder, retry=False, resume=False):
         row = read(path)
     else:
         article = (snap / "paper/main.tex").read_text(encoding="utf-8")
-        context = dict(manuscript=article, layout=read(snap / "paper/layout.json")
+        context = dict(manuscript=policy.review_text(embedded.prose(article)), layout=read(snap / "paper/layout.json")
                        if (snap / "paper/layout.json").exists() else read(snap / "sources.json")["layout"])
         row = agents.ask("risk", snap, context, ROUTES["risk"], retry)
+    row = policy.filter_report(row)
     check(all(strings(row.get(k)) for k in ("desk", "reviewer", "blockers"))
           and nonempty(row.get("assessment")), "Missing final risk assessment")
     write(path, row)

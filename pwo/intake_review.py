@@ -1,7 +1,7 @@
 """Focused reviews for extracted manuscript text, including incomplete and non-TeX drafts."""
 import re
 
-from . import agents, editorial, formal, narrative, team
+from . import agents, editorial, embedded, formal, narrative, policy, team
 from .common import Stop, check, nonempty, strings, write
 
 KINDS = {
@@ -39,6 +39,7 @@ def opening_question(text, parts):
 
 
 def sections(text):
+    text = policy.review_text(embedded.prose(text))
     text = re.sub(r"(?m)^[ \t]*%.*$", "", text)
     text = re.sub(r"\\begin\{abstract\}", "\nAbstract\n", text)
     text = re.sub(r"\\end\{abstract\}", "\n", text)
@@ -62,6 +63,11 @@ def sections(text):
     for line in text.splitlines():
         clean = re.sub(r"\s+", " ", line.strip().strip("*"))
         match = HEAD.fullmatch(clean)
+        if re.fullmatch(r"(?:#{1,6}\s*)?(?:code availability|data availability|ai use|ai use statement|"
+                        r"(?:neurips )?(?:paper )?checklist)", clean, re.I):
+            save()
+            kind, lines = "references", []
+            continue
         if match:
             save()
             kind = KINDS[match[1].lower()]
@@ -117,6 +123,8 @@ def polish(content, response):
         check(isinstance(pair, dict) and nonempty(pair.get("before")) and nonempty(pair.get("after")),
               "Missing source or replacement")
         before, after = pair["before"], pair["after"]
+        check(not policy.administrative(before) and not policy.administrative(after),
+              "Keep administrative statements unchanged")
         check(content.count(before) == 1 and protected.findall(before) == protected.findall(after),
               "Ambiguous source or changed numbers, formulas or citations")
         start = content.index(before)
@@ -132,7 +140,7 @@ def polish(content, response):
 def review(root, output, row, packet, mode):
     artifact = packet["artifacts"][row["primary"]]
     path = root / "inputs" / artifact["file"]
-    text = path.read_text(encoding="utf-8")
+    text = policy.review_text(embedded.prose(path.read_text(encoding="utf-8")))
     parts = sections(text) or [dict(kind="Supplement", title="Supplied prose", body=text)]
     routes = team.schedule(mode == "codex-only")
     snap = output / "snapshot"
@@ -187,8 +195,9 @@ def review(root, output, row, packet, mode):
     if alignment:
         performed.append("blind opening and alignment")
     if row["route"] == "FINALIZE":
-        if artifact["layout"].get("main_pages", 0) and artifact["layout"]["main_pages"] > 9:
-            row["guards"].append("Main text exceeds the nine-page target.")
+        length = policy.length_edit(artifact["layout"].get("main_pages"))
+        if length:
+            row["guards"].append(length)
         if path.suffix == ".tex":
             try:
                 formal.run(path, output / "formal")
@@ -198,7 +207,7 @@ def review(root, output, row, packet, mode):
         if mode == "live":
             task = dict(manuscript=excerpt(text, 64000), layout=artifact["layout"] or {"status": "unknown"},
                         scope=scope)
-            risk = agents.ask("risk", snap, task, routes["risk"])
+            risk = policy.filter_report(agents.ask("risk", snap, task, routes["risk"]))
             check(nonempty(risk.get("assessment")) and all(strings(risk.get(k))
                   for k in ("desk", "reviewer", "blockers")), "Invalid final risk review")
             write(output / "risk.json", risk)

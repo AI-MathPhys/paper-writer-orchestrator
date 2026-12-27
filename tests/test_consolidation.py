@@ -251,7 +251,9 @@ class Study(unittest.TestCase):
         self.assertLess(text.index("PWO-MAIN-PAGES"), text.index("Complete benchmark comparisons"))
         self.assertIn("Holm p", text)
         if os.environ.get("PWO_TEX_TEST") == "1":
-            self.assertFalse(paper.compile_pdf(snapshot / "paper"))
+            warnings = paper.compile_pdf(snapshot / "paper")
+            self.assertEqual(len(warnings), 1)
+            self.assertIn("Target 9 or 10", warnings[0])
         self.assertFalse((self.root / "cycles").exists())
 
     def test_advance_requires_confirmation_and_second_panel_before_writing(self):

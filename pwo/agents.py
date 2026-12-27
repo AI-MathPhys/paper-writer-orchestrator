@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import time
 
+from . import embedded, policy
 from .common import Stop, check, clean_env, manifest, write
 
 SKILLS = Path(__file__).resolve().parents[1] / "skills"
@@ -132,6 +133,7 @@ def ask(role, source, context, provider, retry=False, *, images=()):
     if role == "figure-reviewer":
         check(len(images) == 1, "One rendered figure per review")
     skill = (SKILLS / f"paper-{role}" / "SKILL.md").read_text(encoding="utf-8")
+    skill += "\n" + (SKILLS / "paper-scope.md").read_text(encoding="utf-8")
     if role in RESEARCH:
         skill += "\n" + (SKILLS / "research-data.md").read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory(prefix="pwo-") as temp:
@@ -145,6 +147,10 @@ def ask(role, source, context, provider, retry=False, *, images=()):
         for name in ([] if role in FOCUSED else ["evidence", "paper"]):
             if (source / name).is_dir() and (name != "paper" or role in (*PANEL, "chair")):
                 shutil.copytree(source / name, work / name)
+        article = work / "paper/main.tex"
+        if article.is_file():
+            write(article, policy.review_text(embedded.prose(article.read_text(encoding="utf-8"))))
+            (work / "paper/neurips_2026.sty").unlink(missing_ok=True)
         if role == "theory" and (source / "proofs").is_dir():
             shutil.copytree(source / "proofs", work / "proofs")
         if context:
@@ -172,8 +178,15 @@ def ask(role, source, context, provider, retry=False, *, images=()):
                   + "Return exactly one JSON object without Markdown fences.\n"
                   + json.dumps(packet, ensure_ascii=False))
         result = invoke(provider, prompt, work, retry)
+        if role in (*PANEL, "chair") and policy.filter_report(result) != result:
+            # A score or verdict may already reflect an administrative objection. Ask for
+            # a fresh scientific judgment rather than automatically treating it as a pass.
+            result = invoke(provider, prompt + "\nReassess from the evidence alone. Exclude every "
+                            "administrative topic in the shared scope from scoring and feedback.", work, retry)
         after = manifest(work)
         if family(provider) == "agy":
             after.pop("REQUEST.txt", None)
         check(before == after, f"{role} modified its input")
+        if role in (*PANEL, "chair", "risk", "intake", "reader"):
+            return policy.filter_report(result)
         return result

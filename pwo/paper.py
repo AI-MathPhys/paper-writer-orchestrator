@@ -4,10 +4,13 @@ import re
 import subprocess
 import shutil
 
-from . import benchmarks
+from . import benchmarks, embedded
 from .common import check, clean_env, digest, nonempty, read, slug, strings, write
 from .evidence import extract
-from .editorial import validate
+from .editorial import WRITING, validate
+from .policy import MIN_PAGES, MAX_PAGES, length_edit, STATEMENTS, PLACEHOLDER
+
+STYLE = WRITING / "neurips_2026.sty"
 
 ESCAPE = {c: "\\" + c for c in "#$%&_{}"}
 ESCAPE.update({"\\": r"\textbackslash{}", "~": r"\textasciitilde{}", "^": r"\textasciicircum{}"})
@@ -162,6 +165,20 @@ def visual_displays(visuals):
                  pdf_sha256=row["pdf_sha256"]) for row in (visuals or [])[1:]]
 
 
+def bibliography(order, refs):
+    """Typeset one numeric entry per key in source order, including appendix-only citations."""
+    check(set(order) == set(refs), "Every registered reference must be cited")
+    lines = [r"\begin{thebibliography}{" + str(len(order)) + "}"]
+    for key in order:
+        row = refs[slug(key)]
+        authors = ", ".join(escape(a) for a in row["authors"])
+        title = escape(row["title"])
+        venue = escape(row["venue"])
+        lines += [r"\bibitem{" + key + "}", authors + ". " + title.rstrip(".") + ". "
+                  + r"\emph{" + venue + "}, " + str(row["year"]) + ". " + escape(row["id"]) + "."]
+    return "\n".join([*lines, r"\end{thebibliography}"])
+
+
 def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None):
     validate(draft)
     check(not (chart and visuals), "Use one figure planner")
@@ -172,7 +189,7 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None):
     check(all(d["finding"] <= len(draft["sections"][2]["subsections"]) for d in plan),
           "Display refers to missing finding")
     paper.mkdir(parents=True, exist_ok=True)
-    used, cited, proofs = set(), set(), []
+    used, cited, proofs = set(), {}, []
     bindings = []
 
     def inline(text, location):
@@ -193,7 +210,7 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None):
                 pieces.append(metrics[key]["display"])
             else:
                 check(ref in refs, f"Unknown citation {ref}")
-                cited.add(ref)
+                cited[ref] = None
                 pieces.append(r"\cite{" + ref + "}")
             bindings.append({"location": location, "metric": key, "citation": ref, "display": display})
             start = match.end()
@@ -206,30 +223,30 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None):
         check(not re.search(r"\d", s), "Bind numeric prose to a metric, including integers")
         return escape(s) if s.strip() else " "
 
-    tex = [r"\documentclass[11pt]{article}", r"\usepackage{amsmath,amssymb,graphicx}",
+    shutil.copyfile(STYLE, paper / STYLE.name)
+    tex = [r"\documentclass{article}", r"\usepackage[T1]{fontenc}",
+           r"\usepackage[preprint,nonatbib]{neurips_2026}", r"\usepackage{amsmath,amssymb,graphicx}",
            r"\newsavebox{\displaybox}",
            r"\newcommand{\fitdisplay}{\ifdim\wd\displaybox>1.03\linewidth"
            r"\PackageError{pwo}{Display too wide. Split columns or shorten labels}{}\fi"
            r"\ifdim\wd\displaybox>\linewidth\resizebox{\linewidth}{!}{\usebox{\displaybox}}"
            r"\else\usebox{\displaybox}\fi}",
            r"\newcommand{\displaytype}{\fontsize{10}{12}\selectfont}",
-           r"\setlength{\textwidth}{6.2in}\setlength{\oddsidemargin}{0.15in}",
-           r"\setlength{\textheight}{9in}\setlength{\topmargin}{-0.55in}",
-           r"\setlength{\parskip}{3pt}\setlength{\parindent}{0pt}",
            r"\newtheorem{theorem}{Theorem}", r"\newtheorem{lemma}{Lemma}",
-           r"\setlength{\emergencystretch}{2em}", r"\begin{document}",
-           r"\title{\vspace{-2em}\sffamily\bfseries " + inline(draft["title"], "title") + "}",
-           r"\author{Anonymous authors}\date{}\maketitle",
-           r"\begin{abstract}" + inline(draft["abstract"], "abstract") + r"\end{abstract}"]
-
+           r"\setlength{\emergencystretch}{2em}"]
     if visuals:
+        tex.append(embedded.PREAMBLE)
         for row in visuals:
             key = row["job"]["id"]
             check(re.fullmatch(r"opening|figure-[1-4]", key), "Unexpected asset name")
             src = paper.parent / "visuals" / (key + ".pdf")
             check(digest(src) == row["pdf_sha256"], "Reviewed figure changed")
-            shutil.copyfile(src, paper / src.name)
-        tex.append(r"\par\noindent\hbox{\includegraphics[width=\linewidth]{opening.pdf}"
+            tex.append(embedded.definition(key, src))
+    tex.extend([r"\title{" + inline(draft["title"], "title") + "}", r"\author{Anonymous authors}",
+                r"\begin{document}", r"\maketitle",
+                r"\begin{abstract}" + inline(draft["abstract"], "abstract") + r"\end{abstract}"])
+    if visuals:
+        tex.append(r"\par\noindent\hbox{\pwoGraphic{opening}"
                    r"\write16{PWO-OPENING-PAGE:\thepage}}\par")
 
     def display(item):
@@ -242,11 +259,10 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None):
             tex.extend([caption, r"\smallskip", r"\sbox{\displaybox}{\displaytype%",
                         tabular(metrics, item) + r"}\fitdisplay"])
         elif "pdf_sha256" in item:
-            tex.extend([r"\includegraphics[width=\linewidth]{" + key + ".pdf}", caption])
+            tex.extend([r"\pwoGraphic{" + key + "}", caption])
         else:
-            write(paper / "plot.tex", plot(metrics, item["keys"]) + "%\n")
-            tex.extend([r"\sbox{\displaybox}{\displaytype\sffamily\input{plot.tex}}\fitdisplay",
-                        caption])
+            tex.extend([r"\sbox{\displaybox}{\displaytype\sffamily%", plot(metrics, item["keys"]),
+                        r"}\fitdisplay", caption])
         tex.append(r"\end{" + kind + "}")
 
     def section(block, location, level="section"):
@@ -274,8 +290,9 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None):
         section(block, f"main {i}")
     check(used, "The paper does not discuss any evidence")
     check(mentioned == set(display_refs), "Interpret all displays in the main text using their markers")
-    tex += [r"\clearpage", r"\typeout{PWO-MAIN-PAGES:\number\numexpr\value{page}-1\relax}",
-            r"\bibliographystyle{plain}", r"\bibliography{refs}", r"\appendix"]
+    tex += [r"\clearpage", r"\typeout{PWO-MAIN-PAGES:\number\numexpr\value{page}-1\relax}"]
+    reference_position = len(tex)
+    tex += [r"\clearpage", r"\appendix"]
     for i, block in enumerate(draft["appendix"], 1):
         section(block, f"appendix {i}")
     extra = [item for item in all_items if not item["finding"]]
@@ -283,17 +300,11 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None):
         tex.append(r"\clearpage\section{Complete benchmark comparisons}")
         for item in extra:
             display(item)
-    check(cited == set(refs), "Every registered reference must be cited")
+    tex.insert(reference_position, bibliography(cited, refs))
+    for heading in STATEMENTS:
+        tex += [r"\section*{" + heading + "}", PLACEHOLDER]
     tex.append(r"\end{document}")
-    bib = []
-    for key, row in refs.items():
-        authors = " and ".join(escape(a) for a in row["authors"])
-        bib.append("@misc{" + key + ",\n  title={{" + escape(row["title"]) + "}},\n"
-                   "  author={" + authors + "},\n  year={" + str(row["year"]) + "},\n"
-                   "  howpublished={" + escape(row["venue"]) + "},\n"
-                   "  note={" + escape(row["id"]) + "}\n}\n")
     write(paper / "main.tex", "\n".join(tex) + "\n")
-    write(paper / "refs.bib", "\n".join(bib))
     write(paper / "bindings.json", bindings)
     write(paper / "obligations.json", proofs)
     return proofs
@@ -303,7 +314,6 @@ def main_pages(log):
     found = re.findall(r"^PWO-MAIN-PAGES:(\d+)\s*$", log, re.MULTILINE)
     check(len(found) == 1 and int(found[0]) > 0, "Cannot measure main text")
     pages = int(found[0])
-    check(pages <= 9, f"Main text occupies {pages} pages. Move secondary material to the appendix.")
     return pages
 
 
@@ -312,7 +322,7 @@ def compile_pdf(paper):
     env.update({"openin_any": "p", "openout_any": "p", "MIKTEX_ENABLEINSTALLER": "0"})
     latex = ["pdflatex", "-no-shell-escape", "-halt-on-error",
              "-interaction=nonstopmode", "main.tex"]
-    for command in (latex, ["bibtex", "main"], latex, latex):
+    for command in (latex, latex, latex):
         proc = subprocess.run(command, cwd=paper, capture_output=True, timeout=90,
                               env=env, stdin=subprocess.DEVNULL)
         output = (proc.stdout + proc.stderr).decode(errors="replace")
@@ -320,15 +330,18 @@ def compile_pdf(paper):
     log = (paper / "main.log").read_text(errors="replace")
     check(not re.search(r"undefined|multiply defined|Rerun to get|^! |Missing character:",
                         log, re.MULTILINE | re.I), "Unresolved TeX reference, glyph or error")
-    if r"\includegraphics[width=\linewidth]{opening.pdf}" in (paper / "main.tex").read_text(encoding="utf-8"):
+    if r"\pwoGraphic{opening}" in (paper / "main.tex").read_text(encoding="utf-8"):
         check(re.findall(r"^PWO-OPENING-PAGE:(\d+)", log, re.M) == ["1"],
               "Graphical abstract must fit on page one")
-    write(paper / "layout.json", {"main_pages": main_pages(log), "main_limit": 9})
+    pages = main_pages(log)
+    write(paper / "layout.json", {"main_pages": pages, "main_min": MIN_PAGES, "main_limit": MAX_PAGES,
+                                  "in_range": not length_edit(pages)})
+    check(pages <= MAX_PAGES, length_edit(pages))
     pdf = paper / "main.pdf"
     check(pdf.is_file() and pdf.read_bytes().startswith(b"%PDF-"), "No PDF produced")
     for ext in ["aux", "log", "blg", "bbl"]:
         (paper / f"main.{ext}").unlink(missing_ok=True)
-    return [s for s in log.splitlines() if s.startswith("Overfull")]
+    return [s for s in log.splitlines() if s.startswith("Overfull")] + ([length_edit(pages)] if pages < MIN_PAGES else [])
 
 
 def verify_inputs(snapshot, config):
@@ -336,15 +349,24 @@ def verify_inputs(snapshot, config):
     metrics = extract(evidence / "raw", config["metrics"])
     check(metrics == read(evidence / "metrics.json"), "Result drift since capture")
     tex = (snapshot / "paper/main.tex").read_text(encoding="utf-8")
+    check(digest(snapshot / "paper" / STYLE.name) == digest(STYLE), "NeurIPS style drift")
+    order = dict.fromkeys(re.findall(r"\\cite\{([^}]+)\}", tex))
+    check(bibliography(order, config["references"]) in tex, "Reference order or metadata drift")
+    check(tex.count(PLACEHOLDER) == len(STATEMENTS) and all(
+        "\\section*{" + heading + "}\n" + PLACEHOLDER in tex for heading in STATEMENTS),
+        "Fixed statement drift")
     plan = display_plan(metrics, config.get("chart"), config.get("tables"), supplement(snapshot))
     tables = re.findall(r"\\begin\{tabular\}.*?\\end\{tabular\}", tex, re.DOTALL)
     expected = [tabular(metrics, d) for d in plan if d["type"] == "table"]
+    if config.get("chart"):
+        chart = plot(metrics, config["chart"]["keys"])
+        check(tex.count(chart) == 1, "Plot drift")
+        tables.remove(chart)
     check(tables == expected, "Table does not match the ledger")
     if (snapshot / "visuals/index.json").exists():
         for row in read(snapshot / "visuals/index.json")["records"]:
-            name = row["job"]["id"] + ".pdf"
-            check(digest(snapshot / "paper" / name) == row["pdf_sha256"] and tex.count("{"+name+"}") == 1,
+            key = row["job"]["id"]
+            path = snapshot / "visuals" / (key + ".pdf")
+            check(digest(path) == row["pdf_sha256"] and embedded.definition(key, path) in tex
+                  and tex.count(r"\pwoGraphic{" + key + "}") == 1,
                   "Figure does not match the reviewed artifact")
-    if config.get("chart"):
-        check((snapshot / "paper/plot.tex").read_text(encoding="utf-8").strip()
-              == plot(metrics, config["chart"]["keys"]) + "%", "Plot drift")
