@@ -1,0 +1,200 @@
+"""Read a single-file LaTeX article and pre-rendered PDFs. Never execute the imported source."""
+import re
+import subprocess
+
+from . import editorial, narrative
+from .common import check, clean_env, digest, nonempty, read, slug, write
+from .evidence import select
+
+FLOAT = re.compile(r"\\begin\{(figure|table)\*?\}(.*?)\\end\{\1\*?\}", re.S)
+
+
+def uncomment(text):
+    return re.sub(r"(?<!\\)%[^\n]*", "", text)
+
+
+def parts(tex, level):
+    starts = list(re.finditer(r"(?m)^\s*\\" + level + r"\*?\{", tex))
+    return [tex[m.start():starts[i + 1].start() if i + 1 < len(starts) else None].strip()
+            for i, m in enumerate(starts)]
+
+
+def argument(text, command):
+    match = re.search(r"\\" + command + r"\*?\s*(?:\[[^\]]*\])?\s*\{", text)
+    check(match, f"Missing {command}")
+    level = 1
+    for i in range(match.end(), len(text)):
+        if text[i-1] != "\\":
+            level += (text[i] == "{") - (text[i] == "}")
+            if not level:
+                return text[match.end():i].strip()
+    check(False, f"Unclosed {command}")
+
+
+def parse(raw):
+    tex = uncomment(raw)
+    check(r"\begin{document}" in tex and r"\end{document}" in tex, "Expected a complete article")
+    doc = tex.split(r"\begin{document}", 1)[1].split(r"\end{document}", 1)[0]
+    check(not re.search(r"\\(?:input|include|subfile)\s*\{", doc), "Provide a flattened article")
+    abstract = re.search(r"\\begin\{abstract\}(.*?)\\end\{abstract\}", doc, re.S)
+    check(abstract, "Expected abstract")
+    main, _, appendix = doc.partition(r"\appendix")
+    main = re.split(r"\\(?:begin\{thebibliography\}|bibliography\{|printbibliography)", main)[0]
+    main = main[abstract.start():].strip()
+    blocks = parts(main, "section")
+    headings = [argument(b, "section").casefold().strip() for b in blocks]
+    check(len(blocks) >= 4 and headings[0] == "introduction"
+          and headings[1] in ("methods", "method", "theory")
+          and headings[2] in ("results", "experiments")
+          and headings[3] in ("discussion", "discussion and outlook"),
+          "Expected Introduction, Methods, Results or Experiments, Discussion")
+    intro = FLOAT.sub("", blocks[0])
+    intro = re.sub(r"\\label\{[^}]*\}", "", intro)
+    check(not re.search(r"\\(?:includegraphics|begin\{(?:table|figure))", intro),
+          "Check introductory floats before blind review")
+    opening = dict(abstract=abstract.group(1).strip(), introduction=intro.strip(), figure_caption="")
+    figures, tables = [], []
+    for m in FLOAT.finditer(main):
+        if m[1] == "figure":
+            figures.append((argument(m[2], "includegraphics"), argument(m[2], "caption")))
+        else:
+            tables.append(m[0])
+    if figures:
+        opening["figure_caption"] = figures[0][1]
+    return dict(opening=opening, main=main, blocks=blocks, appendix=parts(appendix, "section"),
+                figures=figures, tables=tables, title=argument(tex, "title"),
+                bibliography=re.findall(r"\\bibitem(?:\[[^\n]+?\])?\{([^}]+)\}", doc),
+                proofs=re.findall(r"\\label\{((?:thm|lem|prop):[^}]+)\}", main))
+
+
+def page_info(text):
+    pages = text.rstrip("\n\r\f ").split("\f")
+    refs = [(i, j) for i, page in enumerate(pages) for j, line in enumerate(page.splitlines())
+            if "".join(line.split()).lower() in ("references", "bibliography")]
+    check(refs, "Could not locate references in the supplied PDF")
+    i, j = refs[0]
+    before = pages[i].splitlines()[:j]
+    # Ignore running headers and a page number if references start on a fresh page.
+    page = i + int(any(len(line.strip()) > 4 for line in before[1:]))
+    first = next((i for i, p in enumerate(pages, 1) if re.search(r"Figure\s+1[.:]", p)), None)
+    return {"total_pages": len(pages), "main_pages": page, "first_figure_page": first,
+            "references_start": i + 1, "main_limit": 9}
+
+
+def prepare(config, folder):
+    cfg, snap = read(config), folder / "snapshot"
+    base = config.parent
+    sources = {}
+
+    def track(path):
+        path = path.resolve()
+        check(path.is_file(), f"Missing source {path.name}")
+        sources[str(path)] = digest(path)
+        return path
+
+    tex = track(base / cfg["tex"])
+    pdf = track(base / cfg["pdf"])
+    check(tex.suffix == ".tex" and pdf.suffix == ".pdf", "Expected .tex and .pdf")
+    article = parse(tex.read_text(encoding="utf-8-sig"))
+    text = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", str(pdf), "-"],
+                          capture_output=True, check=True, timeout=90, env=clean_env()).stdout.decode()
+    layout = page_info(text)
+    check(layout["main_pages"] > 0, "Check PDF section boundaries")
+    words = re.findall(r"[A-Za-z]{4,}", article["opening"]["abstract"])[:12]
+    normalized = re.sub(r"\W", "", text[:12000].lower())
+    check(len(words) >= 3 and sum(w.lower() in normalized for w in words) >= len(words) * .75,
+          "Opening does not match the supplied PDF")
+    layout.update(abstract_tokens=len(article["opening"]["abstract"].split()),
+                  main_figures=len(article["figures"]), main_tables=len(article["tables"]),
+                  appendix_sections=len(article["appendix"]), bibliography_keys=len(article["bibliography"]))
+    write(snap / "narrative/opening.json", article["opening"])
+    for i, (name, _) in enumerate(article["figures"], 1):
+        target = (tex.parent / name).resolve()
+        check(target.is_relative_to(tex.parent) and target.suffix == ".pdf",
+              "Use standalone figure PDFs inside the manuscript folder")
+        image = snap / ("narrative/figure.png" if i == 1 else f"figures/figure-{i}.png")
+        narrative.render_image(track(target), image)
+
+    selected = {}
+    for key, spec in cfg["evidence"].items():
+        slug(key)
+        src = track(base / spec["file"])
+        check(src.suffix in (".json", ".md", ".txt", ".csv"), "Expected a named evidence file")
+        if "pointer" in spec or "where" in spec:
+            value = select(src, spec)
+        else:
+            value = read(src) if src.suffix == ".json" else src.read_text(encoding="utf-8-sig")
+        selected[key] = {"selector": spec, "value": value}
+    check(selected, "Select evidence for the storyline")
+    refs = cfg.get("review_citations", article["bibliography"])
+    check(set(refs) <= set(article["bibliography"]), "Unknown bibliography key")
+    check(nonempty(cfg.get("scope")), "Describe source coverage and limitations")
+    evidence = snap / "evidence"
+    write(evidence / "scope.json", {"coverage": cfg["scope"], "layout": layout,
+          "audit": "Existing paper. Selected evidence and citations only. No raw-data rerun. "
+                   "Use exactly the citation keys in references.json. Full texts may be missing."})
+    write(evidence / "metrics.json", selected)
+    write(evidence / "references.json", {k: "Inspect attribution in the manuscript" for k in refs})
+    write(snap / "paper/main.tex", article["main"])
+    write(snap / "paper/obligations.json", article["proofs"])
+    proofs = [p for p in article["appendix"] if appendix_kind(p) == "Extended theory"]
+    if proofs:
+        write(snap / "proofs/appendix.tex", "\n\n".join(proofs))
+    write(snap / "manuscript.json", article)
+    write(snap / "guide.json", editorial.guide())
+    write(snap / "sources.json", {"sha256": sources, "config": cfg, "layout": layout})
+    return layout
+
+
+def appendix_kind(part):
+    title = argument(part, "section").casefold()
+    if any(x in title for x in ("proof", "theory", "corollar", "formalization", "certificates")):
+        return "Extended theory"
+    if any(x in title for x in ("reproduc", "preprocess", "provenance", "quality control")):
+        return "Reproducibility"
+    if "related work" in title:
+        return "Extended related work"
+    return "Supplement"
+
+
+def tasks(snap, story):
+    article = read(snap / "manuscript.json")
+    cfg = read(snap / "sources.json")["config"]
+    guide = read(snap / "guide.json")
+    metrics = read(snap / "evidence/metrics.json")
+    items, images = {}, {}
+
+    def add(key, kind, content):
+        task = dict(target=key, kind=kind, title=article["title"], content=content,
+                    scope=cfg["scope"], story={k: story[k] for k in ("question", "contribution")})
+        keys = cfg.get("target_evidence", {}).get(key, [])
+        task["measurements"] = {k: metrics[k] for k in keys}
+        items[key] = dict(task=task, style=guide["STYLE"], rubric=editorial.rubric(guide["RUBRICS"], kind))
+
+    intro, methods, results, discussion, *extras = article["blocks"]
+    add("abstract", "Abstract", article["opening"]["abstract"])
+    add("introduction", "Introduction", intro)
+    add("methods", "Methods", methods)
+    findings = parts(results, "subsection")
+    setup = results.split(r"\subsection", 1)[0] if findings else ""
+    for index, part in enumerate(findings or [results], 1):
+        add(f"finding-{index}", "Experiments", setup + "\n" + part)
+    add("discussion", "Discussion", discussion)
+    for index, part in enumerate(extras, 1):
+        add(f"additional-{index}", appendix_kind(part), part)
+    for index, part in enumerate(article["appendix"], 1):
+        add(f"appendix-{index}", appendix_kind(part), part)
+    for i, (_, caption) in enumerate(article["figures"], 1):
+        key = f"figure-{i}"
+        if i == 1 or "## Supporting figure" not in guide["RUBRICS"]:
+            add(key, "Figures", {"figure": i, "caption": caption, "intended_visual": story["visual"]})
+        else:
+            add(key, "Supporting figure", {"figure": i, "caption": caption})
+            items[key]["task"].pop("story")
+        images[key] = (snap / ("narrative/figure.png" if i == 1 else f"figures/figure-{i}.png"),)
+    if not article["figures"]:
+        add("figures", "Figures", {"caption": None, "intended_visual": story["visual"]})
+    for i, table in enumerate(article["tables"], 1):
+        add(f"table-{i}", "Tables", table)
+    check(set(cfg.get("target_evidence", {})) <= set(items), "Unknown editorial target")
+    return items, images

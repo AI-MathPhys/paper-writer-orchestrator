@@ -1,0 +1,285 @@
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from pwo import agents, demo, editorial, evidence, manuscript, narrative, paper, review_tex
+from pwo.common import Stop, digest, manifest, read, write
+from pwo.cycle import SAMPLE, initialize, run
+
+ARTICLE = r"""
+\title{A study of \emph{signals}}
+\begin{document}
+\begin{abstract}
+Can one signal support a reliable choice?
+\end{abstract}
+\section{Introduction}
+Why is the choice hard? % PRIVATE COMMENT
+\begin{table}[t]\caption{HIDDEN TABLE}\end{table}
+\section{Methods}
+SECRET_METHODS
+\begin{theorem}\label{thm:main}Only under assumptions.\end{theorem}
+\section{Results}
+Shared setup.
+\subsection{First finding}
+SECRET_RESULT
+\begin{figure}\includegraphics[width=\linewidth]{figures/first.pdf}
+\caption{First \textbf{visible} panel}\end{figure}
+\subsection{Second finding}
+SECRET_SECOND
+\begin{figure}\includegraphics{figures/second.pdf}\caption{SECOND IMAGE}\end{figure}
+\section{Discussion}
+SECRET_LIMITATION
+\section*{Software}
+Availability.
+\begin{thebibliography}{1}
+\bibitem[Author et al.(2020)]{sample}Author. Example.
+\end{thebibliography}
+\appendix
+\section{Proof of Theorem~\ref{thm:main}}SECRET_PROOF
+\section{Dataset provenance}Quality checks.
+\end{document}
+"""
+
+
+def reader(figure=True):
+    return dict({k: "A first impression" for k in narrative.AXES},
+                figure_seen=figure, uncertainties=[])
+
+
+def aligned():
+    return dict(axes={k: dict(status="MATCH", reason="Both identify the question")
+                      for k in narrative.AXES}, takeaway="The message is clear", edits=[])
+
+
+class Narrative(unittest.TestCase):
+    def test_membership_from_live_writer_keeps_formula_checks(self):
+        result = paper.formula("V(a) = max {v(t) | t ∈ T(a)}")
+        self.assertIn(r"\max\{", result)
+        self.assertIn(r"\in ", result)
+        with self.assertRaises(Stop):
+            paper.formula(r"V(t) ∈ \input{secret}")
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.snap = self.root / "snapshot"
+        self.article = manuscript.parse(ARTICLE)
+        write(self.snap / "narrative/opening.json", self.article["opening"])
+        write(self.snap / "narrative/storyline.json", dict(demo.reply("storyline"), gap="HIDDEN_INTENT"))
+        write(self.snap / "evidence/raw/data.txt", "SECRET_EVIDENCE")
+        write(self.snap / "paper/main.tex", ARTICLE)
+        write(self.snap / "narrative/figure.png", "FIRST_ONLY")
+
+    def test_import_isolates_the_first_impression(self):
+        opening = self.article["opening"]
+        self.assertEqual(opening["figure_caption"], r"First \textbf{visible} panel")
+        self.assertEqual(self.article["bibliography"], ["sample"])
+        self.assertEqual(self.article["proofs"], ["thm:main"])
+        self.assertEqual(len(self.article["appendix"]), 2)
+        self.assertEqual(len(self.article["blocks"]), 5)
+        self.assertEqual(len(self.article["figures"]), 2)
+        self.assertNotIn("PRIVATE", str(opening))
+        self.assertNotIn("TABLE", str(opening))
+        self.assertNotIn("SECOND", str(opening))
+        self.assertNotIn("SECRET", str(opening))
+
+    def test_reader_isolation_and_comparison_order(self):
+        calls = []
+
+        def invoke(provider, prompt, cwd, retry):
+            names = {p.name for p in cwd.iterdir()}
+            task = read(cwd / "task.json")
+            if not calls:
+                self.assertEqual(set(task), agents.READER_FIELDS)
+                self.assertEqual(names, {"page-001.png", "task.json"})
+                self.assertEqual((cwd / "page-001.png").read_text(), "FIRST_ONLY")
+                self.assertNotIn("HIDDEN_INTENT", prompt)
+                self.assertNotIn("SECRET_", prompt)
+                calls.append("reader")
+                return reader()
+            self.assertEqual(names, {"task.json"})
+            self.assertEqual(task["storyline"]["gap"], "HIDDEN_INTENT")
+            self.assertEqual(task["reader"], reader())
+            self.assertNotIn("SECRET_", prompt)
+            calls.append("alignment")
+            return aligned()
+
+        routes = dict(reader="codex", alignment="codex")
+        with patch("pwo.agents.invoke", side_effect=invoke):
+            result = narrative.compare(self.root, "codex-only", routes)
+            self.assertEqual(result["verdict"], "PASS")
+            narrative.compare(self.root, "codex-only", routes, resume=True)
+        self.assertEqual(calls, ["reader", "alignment"])
+
+    def test_reader_refuses_plans_and_missing_image(self):
+        for extra in [{}, {"storyline": {}}, {"evidence": "secret"}]:
+            with self.assertRaises(Stop):
+                agents.ask("reader", self.snap, {**self.article["opening"], **extra}, "codex")
+        with self.assertRaises(Stop):
+            narrative.validate("reader", reader(False), figure=True)
+
+    def test_replaced_reader_invalidates_cached_comparison(self):
+        routes = {"reader": "codex", "alignment": "codex"}
+        write(self.root / "narrative/reader.json", reader(False))
+        write(self.root / "narrative/alignment.json", aligned())
+        with patch("pwo.agents.ask", side_effect=[reader(), aligned()]) as call:
+            narrative.compare(self.root, "codex-only", routes, resume=True)
+        self.assertEqual([c.args[0] for c in call.call_args_list], ["reader", "alignment"])
+
+    def test_fail_closed_on_missing_evidence_or_alignment(self):
+        with self.assertRaises(Stop):
+            narrative.validate("storyline", demo.reply("storyline"), anchors=["unknown"])
+        bad = aligned()
+        del bad["axes"]["scope"]
+        with self.assertRaises(Stop):
+            narrative.validate("alignment", bad)
+        bad = aligned()
+        bad["axes"]["scope"]["status"] = "CONFLICT"
+        with self.assertRaises(Stop):
+            narrative.validate("alignment", bad)
+        bad["edits"] = [dict(location="abstract", problem="missing limit", action="state the assumption")]
+        self.assertEqual(narrative.validate("alignment", bad)["verdict"], "REVISE")
+
+    def test_unsupported_source_and_reference_boundary(self):
+        with self.assertRaisesRegex(Stop, "flattened"):
+            manuscript.parse(ARTICLE.replace("SECRET_METHODS", r"\input{private}"))
+        with self.assertRaisesRegex(Stop, "references"):
+            manuscript.page_info("No headings")
+        layout = manuscript.page_info("Main\nFigure 1: Legend\fHeader\nDiscussion continues\nR EFERENCES\n")
+        self.assertEqual(layout["main_pages"], 2)
+        self.assertEqual(layout["first_figure_page"], 1)
+        self.assertEqual(manuscript.page_info("Main\fHeader\n\nReferences\n")["main_pages"], 1)
+
+    def test_imported_section_packets_and_selected_evidence(self):
+        write(self.snap / "manuscript.json", self.article)
+        write(self.snap / "guide.json", editorial.guide())
+        write(self.snap / "sources.json", {"config": {"scope": "test",
+              "target_evidence": {"finding-1": ["specific"]}}})
+        write(self.snap / "evidence/metrics.json", {"specific": 7, "unrelated": 8})
+        items, images = manuscript.tasks(self.snap, demo.reply("storyline"))
+        self.assertEqual(set(images), {"figure-1", "figure-2"})
+        self.assertIn("intended_visual", items["figure-1"]["task"]["content"])
+        self.assertNotIn("intended_visual", str(items["figure-2"]))
+        self.assertNotIn("story", items["figure-2"]["task"])
+        self.assertEqual(items["figure-2"]["task"]["kind"], "Supporting figure")
+        self.assertIn("SECRET_RESULT", str(items["finding-1"]))
+        self.assertNotIn("SECRET_SECOND", str(items["finding-1"]))
+        self.assertEqual(items["finding-1"]["task"]["measurements"], {"specific": 7})
+        self.assertNotIn("SECRET_PROOF", str(items["methods"]))
+        self.assertEqual(items["appendix-1"]["task"]["kind"], "Extended theory")
+        self.assertEqual(items["appendix-2"]["task"]["kind"], "Reproducibility")
+
+    def test_flag_uniform_maximal_reviews(self):
+        rows = {str(i): {"edits": ["one", "two", "three"], "verdict": "REVISE"}
+                for i in range(8)}
+        self.assertTrue(editorial.review_warning(rows))
+        rows["3"] = {"edits": [], "verdict": "PASS"}
+        self.assertFalse(editorial.review_warning(rows))
+
+    def test_three_call_import_then_full_review(self):
+        config = self.root / "review.json"
+        write(config, {"author_intent": "AUTHOR_ONLY", "scope": "sample"})
+        write(self.snap / "sources.json", {"config": read(config), "sha256": {},
+                                          "layout": {"main_pages": 20, "main_limit": 9}})
+        write(self.snap / "manuscript.json", self.article)
+        write(self.snap / "guide.json", editorial.guide())
+        write(self.snap / "evidence/metrics.json", {"joint": 1, "leaf": 2, "dag": 3})
+        write(self.snap / "evidence/references.json", {"dag": "Source"})
+        write(self.snap / "paper/obligations.json", [])
+        (self.snap / "narrative/storyline.json").unlink()
+        write(self.root / "inputs.json", {"config": digest(config), "snapshot": manifest(self.snap)})
+        roles = []
+
+        def ask(role, snap, context, provider, *args, **kwargs):
+            roles.append(role)
+            if role == "storyline":
+                self.assertEqual(context["brief"], "AUTHOR_ONLY")
+                self.assertIn("SECRET_METHODS", context["body"])
+                self.assertNotIn(self.article["opening"]["abstract"], context["body"])
+            if role == "reader":
+                self.assertNotIn("AUTHOR_ONLY", str(context))
+                return reader()
+            if role == "alignment":
+                return aligned()
+            if role == "section":
+                return dict(target=context["task"]["target"], verdict="PASS", edits=[], takeaway="OK")
+            if role in agents.PANEL:
+                self.assertIsNone(context)
+            return demo.reply(role)
+
+        with patch("pwo.agents.auth"), patch("pwo.agents.ask", side_effect=ask):
+            review_tex.run(config, self.root, live=True, resume=True, story_only=True)
+            self.assertEqual(roles, ["storyline", "reader", "alignment"])
+            self.assertFalse((self.root / "decision.json").exists())
+            review_tex.run(config, self.root, live=True, resume=True)
+            self.assertEqual(roles.count("reader"), 1)
+            self.assertEqual(roles.count("storyline"), 1)
+            self.assertEqual(roles[-1], "chair")
+            self.assertIn("length", read(self.root / "decision.json")["editorial"])
+            with self.assertRaisesRegex(Stop, "complete"):
+                review_tex.run(config, self.root, live=True, resume=True)
+
+    def test_normal_cycle_uses_story_and_feeds_back_reader_mismatch(self):
+        project = self.root / "isolated"
+        initialize(project)
+        observed = []
+
+        def ask(role, snap, context, provider, retry=False, **options):
+            observed.append(role)
+            if role in ("outline", "writer"):
+                self.assertEqual(context["storyline"], demo.reply("storyline"))
+            if role == "reader":
+                self.assertEqual(set(context), agents.READER_FIELDS)
+                self.assertNotIn("storyline", context)
+                return reader(False)
+            if role == "alignment":
+                data = aligned()
+                data["axes"]["gap"]["status"] = "PARTIAL"
+                data["edits"] = [dict(location="Introduction", problem="gap", action="explain")]
+                return data
+            if role == "section":
+                return dict(target=context["task"]["target"], verdict="PASS", edits=[], takeaway="OK")
+            if role == "writer" and observed.count("writer") > 1:
+                self.assertIn("alignment", context["section_feedback"])
+            return demo.reply(role)
+
+        with patch("pwo.agents.auth"), patch("pwo.agents.ask", side_effect=ask), \
+                patch("pwo.paper.compile_pdf", return_value=[]):
+            decision = run(project, live=True, codex_only=True)
+            self.assertIn("alignment", decision["editorial"])
+            self.assertLess(observed.index("storyline"), observed.index("outline"))
+            self.assertLess(observed.index("writer"), observed.index("reader"))
+            self.assertLess(observed.index("reader"), observed.index("alignment"))
+            run(project, live=True, codex_only=True)
+
+    @unittest.skipUnless(os.environ.get("PWO_TEX_TEST") == "1", "Requires TeX and Poppler")
+    def test_detached_plot_and_real_pdf_import(self):
+        snap = self.root / "render"
+        cfg = read(SAMPLE / "project.json")
+        metrics = evidence.extract(SAMPLE / "inputs", cfg["metrics"])
+        draft = demo.reply("writer")
+        chart = {"keys": ["joint", "leaf"], "caption": "Evaluation cost."}
+        draft["sections"][2]["subsections"][0]["paragraphs"].append("See [[figure]].")
+        paper.render(snap / "paper", draft, metrics, cfg["references"], chart, cfg["tables"])
+        paper.compile_pdf(snap / "paper")
+        narrative.save_opening(snap, chart)
+        self.assertTrue((snap / "narrative/figure.png").read_bytes().startswith(b"\x89PNG"))
+        self.assertNotIn("Restricted mean cost", read(snap / "narrative/opening.json")["introduction"])
+        # Single-file import uses standalone figure PDFs, so exercise its no-figure branch here.
+        paper.render(snap / "paper", demo.reply("writer"), metrics, cfg["references"], None,
+                     cfg["tables"])
+        paper.compile_pdf(snap / "paper")
+        config = self.root / "input.json"
+        write(config, {"tex": "render/paper/main.tex", "pdf": "render/paper/main.pdf",
+                       "scope": "test", "evidence": {"sample": {"file": "source.txt"}}})
+        write(self.root / "source.txt", "sample")
+        output = self.root / "review"
+        before = manifest(snap)
+        review_tex.run(config, output)
+        self.assertEqual(before, manifest(snap))
+        write(self.root / "source.txt", "changed")
+        with self.assertRaisesRegex(Stop, "Source changed"):
+            review_tex.run(config, output, resume=True)

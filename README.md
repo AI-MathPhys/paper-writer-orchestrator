@@ -2,13 +2,14 @@
 
 A local Python workflow for turning experimental records into a LaTeX draft, gathering independent reviews and deciding which evidence to collect next. Run one cycle per paper across several isolated Git workspaces.
 
-[Writing workflow](docs/writing-workflow.md) · [Style](writing/STYLE.md) · [Rubrics](writing/RUBRICS.md) · [Research and design notes](docs/research.md) · [Example project](examples/commuting/project.json) · [Role skills](skills) · [Tests](tests/test_orchestrator.py)
+[Storyline and reader](docs/story-and-reader.md) · [Writing workflow](docs/writing-workflow.md) · [Style](writing/STYLE.md) · [Rubrics](writing/RUBRICS.md) · [Research and design notes](docs/research.md) · [Example project](examples/commuting/project.json) · [Role skills](skills) · [Tests](tests/test_orchestrator.py)
 
 ```mermaid
 flowchart TD
   A[Previous decision + project brief] --> B[Research plan]
   B --> C[Approved experiments + evidence ledger]
-  C --> D[Outline]
+  C --> S[Evidence-based storyline]
+  S --> D[Outline]
   D --> E[Literature and source support]
   D --> F[Plan displays from bound metrics]
   E --> G[Write sections]
@@ -16,7 +17,10 @@ flowchart TD
   G --> H{Evidence + PDF checks}
   H -->|Failure| I[Block and retain diagnostics]
   H -->|Pass| T[Tag Git snapshot]
-  T --> U[Separate reviews of sections, findings and displays]
+  T --> R[Blind reading of opening and first figure]
+  R --> V[Compare first impression with intended message]
+  S --> V
+  V --> U[Separate reviews of sections, findings and displays]
   U --> J[Blind scientific panel]
   J --> K[Novelty and citations]
   J --> L[Theory and counterexamples]
@@ -30,9 +34,15 @@ flowchart TD
   N -->|Ready| O[Human decision]
 ```
 
+## Test the argument
+
+The storyline agent picks the question and decisive comparison before outlining. An isolated reader gets only the abstract, introduction and optional first figure. A separate call compares the two reports and identifies up to three changes. Open `cycles/0001/narrative/index.md` after a run.
+
+Already have a manuscript? [Review an existing TeX article and PDF](docs/story-and-reader.md#audit-a-paper-that-already-exists) without rewriting them. Prepare the inputs offline, then choose a three-call first reading or a full section and scientific review. Live imports use signed-in Codex. Check confidentiality before sharing research materials.
+
 ## Run the public example
 
-Use Python 3.10+, Git, pdfLaTeX and BibTeX with the standard AMS packages. Poppler's `pdftoppm` enables rendered-page review. There are no Python runtime dependencies outside the standard library. Run from this checkout.
+Use Python 3.10+, Git, pdfLaTeX and BibTeX with the standard AMS packages. Poppler’s `pdftoppm` enables rendered-page review and is required for first-figure previews. Existing-paper review also needs `pdftotext`. There are no Python runtime dependencies outside the standard library. Run from this checkout.
 
 ```sh
 python -m pwo init local/example
@@ -61,7 +71,7 @@ python -m pwo init local/pilot
 python -m pwo run local/pilot --live --codex-only
 ```
 
-The example uses eight research, drafting and decision calls plus ten focused editorial calls in separate Codex sessions. More findings, tables and supplements add calls. It uses your ChatGPT login and subscription quota. Same-family review is advisory and cannot issue an acceptance recommendation. Use a fresh workspace for each real paper so fixture feedback never contaminates it.
+The example uses eight research, drafting and decision calls, three narrative calls and ten focused editorial calls in separate Codex sessions. More findings, tables and supplements add calls. It uses your ChatGPT login and subscription quota. Same-family review is advisory and cannot issue an acceptance recommendation. Use a fresh workspace for each real paper so fixture feedback never contaminates it.
 
 The mixed profile uses Claude for outline and writing and Codex for the research plan, literature, section reviews, three scientific reviewers and chair. If omitted, the optional `section` provider follows `empirical`. Configure each role in `project.json`. Run the following after checking the CLI accounts and preparing the inputs.
 
@@ -103,7 +113,7 @@ Example metric declarations inside `project.json` follow this format.
 }
 ```
 
-The writer returns structured sections. `{{cost}}` binds a value and `[@paper_key]` binds a citation. The host rejects raw digits in ordinary manuscript text, unknown keys and unreferenced registry entries. Use `[[figure]]` and `[[table-1]]` in the main text to interpret each configured display. The [writer contract](skills/paper-writer/SKILL.md) documents optional theorem and lemma blocks. Use `--live --review-only` to supply your own structured `draft.json` in place of the writer. Import of arbitrary multi-file LaTeX projects is future work.
+The writer returns structured sections. `{{cost}}` binds a value and `[@paper_key]` binds a citation. The host rejects raw digits in ordinary manuscript text, unknown keys and unreferenced registry entries. Use `[[figure]]` and `[[table-1]]` in the main text to interpret each configured display. The [writer contract](skills/paper-writer/SKILL.md) documents optional theorem and lemma blocks. Use `--live --review-only` to supply your own structured `draft.json` in place of the writer. The separate `review-tex` command handles existing single-file articles. Flatten multi-file LaTeX projects first.
 
 ### Experiment boundary
 
@@ -125,6 +135,7 @@ Each initialized project gets one cycle. The default is one project at a time. E
 | `cycles/0001/work/` | Plans, literature leads and role outputs, excluded from the blind panel inputs. |
 | `cycles/0001/snapshot/` | Frozen paper, chart, references, bindings, proof IDs, registered metadata and raw inputs. |
 | `cycles/0001/gates.json` | Snapshot hashes and typesetting warnings. Use `python -m pwo verify local/pilot --cycle 0001` to compare against Git. |
+| `cycles/0001/narrative/index.md` | Storyline, reader reconstruction, seven comparisons and targeted edits. |
 | `cycles/0001/editorial/index.md` | Independent section feedback in reading order, display recommendations and a final coherence check. |
 | `cycles/0001/snapshot/paper/layout.json` | Main text page count after placing figures and tables. |
 | `cycles/0001/reviews/` | Three structured reports, with claim traces and attempted falsifications. |

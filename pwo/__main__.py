@@ -56,6 +56,13 @@ def main():
     parser = argparse.ArgumentParser(description="Run isolated, evidence-grounded writing cycles.")
     commands = parser.add_subparsers(required=True, dest="command")
     commands.add_parser("doctor")
+    imported = commands.add_parser("review-tex", help="Review an existing article without editing it")
+    imported.add_argument("config", type=Path)
+    imported.add_argument("output", type=Path)
+    imported.add_argument("--live", action="store_true", help="Use signed-in Codex for the audit")
+    imported.add_argument("--resume", action="store_true", help="Reuse unchanged review inputs")
+    imported.add_argument("--story-only", action="store_true",
+                          help="Stop after storyline, blind first reading and comparison")
     init = commands.add_parser("init")
     init.add_argument("root", type=Path)
     verify_cmd = commands.add_parser("verify")
@@ -85,8 +92,13 @@ def main():
     }.items():
         execute.add_argument("--" + flag, action="store_true", help=description)
     args = parser.parse_args()
+    if args.command == "review-tex":
+        from . import review_tex
+        review_tex.run(args.config, args.output, live=args.live, resume=args.resume,
+                       story_only=args.story_only)
+        return 0
     if args.command == "doctor":
-        for binary in ["git", "pdflatex", "bibtex"]:
+        for binary in ["git", "pdflatex", "bibtex", "pdftoppm", "pdftotext"]:
             print(binary, "available" if shutil.which(binary) else "missing")
         for name in ("codex", "claude", "agy"):
             try:

@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from . import agents, demo, editorial, evidence, paper
+from . import agents, demo, editorial, evidence, narrative, paper
 from .common import Stop, check, clean_env, git, manifest, nonempty, read, strings, write
 from .decision import audit, decide
 
@@ -85,7 +85,11 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                   "Fixture mode only supports the unmodified example")
         routes = dict(config["providers"])
         routes.setdefault("section", routes["empirical"])
-        check(set(routes) == {*agents.ROLES, "section"}, "Define each role exactly once")
+        routes.setdefault("storyline", routes["outline"])
+        routes.setdefault("reader", routes["section"])
+        routes.setdefault("alignment", routes["chair"])
+        check(set(routes) == {*agents.ROLES, "section", "storyline", "reader", "alignment"},
+              "Define each role exactly once")
         if live:
             if codex_only:
                 routes = {r: "codex" for r in routes}
@@ -143,6 +147,12 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 if experiments:
                     experiment(root, config)
                 metrics, refs = evidence.capture(root, snapshot, config, cycle, refresh)
+                anchors = list(metrics) + list(refs)
+                intent = ask("storyline", {"brief": config["brief"], "limitations": config["limitations"],
+                                          "available_anchors": anchors,
+                                          "previous_mismatch": edits.get("alignment", [])})
+                brief["storyline"] = narrative.validate("storyline", intent, anchors=anchors)
+                write(snapshot / "narrative/storyline.json", intent)
                 rules = editorial.guide()
                 outline = ask("outline", {**brief, "engineer": engineering, "guide": rules,
                                           "chart": config.get("chart")})
@@ -171,10 +181,11 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                     draft = ask("writer", {**brief, "outline": outline, "literature": lit,
                                            "engineer": engineering, "displays": displays,
                                            "guide": rules, "section_feedback": edits})
-                editorial.save_inputs(snapshot, draft, outline, displays, rules)
+                editorial.save_inputs(snapshot, draft, intent, displays, rules)
                 proofs = paper.render(snapshot / "paper", draft, metrics, refs, chart, config.get("tables"))
                 paper.verify_inputs(snapshot, config)
                 warnings = paper.compile_pdf(snapshot / "paper")
+                narrative.save_opening(snapshot, chart)
                 count = len(draft["abstract"].split())
                 if not 130 <= count <= 170:
                     warnings.append(f"Abstract has {count} words. Aim for 150.")
@@ -191,6 +202,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
             if not resume:
                 head, hashes, refs, proofs = prepare()
 
+            alignment = narrative.compare(folder, mode, routes, retry, resume)
             sections = editorial.review_all(folder, mode, routes["section"], retry, resume)
 
             def review(role):
@@ -211,19 +223,24 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 reviews = dict(zip(agents.PANEL, pool.map(review, agents.PANEL)))
             write(folder / "proof-ledger.json", reviews["theory"]["proofs"])
             write(folder / "citation-audit.json", reviews["novelty"]["citations"])
-            proposal = ask("chair", {"reports": reviews, "editorial": sections,
+            proposal = ask("chair", {"reports": reviews, "editorial": sections, "alignment": alignment,
+                                     "review_warning": editorial.review_warning(sections),
                                      "previous": previous, "sha256": hashes})
             changes = editorial.summarize(folder, sections, proposal["coherence"], mode)
+            if alignment["edits"]:
+                changes["alignment"] = alignment["edits"]
             check(hashes == manifest(snapshot), "Candidate changed during review")
             decision = decide(reviews, proposal, previous, hashes, cycle, mode, best, refresh, changes)
             decision.update(tag=tag, commit=head)
             write(folder / "decision.json", decision)
-            write(folder / "decision.md", report(decision) + "\n[Section feedback](editorial/index.md)\n")
+            write(folder / "decision.md", report(decision) + "\n[Section feedback](editorial/index.md)"
+                  + " · [First reading](narrative/index.md)\n")
             if not decision["regression"]:
                 best = {"cycle": cycle, "score": decision["score"], "tag": tag}
             write(root / "state.json", {"last": decision, "best": best})
             write(root / "state.md", report(decision)
-                  + f"\n[Section feedback](cycles/{cycle}/editorial/index.md)\n\nWorking draft at "
+                  + f"\n[Section feedback](cycles/{cycle}/editorial/index.md)"
+                  + f" · [First reading](cycles/{cycle}/narrative/index.md)\n\nWorking draft at "
                   + f"[{best['tag']}](cycles/{best['cycle']}/snapshot/paper/main.pdf)\n")
             if (folder / "blocked.json").exists():
                 (folder / "blocked.json").replace(folder / "prior-block.json")

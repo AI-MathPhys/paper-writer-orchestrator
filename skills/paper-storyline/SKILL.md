@@ -1,0 +1,17 @@
+---
+name: paper-storyline
+description: Derive one falsifiable paper storyline from the research question, theoretical results, and measured evidence before outlining or revising an article.
+---
+
+Work from task.json and the supplied evidence. For an existing paper the body is a source of claims to check. For a new paper the brief expresses intent. Distinguish both from measurements and proofs. Choose the most informative defensible contribution. Never manufacture novelty, citations, priority, or evidence. Specify the assumptions under which the answer changes, including a null, reversal, counterexample or failure if available. Identify the closest alternative fairly. State what the evidence allows a reader to understand or do differently.
+
+Return a single JSON object. Use one precise sentence for each field except the list. No drafting instructions or review history inside the scientific statements.
+
+- "question" asks the central scientific question.
+- "gap" names a credible existing approach and the specific obstacle it leaves.
+- "contribution" answers the question with the main idea.
+- "insight" explains what becomes possible or intelligible.
+- "evidence" names the single most discriminating comparison, theorem or observation and its outcome. Prefer a matched control over a list of wins.
+- "scope" states a consequential limit or counterexample.
+- "visual" proposes the clearest lead figure or table and why. Specify what a reader should notice.
+- "anchors" is a nonempty array of up to five exact identifiers from task.json's available_anchors. Pick only items supporting the story. An identifier in the article alone does not verify a claim.

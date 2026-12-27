@@ -115,8 +115,9 @@ def validate_report(key, row):
     return row
 
 
-def review_all(folder, mode, provider, retry, resume):
-    items = targets(folder / "snapshot")
+def review_all(folder, mode, provider, retry, resume, *, items=None, images=None):
+    if items is None:
+        items = targets(folder / "snapshot")
     out = folder / "editorial"
 
     def review(key):
@@ -131,7 +132,9 @@ def review_all(folder, mode, provider, retry, resume):
             row = {"target": key, "verdict": "PASS", "takeaway": "Scripted example only.",
                    "edits": []}
         else:
-            row = agents.ask("section", folder / "snapshot", items[key], provider, retry)
+            pictures = (images or {}).get(key)
+            options = {"images": pictures} if pictures else {}
+            row = agents.ask("section", folder / "snapshot", items[key], provider, retry, **options)
         write(path, validate_report(key, row))
         return row
 
@@ -139,10 +142,21 @@ def review_all(folder, mode, provider, retry, resume):
         return dict(zip(items, pool.map(review, items)))
 
 
+def review_warning(reviews):
+    if len(reviews) >= 4 and all(r["verdict"] == "REVISE" and len(r["edits"]) == 3
+                                 for r in reviews.values()):
+        return ("Every reviewer requested the maximum number of edits. Check for repeated "
+                "objections and misplaced expectations before acting on the recommendations.")
+    return ""
+
+
 def summarize(folder, reviews, coherence, mode):
     check(nonempty(coherence["takeaway"]) and strings(coherence["edits"])
           and len(coherence["edits"]) <= 3, "Missing coherence check")
     lines = ["# Section feedback", "", f"Review mode · {mode}", ""]
+    warning = review_warning(reviews)
+    if warning:
+        lines.extend(["**Review quality warning**", "", warning, ""])
     changes = {}
     for key, row in reviews.items():
         lines.extend([f"## [{key}]({key}.json) · {row['verdict']}", "", row["takeaway"], ""])

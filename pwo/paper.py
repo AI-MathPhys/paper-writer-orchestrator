@@ -22,12 +22,16 @@ def escape(text):
 
 
 def formula(eq):
-    eq = eq.replace("\N{MINUS SIGN}", "-")
+    eq = eq.translate(str.maketrans({"−": "-", "∈": r"\in ", "⊆": r"\subseteq ",
+                                     "≤": r"\le ", "≥": r"\ge ", "≠": r"\ne ",
+                                     "×": r"\times ", "±": r"\pm ", "∞": r"\infty "}))
+    eq = re.sub(r"(?<![\\\w])(max|min)\s*\{([^{}]*\|[^{}]*)\}",
+                lambda m: "\\" + m[1] + r"\{" + m[2] + r"\}", eq)
     check(re.fullmatch(r"[A-Za-z0-9 +/*=<>.,:()|^_{}\[\]\\-]+", eq)
           and all(x in MATH for x in re.findall(r"\\([A-Za-z]+)", eq))
-          and not re.search(r"\\(?![A-Za-z])|\^\^", eq), "Unsupported formula")
+          and not re.search(r"\\(?![A-Za-z{}])|\^\^", eq), "Unsupported formula")
     depth = 0
-    for c in eq:
+    for c in re.sub(r"\\[{}]", "", eq):
         depth += (c == "{") - (c == "}")
         check(depth >= 0, "Unbalanced formula")
     check(depth == 0, "Unbalanced formula")

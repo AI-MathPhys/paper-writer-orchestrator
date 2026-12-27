@@ -1,0 +1,133 @@
+"""Read-only review of an existing paper. All generated files live in a separate directory."""
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import subprocess
+
+from . import agents, editorial, manuscript, narrative
+from .common import check, clean_env, digest, manifest, read, write
+from .decision import audit, decide
+from .cycle import report
+
+
+def freeze(config, root):
+    layout = manuscript.prepare(config, root)
+    snap = root / "snapshot"
+    # The panel gets actual main pages. Only the detached first figure goes to the reader.
+    pdf = (config.parent / read(config)["pdf"]).resolve()
+    pages = snap / "pages"
+    pages.mkdir()
+    subprocess.run(["pdftoppm", "-png", "-scale-to", "1220", "-l", str(layout["main_pages"]),
+                    str(pdf), str(pages / "page")], check=True, timeout=150,
+                   capture_output=True, env=clean_env())
+    check(len(list(pages.glob("page-*.png"))) == layout["main_pages"], "PDF coverage mismatch")
+    write(root / "inputs.json", {"config": digest(config), "snapshot": manifest(snap)})
+    return layout
+
+
+def verify(config, root):
+    hashes = read(root / "inputs.json")
+    check(digest(config) == hashes["config"], "Configuration changed. Use a new review directory.")
+    snap = root / "snapshot"
+    current = manifest(snap)
+    current.pop("narrative/storyline.json", None)
+    check(current == hashes["snapshot"], "Review inputs changed")
+    for filename, expected in read(snap / "sources.json")["sha256"].items():
+        check(digest(Path(filename)) == expected, "Source changed. Start a new review.")
+
+
+def run(config, root, *, live=False, resume=False, story_only=False):
+    config, root = config.resolve(), root.resolve()
+    check(resume or not root.exists(), "Use a new output directory or --resume")
+    if not resume:
+        root.mkdir(parents=True)
+        freeze(config, root)
+    verify(config, root)
+    snap = root / "snapshot"
+    layout = read(snap / "sources.json")["layout"]
+    print(layout, flush=True)
+    if not live:
+        if (root / "decision.json").exists():
+            print("Verified review inputs.", read(root / "decision.json")["verdict"])
+        else:
+            print("Prepared inputs only. Inspect the opening and evidence before --resume --live.")
+        return
+    check(not (root / "decision.json").exists(), "This review is complete")
+    lock = root / ".running"
+    lock.touch(exist_ok=False)
+    try:
+        agents.auth("codex")
+        review(config, root, snap, resume, story_only)
+    finally:
+        lock.unlink(missing_ok=True)
+
+
+def review(config, root, snap, resume, story_only):
+    article = read(snap / "manuscript.json")
+    anchors = list(read(snap / "evidence/metrics.json"))
+    story_path = snap / "narrative/storyline.json"
+    if not story_path.exists():
+        print("storyline", flush=True)
+        context = {"available_anchors": anchors, "body": "\n".join(article["blocks"][1:]),
+                   "brief": read(config).get("author_intent") or
+                   "Infer the best supported argument from the body and selected evidence. "
+                   "Do not assume the strongest claim in the paper is valid."}
+        story = agents.ask("storyline", snap, context, "codex")
+        write(story_path, narrative.validate("storyline", story, anchors=anchors))
+        write(root / "story-hash.json", {"sha256": digest(story_path)})
+    check(read(root / "story-hash.json")["sha256"] == digest(story_path), "Storyline changed")
+    story = narrative.validate("storyline", read(story_path), anchors=anchors)
+    comparison = narrative.compare(root, "codex-only", {"reader": "codex", "alignment": "codex"},
+                                   resume=resume)
+    if story_only:
+        verify(config, root)
+        print("Communication check", comparison["verdict"], flush=True)
+        return
+    items, images = manuscript.tasks(snap, story)
+    sections = editorial.review_all(root, "codex-only", "codex", False, resume,
+                                    items=items, images=images)
+    refs = read(snap / "evidence/references.json")
+    proofs = read(snap / "paper/obligations.json")
+
+    def panel(role):
+        path = root / "reviews" / (role + ".json")
+        if resume and path.exists():
+            return audit(role, read(path), refs, proofs)
+        print(role, flush=True)
+        pages = sorted((snap / "pages").glob("page-*.png")) if role == "empirical" else ()
+        row = agents.ask(role, snap, None, "codex", images=pages)
+        checked = audit(role, row, refs, proofs)
+        write(path, checked)
+        return checked
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        reviews = dict(zip(agents.PANEL, pool.map(panel, agents.PANEL)))
+    print("chair", flush=True)
+    # Full challenges, citation rows and proof traces stay in the individual reports.
+    # Send the chair the claim traces and all blockers without repeating the same evidence.
+    context = {"reports": {k: {f: row[f] for f in ("verdict", "score", "claims", "blockers")}
+                           for k, row in reviews.items()},
+               "alignment": comparison, "previous": {"open": {}},
+               "review_warning": editorial.review_warning(sections),
+               "sha256": read(root / "inputs.json")["snapshot"],
+               "editorial": {key: {"verdict": row["verdict"], "takeaway": row["takeaway"]}
+                             for key, row in sections.items()}}
+    proposal = agents.ask("chair", snap, context, "codex")
+    write(root / "reviews/chair.json", proposal)
+    edits = editorial.summarize(root, sections, proposal["coherence"], "codex-only")
+    if comparison["edits"]:
+        edits["alignment"] = comparison["edits"]
+    verify(config, root)
+    check(digest(story_path) == read(root / "story-hash.json")["sha256"], "Storyline changed")
+    layout = read(snap / "sources.json")["layout"]
+    if layout["main_pages"] > layout["main_limit"]:
+        edits["length"] = [f"Reduce {layout['main_pages']} main pages to {layout['main_limit']}."]
+    decision = decide(reviews, proposal, {}, manifest(snap), "import", "codex-only", {},
+                      verified=False, editorial=edits)
+    decision["guards"] = ["Imported citations require independent verification"
+                          if g.startswith("Run with --refresh") else g for g in decision["guards"]]
+    if editorial.review_warning(sections):
+        decision["guards"].append(editorial.review_warning(sections))
+    write(root / "decision.md", report(decision) + "\n[Story and first reading](narrative/index.md)"
+          + " · [Section reviews](editorial/index.md)\n")
+    write(root / "decision.json", decision)
+    print(decision["verdict"], flush=True)

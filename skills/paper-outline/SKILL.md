@@ -5,6 +5,6 @@ description: Plan the sections, literature query and figure for a scientific man
 
 Read task.json, evidence/scope.json, evidence/metrics.json and the underlying evidence. Pick the narrowest defensible contribution, strongest comparator and the result that would contradict it. Include threats to validity and contrary evidence. Provide a short public search query without confidential details. The host may send the query to Crossref when discovery is enabled.
 
-Before drafting, connect one question to one contribution, a credible alternative, a distinguishing observation and its limits. Plan the lead figure by deciding which comparison it would make visible and why a table alone might suffice. An operator-specified chart is a proposal you may critique. Review the shared style and section rubrics.
+Use task.json's storyline to plan the argument. Give each section and finding a job in answering its question. Identify a credible alternative, a distinguishing observation and its limits. Plan the lead figure by deciding which comparison it would make visible and why a table alone might suffice. An operator-specified chart is a proposal you may critique. Review the shared style and section rubrics.
 
 Return {"question":"central question","contribution":"one defensible sentence","sections":["section and purpose"],"query":"public literature query","visual":"question, proposed display or omission, comparison, units and uncertainty"}. Follow the four main sections and required appendix in the supplied guide.

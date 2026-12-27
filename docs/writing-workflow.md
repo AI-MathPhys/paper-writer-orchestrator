@@ -15,9 +15,9 @@ Treat the headings in the rubrics as identifiers. You can change the prose benea
 
 ## Review order
 
-1. State a question and the defensible answer in one sentence each. Consider which figure, if any, makes the answer easiest to see. Record these in the outline alongside an alternative explanation. The operator controls the actual display choices.
+1. Use the [storyline and reader workflow](story-and-reader.md). State a question and the defensible answer in one sentence each. Consider which figure, if any, makes the answer easiest to see. Record these in the outline alongside an alternative explanation. The operator controls the actual display choices.
 2. Give one writer responsibility for the voice and the complete argument. The writer uses the registered evidence, acknowledged limitations and outstanding changes for the working draft. The abstract must agree with the completed findings.
-3. Freeze the structured manuscript, evidence, layout and guide. Review each target in a new session with only the assigned passage, title, central question, proposed contribution, scope and selected supporting fields. Up to three targets run concurrently. Reports appear in reading order.
+3. Freeze the structured manuscript, evidence, layout and guide. Compare a blind first reading against the intended message. Review each target in a new session with only the assigned passage, title, central question, proposed contribution, scope and selected supporting fields. Up to three targets run concurrently. Reports appear in reading order.
 4. Run the independent novelty, theory and empirical reviews on the complete article and evidence. These reviewers never see the outline or section feedback. The empirical reviewer also inspects rendered pages when available. The chair checks remaining conflicts, including whether the abstract promises more than the experiments show.
 5. Inspect the [decision rules](../pwo/decision.py). A required edit prevents acceptance and goes to the next writer. A revision that passes the next review clears the editorial concern without a new experiment. Scientific blockers still need the evidence required by the research panel. A manuscript with only editorial changes outstanding receives `REVISE_MANUSCRIPT` when all other checks pass.
 

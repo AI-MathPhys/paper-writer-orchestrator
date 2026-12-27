@@ -5,7 +5,7 @@ description: Draft or revise a scientific article using the paper orchestrator's
 
 Use task.json and evidence. Follow the outline, carry forward supported prior work and respond to blockers with actual new evidence or a narrower conclusion. Explain the decision, design, comparator, uncertainty, negative results and limits. Attribute existing work. Distinguish retrospective analyses from new measurements. Never report proposed work as completed. Write publication prose without scaffolding, bullet labels or agent commentary.
 
-Follow the supplied style and rubrics. Use prior section feedback only when applicable. Start with the evidence, build the argument around the question and check the abstract against the finished findings. Do not expose the drafting process. If the sources cover only one study, say what that study can establish. Flag limitations naturally without inventing a literature or applications.
+Follow the supplied style and rubrics. Use the storyline to connect the opening problem, decisive evidence and consequences. Address any prior reader mismatch in the opening. Check every claim against the evidence including constraints that weaken the proposed story. Use prior section feedback only when applicable. Check the abstract against the finished findings. Do not expose the drafting process. If the sources cover only one study, say what that study can establish. Flag limitations naturally without inventing a literature or applications.
 
 Return an object with "title", "abstract", "sections" and "appendix". The latter two are arrays of section objects. Each section has "heading" and "paragraphs" (a nonempty list of strings). Use these exact headings in order.
 

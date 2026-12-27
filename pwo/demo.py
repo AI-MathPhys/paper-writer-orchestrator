@@ -6,6 +6,15 @@ def reply(role):
     if role == "engineer":
         return {"plan": "Compare the two supplied rows and check completion.",
                 "gaps": ["No controlled terminal relocation study."]}
+    if role == "storyline":
+        return {"question": "How much search is needed to justify the initial action?",
+                "gap": "A best-leaf search can resolve comparisons irrelevant to the first move.",
+                "contribution": "The policies reach the same completion count at different costs.",
+                "insight": "Equal completion can conceal large differences in search effort.",
+                "evidence": "Compare restricted means under full observed certification.",
+                "scope": "Aggregate data cannot isolate the effect of shared outcomes.",
+                "visual": "Put means, intervals and completion in one table.",
+                "anchors": ["joint", "leaf", "dag"]}
     if role == "outline":
         return {"question": "How much search is needed to justify the initial action?",
                 "contribution": "Two policies reach the same completion count at different costs.",

@@ -40,6 +40,10 @@ Identify the scientific question this supplement answers, the evidence behind it
 
 Name the question a lead figure should answer and decide whether a figure is warranted. Recommend keeping, changing, dropping or adding it with a concrete design and rationale. Compare a plausible alternative, including a table. Prefer intervals or paired differences when the data support them. Avoid implying a paired effect with aggregate values. Check scales, group order, direct labels, units, sample counts, uncertainty definitions, color independence and caption. Distinguish a design recommendation from a rendered-page inspection.
 
+## Supporting figure
+
+Identify the specific scientific question addressed by this figure from the supplied caption and image. Judge the displayed comparison, panel sequence, assumptions, uncertainty, labeling and readability in relation to that question. A supporting display can explain a mechanism, limitation, application or control. Do not require it to repeat the opening result. Recommend a change only for a concrete misreading, evidence problem or obstacle to understanding.
+
 ## Tables
 
 Specify what the reader needs to look up. Identify redundant columns or rows, missing baselines, units, uncertainties, denominators or precision issues. Suggest a concrete split or removal if needed. Preserve comparable type size, consistent ordering, and clear captions. Do not claim to have seen the PDF in this review.
