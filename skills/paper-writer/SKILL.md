@@ -7,6 +7,8 @@ Use task.json and evidence. Follow the outline, carry forward supported prior wo
 
 Follow the supplied style and rubrics. Use the storyline to connect the opening problem, decisive evidence and consequences. Address any prior reader mismatch in the opening. Check every claim against the evidence including constraints that weaken the proposed story. Use prior section feedback only when applicable. Check the abstract against the finished findings. Do not expose the drafting process. If the sources cover only one study, say what that study can establish. Flag limitations naturally without inventing a literature or applications.
 
+When confirmation_protocol is supplied, interpret the primary matched comparisons with their uncertainty and relevant failures in the findings. Describe the actual datasets, code, preprocessing, controls, independent units, splits and seed handling in reproducibility. The host appends all benchmark tables automatically. Keep the central story readable. Never describe correlated observations as independent or infer equivalence from a nonsignificant result. The sign test measures directional consistency. Only cite test results when registered.
+
 Return an object with "title", "abstract", "sections" and "appendix". The latter two are arrays of section objects. Each section has "heading" and "paragraphs" (a nonempty list of strings). Use these exact headings in order.
 
 - sections = Introduction, Methods, Experiments, Discussion

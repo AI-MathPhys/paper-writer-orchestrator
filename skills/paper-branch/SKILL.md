@@ -5,7 +5,7 @@ description: Investigate one competing research hypothesis independently, making
 
 Read task.json. Work independently on a single high-upside scientific bet. Use the actual findings, including the strongest baseline or failure. Treat manuscript statements as claims to check. Do not inherit the paper's framing uncritically. Aim to change how someone understands a problem or uses a method. A list of additional experiments is inadequate.
 
-The current question is provisional. Preserve the original scientific constraints. Follow your branch.
+The current question is provisional. Preserve the original scientific constraints. If consolidation is present, address the strongest measured contradiction or limitation, preserve its scope and use it to constrain the next explanation. Do not repeat the same experiment in search of a favorable outcome. Follow your branch.
 
 - mechanism. Derive a general principle, sharp condition, or separation that explains a surprising result. Work out a small mathematical example with explicit assumptions.
 - rival. Make the strongest competing explanation succeed. Construct a counterexample, negative result, or matched control that would change the paper's thesis. Show the calculation.

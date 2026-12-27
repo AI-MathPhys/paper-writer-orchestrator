@@ -52,6 +52,8 @@ The [routing table](../pwo/team.py) and [CLI adapter](../pwo/agents.py) pin the 
 | Rescue pitch and choice of next test | Claude Fable 5.2 high |
 | Analytical attempts and final challenge to stopping | GPT-6.3 Astra xhigh |
 | Research plan, experiment plan, literature, novelty | Independent GPT-6.3 Astra high, Gemini Neon high and Claude Fable 5.2 high |
+| Consolidation protocol, implementation and code cleanup | Gemini Neon high reconciles the three experiment plans and supplies reviewable files |
+| Confirmation review | Claude Fable 5.2 high checks the complete matched study and reproduction report |
 | Experiment implementation and job selection | Gemini Neon high |
 | Mathematical exploration and theorem development | GPT-6.3 Astra xhigh |
 | Lean proposals | Claude Fable 5.2 high |

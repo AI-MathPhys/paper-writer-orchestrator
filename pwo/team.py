@@ -11,14 +11,15 @@ ROUTES = dict(engineer="astra", outline="astra", literature="astra", writer="neo
               section="fable", storyline="astra", reader="astra", alignment="fable",
               math="astra-math", experimenter="neon", formalizer="fable", risk="fable",
               explorer="astra", triage="fable", revision="astra", **{
-                  "figure-director": "astra", "figure-maker": "astra-max", "figure-reviewer": "astra"})
+                  "figure-director": "astra", "figure-maker": "astra-max", "figure-reviewer": "astra",
+                  "benchmark-code": "neon", "confirmation-review": "fable"})
 
 
 def schedule(reduced=False):
     if not reduced:
         return ROUTES.copy()
     # Explicit advisory mode leaves the four non-substitutable assignments intact.
-    return {k: v if k in ("math", "figure-maker", "formalizer", "experimenter") else "astra"
+    return {k: v if k in ("math", "figure-maker", "formalizer", "experimenter", "benchmark-code") else "astra"
             for k, v in ROUTES.items()}
 
 

@@ -36,6 +36,12 @@ jobs:
           grep -q 'r1-reframe · CHALLENGER' local/first/exploration/questions.md
           grep -q 'Round 2 · PIVOT' local/first/exploration/questions.md
           grep -q 'Round 5 · HOLD' local/first/exploration/questions.md
+          python -m pwo consolidate local/first --batch-size 7
+          grep -q '7 of 60' local/first/consolidation/report.md
+          python -m pwo consolidate local/first
+          grep -q '60 of 60' local/first/consolidation/report.md
+          grep -q 'RETURN_TO_EXPLORATION' local/first/consolidation/report.md
+          test ! -d local/first/cycles
           python -m pwo applications local/first
           grep -q 'Primary' local/first/exploration/applications.md
           grep -q 'Contrast' local/first/exploration/applications.md

@@ -46,6 +46,8 @@ def extract(folder, specs):
         check(path.resolve().is_relative_to(folder.resolve()), "Metric outside evidence")
         raw = select(path, spec)
         value = number(raw, spec["digits"])
+        if spec["file"] == "confirmation.json" and Decimal(value) == 0 and Decimal(str(raw)) != 0:
+            value = format(Decimal(str(raw)), ".3g")
         check(nonempty(spec["label"]), f"Missing description for {key}")
         result[key] = dict(spec, raw=raw, display=value, sha256=digest(path))
     check(result, "Define at least one metric")
@@ -131,10 +133,16 @@ def references(registry, receipts):
     return registry
 
 
-def capture(root, snapshot, config, cycle, refresh):
+def capture(root, snapshot, config, cycle, refresh, confirmation=None):
     evidence = snapshot / "evidence"
     copy_inputs(root, evidence / "raw", config)
-    metrics = extract(evidence / "raw", config["metrics"])
+    specs = config["metrics"]
+    if confirmation:
+        write(evidence / "raw/confirmation.json", confirmation["numbers"])
+        write(evidence / "benchmark-protocol.json", confirmation["protocol"])
+        write(snapshot / "consolidation/records.json", confirmation)
+        specs = {**specs, **confirmation["specs"]}
+    metrics = extract(evidence / "raw", specs)
     registry = config["references"]
     if refresh:
         receipts = {key: resolve(r["id"]) for key, r in registry.items()}

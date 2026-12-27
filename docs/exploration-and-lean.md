@@ -92,7 +92,7 @@ A proposed scientific stop requires agreement from both reviewers and the rescue
 | EXPLORE | Continue the selected test, challenge a weak stopping argument or work on a stronger direction. Repeat the command to continue from the checkpoint. |
 | NEEDS_EVIDENCE | Two analytical attempts need data, no selected lead is available and triage explains the barrier. Alternatively, the scientific case is ready but still needs a selected real-world comparison. The question stays open. |
 | PAUSE | The scientific stop survived challenge, but the observed case did not clear every drafting condition. No manuscript is started. |
-| ADVANCE | All four assessments agree on a scientific reason to stop and find exceptional novelty and impact in demonstrated results. The application evidence also meets the depth criterion. A normal run may start drafting. |
+| ADVANCE | All four assessments agree on a scientific reason to stop and find exceptional novelty and impact in demonstrated results. The application evidence also meets the depth criterion. A normal run starts [consolidation](consolidation.md) or drafts if confirmation and reassessment have both passed. |
 
 An analytical attempt alone cannot authorize drafting. Unchanged evidence after a scientific pivot with unresolved blockers also prevents automatic advancement. The writing roles receive the question and measured results in the paper registry. They get the short argument only if its cited keys are all registered. Hypothetical pitches and probe calculations stay in the exploration records.
 

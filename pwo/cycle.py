@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from . import agents, demo, editorial, evidence, exploration, figures, formal, narrative, paper, team
+from . import agents, consolidation, demo, editorial, evidence, exploration, figures, formal, narrative, paper, team
 from .common import Stop, check, clean_env, git, manifest, nonempty, read, strings, write
 from .decision import audit, decide
 
@@ -70,7 +70,8 @@ def report(decision):
 
 def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
         refresh=False, discover=False, experiments=False, review_only=False, resume=False,
-        explore_only=False, full=False, rounds=3, applications_only=False):
+        explore_only=False, full=False, rounds=3, applications_only=False,
+        consolidate_only=False, batch_size=None):
     root = root.resolve()
     with lock(root):
         config = read(root / "project.json")
@@ -89,6 +90,10 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
         check(not (experiments and (codex_only or not allow_agy)),
               "Mixed-model experiment execution requires --allow-agy and Gemini Neon")
         screened = None
+        confirmation = None
+        if consolidate_only:
+            check(not (full or resume or explore_only or review_only or applications_only or codex_only),
+                  "Use the mixed team for consolidation, or the offline demo")
         if applications_only:
             check(not (experiments or full or resume or review_only), "Application review only")
         if applications_only or explore_only or not (full or resume or review_only):
@@ -104,21 +109,46 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 check(codex_only or allow_agy, "Use --allow-agy for the mixed exploration panel or --codex-only")
                 for provider in set(map(agents.family, light.values())):
                     agents.auth(provider)
-            if experiments:
-                agents.preflight(routes, allow_agy)
-                target = exploration.next_test(root, config, mode)
-                experiment(root, team.plan_execution(root, config, retry, target=target))
             pivot = previous.get("verdict") == "PIVOT_TO_RESEARCH" and previous.get("open")
             prior_open = {}
             if pivot:
                 before = {k.removeprefix("evidence/raw/"): v for k, v in previous["hashes"].items()
-                          if k.startswith("evidence/raw/")}
+                          if k.startswith("evidence/raw/") and k != "evidence/raw/confirmation.json"}
                 current = manifest(root / "inputs")
                 prior_open = dict(tasks=previous["tasks"][:3],
                                   unchanged=bool(before) and all(current.get(k) == v for k, v in before.items()))
-            screened = exploration.screen(root, config, mode, light, prior_open, rounds, retry, applications_only)
-            if applications_only or explore_only or screened["verdict"] != "ADVANCE":
+            if experiments and (explore_only or (not consolidate_only and "consolidation" not in config)):
+                agents.preflight(routes, allow_agy)
+                target = exploration.next_test(root, config, mode)
+                experiment(root, team.plan_execution(root, config, retry, target=target))
+            active = consolidation.current(root, config, mode)
+            if active and active["verdict"] in consolidation.COMPLETE:
+                if consolidate_only:
+                    consolidation.feedback(root, config, active)
+                    return active
+                if mode != "fixture":
+                    context, confirmation = consolidation.feedback(root, config, active)
+                    prior_open["consolidation"] = context
+                    if pivot and previous["hashes"].get("evidence/raw/confirmation.json") != active["result_hash"]:
+                        prior_open["unchanged"] = False
+                    if active["verdict"] == "RETURN_TO_EXPLORATION":
+                        prior_open["unchanged"] = True
+            if consolidate_only:
+                screened = exploration.saved(root, config, mode, prior_open)
+                check(screened, "Run exploration with current evidence and the same providers first")
+            else:
+                screened = exploration.screen(root, config, mode, light, prior_open, rounds, retry, applications_only)
+            if applications_only or explore_only:
                 return screened
+            if not consolidate_only and screened["verdict"] != "ADVANCE" and not (
+                    screened["verdict"] == "NEEDS_EVIDENCE" and "consolidation" in config and not confirmation):
+                return screened
+            if mode == "codex-only":
+                return screened
+            if not confirmation or active["question"] != screened["synthesis"]["question"]:
+                return consolidation.study(root, config, mode, screened, execute=experiments,
+                                           limit=batch_size, retry=retry)
+            check(active["verdict"] == "REASSESS", "Failed confirmation requires renewed exploration")
         if live and not codex_only:
             agents.preflight(routes, allow_agy)
         elif live and not screened:
@@ -147,6 +177,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
         else:
             snapshot.mkdir(parents=True)
             write(folder / "run.json", {"mode": mode, "routes": routes if live else {},
+                                         "confirmation": active["study"] if confirmation else None,
                                          "models": agents.MODELS if live else {},
                                          "consultations": team.TRIO if mode == "live" else [],
                                          "refresh": refresh, "experiments": experiments})
@@ -169,16 +200,18 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 brief = {"brief": config["brief"], "limitations": config["limitations"],
                          "prior_work": previous.get("tasks", []),
                          "blockers": previous.get("open", {})}
+                measures = {**config["metrics"], **(confirmation or {}).get("specs", {})}
                 if screened:
                     write(snapshot / "exploration.json", screened)
-                    brief["exploration"] = exploration.handoff(screened, config["metrics"])
+                    brief["exploration"] = exploration.handoff(screened, measures)
+                    brief["confirmation_protocol"] = confirmation["protocol"]
                 prior = best.get("cycle")
                 if prior:
                     brief["prior_draft"] = read(cycles / prior / "work/writer.json")
                 edits = previous.get("editorial", {})
                 if previous.get("regression") and prior:
                     edits = read(cycles / prior / "decision.json").get("editorial", {})
-                engineering = ask("engineer", {**brief, "measurements": config["metrics"]})
+                engineering = ask("engineer", {**brief, "measurements": measures})
                 check(nonempty(engineering["plan"]) and strings(engineering["gaps"]), "Invalid plan")
                 write(folder / "plan.md", "# Research plan\n\n" + engineering["plan"] + "\n")
                 if experiments and not screened:
@@ -186,7 +219,9 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 if screened:
                     check(screened["fingerprint"] == exploration.fingerprint(root, config, mode, prior_open),
                           "Evidence changed since exploration")
-                metrics, refs = evidence.capture(root, snapshot, config, cycle, refresh)
+                    check(active == consolidation.current(root, config, mode), "Confirmation inputs changed")
+                    consolidation.feedback(root, config, active)
+                metrics, refs = evidence.capture(root, snapshot, config, cycle, refresh, confirmation)
                 anchors = list(metrics) + list(refs)
                 intent = ask("storyline", {"brief": config["brief"], "limitations": config["limitations"],
                                           "exploration": brief.get("exploration"),
@@ -212,7 +247,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                     return ask("literature", {"outline": outline, "discovery_leads": leads})
 
                 chart = config.get("chart")
-                displays = paper.display_plan(metrics, chart, config.get("tables"))
+                displays = paper.display_plan(metrics, chart, config.get("tables"), paper.supplement(snapshot))
                 with ThreadPoolExecutor(max_workers=2) as pool:
                     future = pool.submit(literature)
                     if chart:
@@ -225,7 +260,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                     write(folder / "work/writer.json", draft)
                 else:
                     draft = ask("writer", {**brief, "outline": outline, "literature": lit,
-                                           "engineer": engineering, "displays": displays,
+                                           "engineer": engineering, "displays": [d for d in displays if d["finding"]],
                                            "guide": rules, "section_feedback": edits})
                     if live and not codex_only:
                         write(folder / "work/neon-draft.json", draft)
@@ -245,7 +280,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 editorial.save_inputs(snapshot, draft, intent, displays, rules)
                 proofs = paper.render(snapshot / "paper", draft, metrics, refs, chart,
                                       config.get("tables"), visuals)
-                paper.verify_inputs(snapshot, config)
+                paper.verify_inputs(snapshot, dict(config, metrics=measures))
                 warnings = paper.compile_pdf(snapshot / "paper")
                 lean = config.get("lean", {})
                 formal.run(snapshot / "paper/main.tex", snapshot / "formal", lean, root,

@@ -4,6 +4,7 @@ import re
 import subprocess
 import shutil
 
+from . import benchmarks
 from .common import check, clean_env, digest, nonempty, read, slug, strings, write
 from .evidence import extract
 from .editorial import validate
@@ -53,8 +54,13 @@ def plot(metrics, keys):
 
 
 def cell_keys(cell):
+    if cell is None:
+        return []
     if isinstance(cell, str):
         return [cell]
+    if isinstance(cell, dict) and set(cell) == {"counts"}:
+        check(strings(cell["counts"]) and len(cell["counts"]) == 3, "Expected three count keys")
+        return cell["counts"]
     check(isinstance(cell, dict) and len(cell) == 1 and set(cell) <= {"interval", "ratio"},
           "Use a metric key, interval or ratio in a table cell")
     pair = next(iter(cell.values()))
@@ -63,9 +69,14 @@ def cell_keys(cell):
 
 
 def cell_text(metrics, cell):
+    if cell is None:
+        return "--"
     values = [metrics[k]["display"] for k in cell_keys(cell)]
     if isinstance(cell, str):
         return values[0]
+    if "counts" in cell:
+        check(all(v.isdecimal() for v in values), "Expected nonnegative counts")
+        return "/".join(values)
     if "interval" in cell:
         check(Decimal(values[0]) <= Decimal(values[1]), "Reversed interval")
         return "[" + ", ".join(values) + "]"
@@ -92,14 +103,25 @@ def split_tables(tables):
                                               for k in cell_keys(cell))))
 
 
-def display_plan(metrics, chart=None, tables=None):
+def supplement(snapshot):
+    path = snapshot / "consolidation/records.json"
+    if not path.exists():
+        return []
+    record = read(path)
+    return benchmarks.tables(record["protocol"], record["summary"])
+
+
+def display_plan(metrics, chart=None, tables=None, appendix=()):
     """Use operator-approved measurements and split wide or long tables before typesetting."""
     if tables is None:
-        keys = list(metrics)
+        extra = {k for spec in split_tables(appendix) for k in spec["keys"]}
+        keys = [k for k in metrics if k not in extra]
         tables = [{"caption": "Recorded measurements.", "keys": keys[i:i + 12]}
                   for i in range(0, len(keys), 12)]
     check(isinstance(tables, list), "Expected an array of tables")
     tables = list(split_tables(tables))
+    main_count = len(tables)
+    tables.extend(split_tables(appendix))
     plan = []
     for i, spec in enumerate(tables + ([chart] if chart else []), 1):
         is_chart = i > len(tables)
@@ -113,7 +135,7 @@ def display_plan(metrics, chart=None, tables=None):
               f"Missing caption or finding for {key}")
         plan.append(dict(id=key, type="figure" if is_chart else "table",
                          marker="[[" + key + "]]", keys=keys,
-                         caption=spec["caption"], finding=finding))
+                         caption=spec["caption"], finding=finding if is_chart or i <= main_count else 0))
         if not is_chart and "columns" in spec:
             plan[-1].update(columns=spec["columns"], rows=spec["rows"])
     check(set(metrics) == {k for d in plan for k in d["keys"]},
@@ -143,7 +165,8 @@ def visual_displays(visuals):
 def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None):
     validate(draft)
     check(not (chart and visuals), "Use one figure planner")
-    plan = display_plan(metrics, chart, tables) + visual_displays(visuals)
+    all_items = display_plan(metrics, chart, tables, supplement(paper.parent))
+    plan = [item for item in all_items if item["finding"]] + visual_displays(visuals)
     display_refs = {d["id"]: d["type"].title() + r"~\ref{" + d["id"] + "}" for d in plan}
     mentioned = set()
     check(all(d["finding"] <= len(draft["sections"][2]["subsections"]) for d in plan),
@@ -255,6 +278,11 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None):
             r"\bibliographystyle{plain}", r"\bibliography{refs}", r"\appendix"]
     for i, block in enumerate(draft["appendix"], 1):
         section(block, f"appendix {i}")
+    extra = [item for item in all_items if not item["finding"]]
+    if extra:
+        tex.append(r"\clearpage\section{Complete benchmark comparisons}")
+        for item in extra:
+            display(item)
     check(cited == set(refs), "Every registered reference must be cited")
     tex.append(r"\end{document}")
     bib = []
@@ -308,7 +336,7 @@ def verify_inputs(snapshot, config):
     metrics = extract(evidence / "raw", config["metrics"])
     check(metrics == read(evidence / "metrics.json"), "Result drift since capture")
     tex = (snapshot / "paper/main.tex").read_text(encoding="utf-8")
-    plan = display_plan(metrics, config.get("chart"), config.get("tables"))
+    plan = display_plan(metrics, config.get("chart"), config.get("tables"), supplement(snapshot))
     tables = re.findall(r"\\begin\{tabular\}.*?\\end\{tabular\}", tex, re.DOTALL)
     expected = [tabular(metrics, d) for d in plan if d["type"] == "table"]
     check(tables == expected, "Table does not match the ledger")

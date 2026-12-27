@@ -17,9 +17,9 @@ ROLES = ("engineer", "outline", "literature", "writer", *PANEL, "chair")
 FOCUSED = ("section", "reader", "alignment", "explorer", "story-pitch", "story-probe", "triage", "formalizer",
            "figure-director", "figure-maker", "figure-reviewer", "experimenter", "experiment-plan",
            "risk", "math", "branch", "synthesis", "applications", "application-review",
-           "questioner", "investigator")
+           "questioner", "investigator", "benchmark-code", "confirmation-review")
 RESEARCH = {"applications", "application-review", "branch", "synthesis", "explorer", "story-pitch", "story-probe", "triage",
-            "questioner", "investigator",
+            "questioner", "investigator", "benchmark-code", "confirmation-review",
             "experiment-plan", "experimenter", "engineer", "literature", "storyline",
             "novelty", "empirical", "theory", "chair", "risk", "math"}
 MODELS = {
@@ -125,6 +125,10 @@ def ask(role, source, context, provider, retry=False, *, images=()):
         check(role in ("section", "reader", "empirical", "figure-reviewer", "risk"), "Unexpected images")
     if role == "figure-maker":
         check(provider == "astra-max", "Production requires GPT-6.3 Astra at max")
+    if role == "benchmark-code":
+        check(provider == "neon", "Benchmark implementation requires Gemini Neon")
+    if role == "confirmation-review":
+        check(provider == "fable", "Independent confirmation review requires Claude Fable")
     if role == "figure-reviewer":
         check(len(images) == 1, "One rendered figure per review")
     skill = (SKILLS / f"paper-{role}" / "SKILL.md").read_text(encoding="utf-8")

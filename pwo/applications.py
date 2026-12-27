@@ -56,6 +56,12 @@ def validate_review(review, registry):
 def plan(root, config, packet, history, ask, key, live):
     folder = root / "exploration" / "work"
     task = {k: packet[k] for k in ("round", "question", "results", "context", "limitations", "synthesis")}
+    additional = packet.get("prior", {}).get("consolidation", {}).get("studies", {})
+    if additional:
+        registered = config.get("application_studies", {})
+        check(not registered.keys() & additional.keys(), "Use distinct confirmation study names")
+        config = dict(config, application_studies={**registered, **additional},
+                      metrics=dict.fromkeys(packet["results"]))
     task.update(catalog=datasets.catalog(config), studies=studies(config, packet["results"]),
                 sources=config.get("application_sources", []), previous=None)
     check(strings(task["sources"]), "Application sources must be public descriptions")

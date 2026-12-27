@@ -85,6 +85,8 @@ def investigate(root, config, history, packet, ask, key, live):
                                      "references", "results", "fresh")}
     state = questions.context(history, packet["question"])
     shared.update({k: state[k] for k in ("original", "question")})
+    if packet.get("prior", {}).get("consolidation"):
+        shared["consolidation"] = packet["prior"]["consolidation"]
     folder = root / "exploration" / "work"
     catalog = datasets.catalog(config)
     article = ""

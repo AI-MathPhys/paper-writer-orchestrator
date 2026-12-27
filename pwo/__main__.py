@@ -129,6 +129,10 @@ def main():
     applications = commands.add_parser("applications", help="Find and review applications of the last research thesis")
     applications.add_argument("projects", type=Path, nargs="+")
     applications.set_defaults(jobs=1, applications_only=True)
+    confirm = commands.add_parser("consolidate", help="Plan, run and assess a matched benchmark study without drafting")
+    confirm.add_argument("projects", type=Path, nargs="+")
+    confirm.set_defaults(jobs=1, consolidate_only=True)
+    confirm.add_argument("--batch-size", type=int, help="Limit new matched jobs, retaining completed receipts")
     for cmd in (execute, explore):
         cmd.add_argument("--rounds", type=int, choices=range(1, 9), default=3)
     execute.add_argument("projects", type=Path, nargs="+")
@@ -145,6 +149,8 @@ def main():
         "review-only": "Use an operator-supplied draft.json instead of calling a writer."
     }.items():
         execute.add_argument("--" + flag, action="store_true", help=description)
+        if flag in {"live", "allow-agy", "experiments", "retry"}:
+            confirm.add_argument("--" + flag, action="store_true", help=description)
         if flag in {"live", "codex-only", "allow-agy", "retry"}:
             applications.add_argument("--" + flag, action="store_true", help=description)
         if flag in {"live", "codex-only", "allow-agy", "experiments", "retry"}:
@@ -217,6 +223,10 @@ def main():
         try:
             result = run(path, **options)
             print(f"{path.name} {result['tag']} {result['verdict']} {result['mode']}")
+            if result["tag"] == "consolidation":
+                print(path / "consolidation/report.md")
+                print(result["completed"], "of", result["total"], "matched jobs")
+                print(result["reason"])
             if "applications" in result:
                 print(path / "exploration/applications.md")
                 for role, proposal in result["applications"]["selected"].items():

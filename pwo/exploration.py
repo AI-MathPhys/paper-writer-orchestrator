@@ -12,7 +12,8 @@ def _hash(data):
 
 
 def fingerprint(root, config, mode, prior):
-    data = [config, manifest(root / "inputs"), mode, prior, agents.MODELS,
+    research = {k: v for k, v in config.items() if k != "consolidation"}
+    data = [research, manifest(root / "inputs"), mode, prior, agents.MODELS,
             digest(agents.SKILLS / "research-data.md"),
             *(manifest(agents.SKILLS / ("paper-" + r))
               for r in ("explorer", "story-pitch", "story-probe", "triage", "branch", "synthesis",
@@ -128,6 +129,15 @@ def next_test(root, config, mode):
         return target
 
 
+def saved(root, config, mode, prior):
+    campaign = _campaign(config, mode)
+    folder = root / "exploration" / campaign
+    if (folder / "rounds.json").exists():
+        history = _with_focus(folder, read(folder / "rounds.json"))
+        if history and history[-1]["fingerprint"] == fingerprint(root, config, mode, prior):
+            return _publish(root / "exploration", history, mode, campaign)
+
+
 def _round(root, config, history, head, leads, prior):
     cfg = config.get("exploration", {})
     previous = history[-1] if history else {}
@@ -140,6 +150,12 @@ def _round(root, config, history, head, leads, prior):
     if new:
         specs[new] = leads[new]
     metrics = evidence.extract(root / "inputs", specs)
+    confirmation = prior.get("consolidation", {})
+    extra = confirmation.get("measurements", {})
+    check(not extra.keys() & (metrics.keys() | leads.keys()), "Repeated confirmation measurement")
+    metrics.update(extra)
+    if confirmation:
+        prior = dict(prior, consolidation={k: v for k, v in confirmation.items() if k != "measurements"})
     check(len({_selector(v) for v in metrics.values()}) == len(metrics), "Repeated evidence selector")
     old = previous.get("results", {})
     fresh = [k for k, v in metrics.items() if k not in old or old[k]["raw"] != v["raw"]

@@ -30,8 +30,16 @@ flowchart TD
   C1 -->|No, case too weak| Z1[Pause without drafting]
   C1 -->|No, strong supported case| AP1{Real-world evidence sufficient?}
   AP1 -->|No| Z
-  AP1 -->|Yes| B[Research plan]
-  B --> C[Approved experiments + evidence ledger]
+  AP1 -->|Yes| B{Confirmation complete for this question?}
+  Z -->|Configured study| P[Freeze evaluation plan and organize code]
+  B -->|No| P
+  P --> J1[Run matched benchmarks and ablations]
+  J1 --> J2[Replay jobs and analyze independent units]
+  J2 --> J3{Independent confirmation review}
+  J3 -->|Repair design or implementation| P
+  J3 -->|Weak claim or new boundary| A
+  J3 -->|Supported, reassess measured results| A
+  B -->|Yes| C[Freeze evidence for writing]
   C --> S[Evidence-based storyline]
   S --> D[Outline]
   D --> E[Literature and source support]
@@ -63,7 +71,9 @@ flowchart TD
 
 ## Decide whether to draft
 
-**v0.7 treats the paper’s central question as provisional.** A questioner explores a deeper mechanism, a different framing and a wildcard. A separate investigator works through all three and ranks them. The team pursues one working question and assigns at most one challenger to the rival branch. See [how the story can change](docs/exploration-and-lean.md#how-the-story-can-change) and open `exploration/questions.md` for the ranked ideas, worked examples and reasons for each decision. A [two-round DAG-Cert example](docs/creative-exploration-example.md) shows how a counterexample sharpened the original question.
+**v0.8 separates scientific consolidation from writing.** A promising story leads to a [confirmation study](docs/consolidation.md). The team freezes a common protocol, organizes the code, runs the full benchmark grid and checks reproducibility. A weak result reopens exploration. A design flaw calls for repair. Even a supported result returns to the scientific panel before drafting.
+
+The central question stays provisional. A questioner explores a deeper mechanism, a different framing and a wildcard. A separate investigator works through all three and ranks them. The team pursues one working question and assigns at most one challenger to the rival branch. See [how the story can change](docs/exploration-and-lean.md#how-the-story-can-change) and open `exploration/questions.md` for the ranked ideas, worked examples and reasons for each decision. A [two-round DAG-Cert example](docs/creative-exploration-example.md) shows how a counterexample sharpened the original question.
 
 Three independent research branches work in parallel on a mechanism, a rival explanation and a transfer to a different setting. A separate reviewer chooses one central thesis, explains where each direction fits and identifies the result that would change the story. See `exploration/branches.md` and the [research workflow](docs/exploration-and-lean.md).
 
@@ -97,11 +107,12 @@ Use Python 3.10+, Git, pdfLaTeX and BibTeX with the standard AMS packages. Poppl
 python -m pip install -r requirements.txt
 python -m pwo init local/example
 python -m pwo explore local/example --rounds 5
+python -m pwo consolidate local/example
 python -m pwo run local/example --full
 python -m pwo verify local/example
 ```
 
-The scripted example returns `NEEDS_EVIDENCE` because the summary cannot explain what caused the difference in cost. The explicit `--full` override exercises the complete paper pipeline anyway. The resulting review returns `PIVOT_TO_RESEARCH`. Both commands use scripted replies and make no model calls. Extraction, LaTeX compilation, Git tags and decisions run locally. Read `local/example/state.md` and open `local/example/cycles/0001/snapshot/paper/main.pdf`. The [public input](examples/commuting/inputs/benchmark.csv) is a four-row extract of DAG-Cert, attributed in the [source note](examples/commuting/inputs/source.md).
+The scripted example returns `NEEDS_EVIDENCE` because the summary cannot explain what caused the difference in cost. Try `python -m pwo consolidate local/example` for a separate demonstration of 60 matched jobs with a bundled synthetic classifier. The explicit `--full` override skips exploration and consolidation to exercise the paper pipeline. The resulting review returns `PIVOT_TO_RESEARCH`. These commands make no model calls. Extraction, LaTeX compilation, Git tags and decisions run locally. Read `local/example/state.md` and open `local/example/cycles/0001/snapshot/paper/main.pdf`. The [public input](examples/commuting/inputs/benchmark.csv) is a four-row extract of DAG-Cert, attributed in the [source note](examples/commuting/inputs/source.md).
 
 ## Review one section at a time
 

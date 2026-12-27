@@ -1,0 +1,32 @@
+{
+  "method": "centroid",
+  "baselines": ["majority"],
+  "ablations": ["without_signal"],
+  "ablation_reason": "",
+  "benchmarks": {
+    "axis": {
+      "task": "Binary classification with one signal coordinate",
+      "dataset": "Generated Gaussian points",
+      "source": "Bundled teaching example, no real observations",
+      "metric": "accuracy",
+      "direction": "higher",
+      "target": "majority",
+      "margin": 0.1
+    },
+    "diagonal": {
+      "task": "Binary classification with two signal coordinates",
+      "dataset": "Generated Gaussian points",
+      "source": "Bundled teaching example, no real observations",
+      "metric": "accuracy",
+      "direction": "higher",
+      "target": "without_signal",
+      "margin": 0.1
+    }
+  },
+  "seeds": [11, 17, 23],
+  "splits": ["draw0", "draw1", "draw2", "draw3", "draw4", "draw5", "draw6", "draw7", "draw8", "draw9"],
+  "unit": "split",
+  "inference": "paired-sign",
+  "rationale": "Each draw generates independent training and test observations. Average the three training subsamples within each draw before comparing signs.",
+  "controls": "Identical training subsets, test points, loss and budget for each method. The ablation masks all informative coordinates before training and prediction."
+}
