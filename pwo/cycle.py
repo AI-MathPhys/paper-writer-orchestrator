@@ -70,7 +70,7 @@ def report(decision):
 
 def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
         refresh=False, discover=False, experiments=False, review_only=False, resume=False,
-        explore_only=False, full=False, rounds=3):
+        explore_only=False, full=False, rounds=3, applications_only=False):
     root = root.resolve()
     with lock(root):
         config = read(root / "project.json")
@@ -89,11 +89,16 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
         check(not (experiments and (codex_only or not allow_agy)),
               "Mixed-model experiment execution requires --allow-agy and Gemini Neon")
         screened = None
-        if explore_only or not (full or resume or review_only):
+        if applications_only:
+            check(not (experiments or full or resume or review_only), "Application review only")
+        if applications_only or explore_only or not (full or resume or review_only):
             light = dict(explorer=routes["explorer"], probe=routes["math"], novelty="astra",
                          mechanism=routes["math"], rival=routes["triage"], synthesis=routes["storyline"],
                          transfer="astra" if codex_only else "neon",
                          impact="astra" if codex_only else "neon", triage=routes["triage"])
+            light.update({"applications": routes["storyline"], "application-review": light["impact"]})
+            if applications_only:
+                light = {k: light[k] for k in ("applications", "application-review")}
             if live:
                 check(codex_only or allow_agy, "Use --allow-agy for the mixed exploration panel or --codex-only")
                 for provider in set(map(agents.family, light.values())):
@@ -110,8 +115,8 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 current = manifest(root / "inputs")
                 prior_open = dict(tasks=previous["tasks"][:3],
                                   unchanged=bool(before) and all(current.get(k) == v for k, v in before.items()))
-            screened = exploration.screen(root, config, mode, light, prior_open, rounds, retry)
-            if explore_only or screened["verdict"] != "ADVANCE":
+            screened = exploration.screen(root, config, mode, light, prior_open, rounds, retry, applications_only)
+            if applications_only or explore_only or screened["verdict"] != "ADVANCE":
                 return screened
         if live and not codex_only:
             agents.preflight(routes, allow_agy)

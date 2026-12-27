@@ -33,6 +33,9 @@ jobs:
           grep -q 'CORE' local/first/exploration/branches.md
           grep -q 'RIVAL' local/first/exploration/branches.md
           grep -q 'PARK' local/first/exploration/branches.md
+          python -m pwo applications local/first
+          grep -q 'Primary' local/first/exploration/applications.md
+          grep -q 'Contrast' local/first/exploration/applications.md
           python -m pwo run local/first local/second --full --jobs 2
           python -m pwo verify local/first
           python -m pwo verify local/second

@@ -156,7 +156,9 @@ class Integration(unittest.TestCase):
             self.assertEqual(wait["verdict"], "NEEDS_EVIDENCE")
             self.assertEqual([(p, a) for r, p, _, a in calls if r == "story-probe"],
                              [("astra-math", "construct"), ("astra-math", "attack")])
-            self.assertEqual(exploration.next_test(self.root, self.cfg, "live"), wait["selected"])
+            target = exploration.next_test(self.root, self.cfg, "live")
+            self.assertIn("PRIMARY", target.pop("applications")["selected"])
+            self.assertEqual(target, wait["selected"])
             self.assertIsNone(exploration.next_test(self.root, self.cfg, "codex-only"))
             self.cfg["exploration"]["headline"].append("joint_lo")
             write(self.root / "project.json", self.cfg)
@@ -182,7 +184,7 @@ class Integration(unittest.TestCase):
         def respond(role, folder, packet, provider, retry):
             if role == "branch":
                 return dict(exploration.fixture(role, packet), status="EXHAUSTED")
-            if role in ("synthesis", "explorer"):
+            if role in ("synthesis", "explorer", "applications", "application-review"):
                 return exploration.fixture(role, packet)
             idea = proposal(anchors=["joint"])
             if packet["round"] == 1:
@@ -200,6 +202,11 @@ class Integration(unittest.TestCase):
                                for k in packet["backlog"]},
                         dismiss={"gp": "Cannot distinguish the rival."})
 
+        self.cfg["application_studies"] = {
+            "one": dict(setting="A", source="Fixture A", decision="Compare costs",
+                        outcome="joint", baseline="leaf"),
+            "two": dict(setting="B", source="Fixture B", decision="Compare completion",
+                        outcome="completed_joint", baseline="completed_leaf")}
         with patch("pwo.agents.auth"), patch("pwo.agents.ask", side_effect=respond):
             for reopen, expected in [(False, "ADVANCE"), (True, "EXPLORE")]:
                 self.cfg["exploration"]["question"] = f"Separate trial {reopen}"

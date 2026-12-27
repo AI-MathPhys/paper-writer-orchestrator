@@ -126,6 +126,9 @@ def main():
     explore = commands.add_parser("explore", help="Screen the research without drafting")
     explore.add_argument("projects", type=Path, nargs="+")
     explore.set_defaults(jobs=1, explore_only=True)
+    applications = commands.add_parser("applications", help="Find and review applications of the last research thesis")
+    applications.add_argument("projects", type=Path, nargs="+")
+    applications.set_defaults(jobs=1, applications_only=True)
     for cmd in (execute, explore):
         cmd.add_argument("--rounds", type=int, choices=range(1, 9), default=3)
     execute.add_argument("projects", type=Path, nargs="+")
@@ -142,6 +145,8 @@ def main():
         "review-only": "Use an operator-supplied draft.json instead of calling a writer."
     }.items():
         execute.add_argument("--" + flag, action="store_true", help=description)
+        if flag in {"live", "codex-only", "allow-agy", "retry"}:
+            applications.add_argument("--" + flag, action="store_true", help=description)
         if flag in {"live", "codex-only", "allow-agy", "experiments", "retry"}:
             explore.add_argument("--" + flag, action="store_true", help=description)
     args = parser.parse_args()
@@ -212,6 +217,10 @@ def main():
         try:
             result = run(path, **options)
             print(f"{path.name} {result['tag']} {result['verdict']} {result['mode']}")
+            if "applications" in result:
+                print(path / "exploration/applications.md")
+                for role, proposal in result["applications"]["selected"].items():
+                    print(role, "-", proposal["setting"])
             if result["tag"] == "exploration":
                 print(path / "exploration/brief.md")
                 print(path / "exploration/branches.md")

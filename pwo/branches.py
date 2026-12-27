@@ -19,14 +19,17 @@ def validate_branch(row, task):
     ambition.validate(row, FIELDS, ("status", "data", "anchors"), 340)
     _anchored(row, task["results"])
     check(row["status"] in ("ACTIVE", "NEEDS_DATA", "EXHAUSTED"), "Invalid branch status")
-    data = row["data"]
-    ambition.validate(data, ("source", "use"), ("kind", "id"), 120)
-    check(data["kind"] in ("PUBLIC", "ACCESS", "REUSE") and isinstance(data["id"], str)
-          and (not data["id"] or data["kind"] == "PUBLIC" and data["id"] in task["catalog"]),
-          "Invalid dataset request")
+    validate_data(row["data"], task["catalog"])
     if task["own_history"]:
         check(row["work"].strip().casefold() != task["own_history"][-1]["work"].strip().casefold(),
               "Research branch repeated its previous work")
+
+
+def validate_data(data, catalog):
+    ambition.validate(data, ("source", "use"), ("kind", "id"), 120)
+    check(data["kind"] in ("PUBLIC", "ACCESS", "REUSE") and isinstance(data["id"], str)
+          and (not data["id"] or data["kind"] == "PUBLIC" and data["id"] in catalog),
+          "Invalid dataset request")
 
 
 def validate_story(row, reports, results):
@@ -76,6 +79,10 @@ def investigate(root, config, history, packet, ask, key, live):
         prior = [r["branches"][name] for r in history[-2:] if name in r.get("branches", {})]
         phase = "discover" if not prior else ("attack" if len(history) % 2 else "refine")
         task = dict(shared, branch=name, phase=phase, own_history=prior, manuscript=article, catalog=catalog)
+        if name == "transfer" and history and history[-1].get("applications"):
+            app = history[-1]["applications"]
+            task["application_leads"] = app["selected"]
+            task["application_question"] = app["review"]["next"]
         return _cached(folder, key, "branch", task, name, ask, lambda r: validate_branch(r, task))
 
     with ThreadPoolExecutor(max_workers=count) as pool:
@@ -122,7 +129,7 @@ def report(history):
              "## How the ideas fit together", ""]
     for name, item in s["roles"].items():
         lines += [f"**{name.title()} · {item['role']}**  ", item["why"], ""]
-    lines += ["[Research decision and next action](brief.md)", "",
+    lines += ["[Real-world applications](applications.md) · [Research decision and next action](brief.md)", "",
               "Branch calculations are provisional. Only the registered observations are measurements."]
     for row in reversed(history):
         if not row.get("branches"):

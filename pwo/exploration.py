@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 
-from . import agents, ambition, branches, evidence
+from . import agents, ambition, applications, branches, evidence
 from .common import check, digest, manifest, read, strings, write
 
 
@@ -15,12 +15,15 @@ def fingerprint(root, config, mode, prior):
     data = [config, manifest(root / "inputs"), mode, prior, agents.MODELS,
             digest(agents.SKILLS / "research-data.md"),
             *(manifest(agents.SKILLS / ("paper-" + r))
-              for r in ("explorer", "story-pitch", "story-probe", "triage", "branch", "synthesis"))]
+              for r in ("explorer", "story-pitch", "story-probe", "triage", "branch", "synthesis",
+                        "applications", "application-review"))]
     return _hash(data)
 
 
 def fixture(role, packet):
     """The real public excerpt falls short of a causal claim, even after both extra rows."""
+    if role in ("applications", "application-review"):
+        return applications.fixture(role, packet)
     if role in ("branch", "synthesis"):
         return branches.fixture(role, packet)
     new = packet["new"]
@@ -95,15 +98,32 @@ def handoff(screened, metrics):
     story = screened.get("synthesis")
     if story and set(story["anchors"]) <= results.keys():
         out.update(question=story["question"], observation=story["observed"])
+    if screened.get("applications"):
+        out["application_studies"] = {k: s for k, s in screened["applications"]["accepted"].items()
+                                      if {s["outcome"], s["baseline"]} <= results.keys()}
     if set(brief["anchors"]) <= results.keys():
         out.update({k: brief[k] for k in ("claim", "insight", "rival", "adverse")})
     return out
 
 
+def _with_focus(folder, history):
+    path = folder / "focus.json"
+    if history and path.exists():
+        focus = read(path)
+        if focus["round"] == history[-1]["round"]:
+            return [*history[:-1], dict(history[-1], applications=focus["applications"])]
+    return history
+
+
 def next_test(root, config, mode):
-    path = root / "exploration" / _campaign(config, mode) / "rounds.json"
+    folder = root / "exploration" / _campaign(config, mode)
+    path = folder / "rounds.json"
     if path.exists():
-        return read(path)[-1]["selected"]
+        last = _with_focus(folder, read(path))[-1]
+        target = last["selected"]
+        if last.get("applications"):
+            return dict(target or {}, applications=applications.directions(last["applications"]))
+        return target
 
 
 def _round(root, config, history, head, leads, prior):
@@ -151,16 +171,17 @@ def _publish(folder, history, mode, campaign):
                   results={k: [v["label"], v["raw"]] for k, v in last["results"].items()},
                   **{k: last[k] for k in ("verdict", "fingerprint", "brief", "review", "panel",
                      "selected", "selected_id", "lead", "pending", "stop", "oral_case", "guards",
-                     "branches", "synthesis", "datasets")})
+                     "branches", "synthesis", "datasets", "applications")})
     write(folder / "latest.json", result)
     write(folder / "branches.md", branches.report(history))
-    write(folder / "brief.md", "[Parallel directions and synthesis](branches.md)\n\n" +
+    applications.publish(folder, result["applications"], result["results"])
+    write(folder / "brief.md", "[Parallel directions](branches.md) · [Applications](applications.md)\n\n" +
           ambition.report(history, mode) +
           f"\n[Evidence and decisions]({campaign}/rounds.json)\n")
     return result
 
 
-def screen(root, config, mode, providers, prior, rounds=3, retry=False):
+def screen(root, config, mode, providers, prior, rounds=3, retry=False, applications_only=False):
     check(1 <= rounds <= 8, "Choose 1 to 8 exploration rounds")
     cfg = config.get("exploration", {})
     head = cfg.get("headline", list(config["metrics"]))
@@ -172,10 +193,15 @@ def screen(root, config, mode, providers, prior, rounds=3, retry=False):
     campaign = _campaign(config, mode)
     path = folder / campaign / "rounds.json"
     history = read(path) if path.exists() else []
-    if history and history[-1]["fingerprint"] == key and history[-1]["verdict"] != "EXPLORE":
+    if applications_only:
+        check(history, "Explore at least one round with this provider profile first")
+    elif history and history[-1]["fingerprint"] == key and history[-1]["verdict"] != "EXPLORE":
         return _publish(folder, history, mode, campaign)
     for _ in range(rounds):
-        packet, metrics = _round(root, config, history, head, leads, prior)
+        state = history
+        if applications_only:
+            state = [*history[:-1], dict(history[-1], lead="")]
+        packet, metrics = _round(root, config, state, head, leads, prior)
 
         def ask(role, route, task):
             print(f"[{root.name}/explore {packet['round']}] {route}", flush=True)
@@ -183,9 +209,27 @@ def screen(root, config, mode, providers, prior, rounds=3, retry=False):
                 return fixture(role, task)
             return agents.ask(role, folder, task, providers[route], retry)
 
-        research = branches.investigate(root, config, history, packet, ask, key, mode != "fixture")
+        if applications_only:
+            packet["synthesis"] = history[-1]["synthesis"]
+            focus_path = path.parent / "focus.json"
+            focus = read(focus_path) if focus_path.exists() else {}
+            if focus.get("round") == history[-1]["round"] and focus.get("fingerprint") == key:
+                app = focus["applications"]
+            else:
+                app = applications.plan(root, config, packet, _with_focus(path.parent, history),
+                                        ask, key, mode != "fixture")
+            check(key == fingerprint(root, config, mode, prior), "Exploration inputs changed")
+            write(focus_path, dict(round=history[-1]["round"], applications=app, fingerprint=key))
+            applications.publish(folder, app, packet["results"])
+            return dict(mode=mode, tag="applications", verdict="REVIEWED", applications=app)
+        directions = _with_focus(path.parent, history)
+        research = branches.investigate(root, config, directions, packet, ask, key, mode != "fixture")
         packet["synthesis"] = research["synthesis"]
         packet["branches"] = research["branches"]
+        app = applications.plan(root, config, packet, directions, ask, key, mode != "fixture")
+        research["applications"] = app
+        research["datasets"].update(app["downloads"])
+        packet["applications"] = applications.directions(app)
         if (not packet["fresh"] and packet["previous"].get("selected") and
                 history[-1]["verdict"] in ("EXPLORE", "NEEDS_EVIDENCE")):
             approaches = ("construct", "attack", "reframe")
@@ -223,6 +267,7 @@ def screen(root, config, mode, providers, prior, rounds=3, retry=False):
                             closed=judge["close"], tested=decision["tested"]))
             panel["challenge"] = ambition.pitch(challenge, metrics, packet["available"])
             decision = ambition.decide(packet, panel, judge, unchanged)
+        applications.guard(app, decision)
         check(key == fingerprint(root, config, mode, prior), "Exploration inputs changed")
         history.append(dict(round=packet["round"], fingerprint=key, brief=brief, review=judge,
                             new=packet["new"], results=metrics, panel=panel, probe=packet["probe"],

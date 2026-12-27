@@ -17,3 +17,5 @@ Return a single JSON object. Use one precise sentence for each field except the 
 - "anchors" is a nonempty array of up to five exact identifiers from task.json's available_anchors. Pick only items supporting the story. An identifier in the article alone does not verify a claim.
 
 If an exploration handoff is present, distinguish demonstrated insights from reviewer pitches. Keep the strongest supported throughline and explain the revealing limitation. Do not present an untested pitch, parked project, oral aspiration or reviewer judgment as a contribution.
+
+Use the measured application_studies to explain which practical decision changes and where the theory stops transferring. Retain null results, distinguish archive replays from deployment and connect the applications through one substantive prediction.

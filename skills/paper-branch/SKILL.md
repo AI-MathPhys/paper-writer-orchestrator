@@ -9,7 +9,7 @@ Follow your branch.
 
 - mechanism. Derive a general principle, sharp condition, or separation that explains a surprising result. Work out a small mathematical example with explicit assumptions.
 - rival. Make the strongest competing explanation succeed. Construct a counterexample, negative result, or matched control that would change the paper's thesis. Show the calculation.
-- transfer. Find a consequential decision the closest baseline could miss. Work through an offline replay or quantitative prediction in a genuinely different setting. Include the strongest case against generalization.
+- transfer. Find a consequential decision the closest baseline could miss. Work through an offline replay or quantitative prediction in a genuinely different setting. Include the strongest case against generalization. If application_leads are present, take the most promising one that bears on application_question and try to break it. Show how the decision changes under a realistic constraint. Replace it if a different application better discriminates the explanations.
 
 In the discover phase, do substantive work now. In attack, stress-test your own previous result and show where it fails. In refine, build the strongest surviving insight. Use the latest evidence and revise rather than repeating previous work. Give a concise checkable derivation, calculation or data analysis, clearly separating observed evidence and hypothetical assumptions. Do not claim to have run tools or verified a proof. Keep the proposed result falsifiable.
 

@@ -20,6 +20,32 @@ The default is three branches. Set `exploration.branches` to 2 for mechanism and
 
 The [synthesis agent](../skills/paper-synthesis/SKILL.md) reads all three reports and the previous synthesis. It must select exactly one CORE argument and account for every other direction as SUPPORT, RIVAL or PARK. It describes the disagreement and proposes one test with a reversal criterion. The triage reviewer chooses the next action. A direction with unfinished analytical work prevents a scientific stop unless it is explicitly parked. Provisional calculations can be wrong. Check them independently before promoting any result.
 
+### Finding real-world applications
+
+After synthesis the [applications agent](../skills/paper-applications/SKILL.md) asks where the result could change a real decision. It explores an immediately feasible use, a current practical problem and an unexpected transfer to a different field. Each proposal names an actor, the decision, the prediction, available data, withheld outcomes, a competitive baseline and a failure condition. Add specific source descriptions or public references to the optional `application_sources` list in `project.json`. The agents cannot browse. Suggested sources and claims about current practice require verification.
+
+The [reviewer](../skills/paper-application-review/SKILL.md) selects a PRIMARY application and optionally a CONTRAST that tests a different assumption. It can PARK any or all proposals, with reasons. An ordinary round always runs both roles, including with two branches or a parked transfer branch. Selected studies feed triage, the next transfer investigation and experiment planning. They can request catalogued datasets through the [shared download budget](#public-data-and-computational-scope). A fresh round must explore at least one new setting.
+
+Inspect `exploration/applications.md` and `applications.json`. To revisit just this question after an earlier exploration run, use `python -m pwo applications local/pilot --live --allow-agy` or repeat the same `--codex-only` profile used for exploration. The two calls use the saved thesis and current measurements, leaving the scientific verdict and round number intact. Repeating an unchanged focused review reuses it. The next investigation can use its recommendations.
+
+Declare completed comparisons under `application_studies` in `project.json`. For example, an entry for a retrospective workflow study could look like this.
+
+```json
+{
+  "application_studies": {
+    "workflow_choice": {
+      "setting": "Workflow replacement",
+      "decision": "Replace the incumbent under a fixed evaluation budget",
+      "source": "Archived workflow score matrix and held-out task IDs",
+      "outcome": "selective_regret",
+      "baseline": "paired_regret"
+    }
+  }
+}
+```
+
+Use the actual source and distinct measured method and comparator keys from the headline. Automatic drafting requires two distinct comparisons rated FIT and a STRONG assessment of overall depth. They may be complementary applications or distinct conditions within a deep application. A rigorous negative result can count. Duplicate pairs, unsupported predictions, synthetic examples and a download alone cannot qualify. The host verifies the metric bindings. The reviewer judges scientific fit and depends on accurate provenance. The writing roles receive accepted comparisons, never the speculative proposals. The explicit `--full` override still skips exploration.
+
 ### A round of exploration
 
 After the branches and their synthesis, the following calls challenge the proposed story.
@@ -41,9 +67,9 @@ A proposed scientific stop requires agreement from both reviewers and the rescue
 | Decision | What happens next |
 |---|---|
 | EXPLORE | Continue the selected test, challenge a weak stopping argument or work on a stronger direction. Repeat the command to continue from the checkpoint. |
-| NEEDS_EVIDENCE | Two consecutive analytical attempts require new data, no selected lead is available and the triage reviewer explains why the remaining ideas all depend on new measurements. The question stays open. Supply the requested observation or execute a registered study. |
+| NEEDS_EVIDENCE | Two analytical attempts need data, no selected lead is available and triage explains the barrier. Alternatively, the scientific case is ready but still needs a selected real-world comparison. The question stays open. |
 | PAUSE | The scientific stop survived challenge, but the observed case did not clear every drafting condition. No manuscript is started. |
-| ADVANCE | All four assessments agree on a scientific reason to stop and find exceptional novelty and impact in demonstrated results. A normal run may start drafting. |
+| ADVANCE | All four assessments agree on a scientific reason to stop and find exceptional novelty and impact in demonstrated results. The application evidence also meets the depth criterion. A normal run may start drafting. |
 
 An analytical attempt alone cannot authorize drafting. Unchanged evidence after a scientific pivot with unresolved blockers also prevents automatic advancement. The writing roles receive the question and measured results in the paper registry. They get the short argument only if its cited keys are all registered. Hypothetical pitches and probe calculations stay in the exploration records.
 
@@ -56,7 +82,7 @@ python -m pwo run local/pilot --live --allow-agy
 
 Check provider accounts and permission to share the project before using the mixed profile. Replace `--allow-agy` with `--codex-only` for separate sessions from one model family. Standalone `explore` never writes a manuscript. A normal `run` screens first. Use `--full` only to explicitly bypass exploration. Resuming a manuscript review and reviewing an operator-supplied draft also bypass the screen.
 
-Each fresh round uses eight calls by default or seven with two branches. An analytical attempt adds one call when needed, and a proposed stop adds a final challenge. The budget of one to eight rounds per invocation defaults to three. Hitting this limit simply saves progress. Completed branches and syntheses are cached independently by input and provider profile so a failed sibling can be retried. Inspect `exploration/branches.md`, `exploration/brief.md`, `exploration/latest.json` and the linked round history. A decision other than EXPLORE is reused until inputs, instructions, prior tasks or configuration change. Histories are separate for each source, brief, central question and provider profile. The v0.6 research format starts a fresh history and preserves older archives.
+Each fresh round uses ten calls by default or nine with two branches. An analytical attempt adds one call when needed, and a proposed stop adds a final challenge. The budget of one to eight rounds per invocation defaults to three. Hitting this limit simply saves progress. Completed branches and syntheses are cached independently by input and provider profile so a failed sibling can be retried. Inspect `exploration/branches.md`, `exploration/brief.md`, `exploration/latest.json` and the linked round history. A decision other than EXPLORE is reused until inputs, instructions, prior tasks or configuration change. Histories are separate for each source, brief, central question and provider profile. The v0.6 research format starts a fresh history and preserves older archives.
 
 Set `exploration.headline` in [project.json](../examples/commuting/project.json) to the metric IDs for a two-minute research talk. Include the strongest baseline and relevant negative results. Add `exploration.context` for units and endpoint definitions. Define `exploration.leads` with distinct keys and CSV filters or JSON pointers. Without an explicit headline, the host shows all registered metrics. Promote a lead into `metrics` and the headline and remove it from `leads` before using it as paper evidence.
 

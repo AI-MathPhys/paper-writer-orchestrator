@@ -6,13 +6,15 @@ A local Python workflow for turning experimental records into a LaTeX draft, gat
 
 ```mermaid
 flowchart TD
-  A[Question and measured results] --> M[Mechanism]
+  A[Question and measured results] --> M0[Mechanism]
   A --> RR[Competing explanation]
   A --> TT[Transfer with existing data]
-  M --> B0[One thesis, rival explanations and decisive test]
+  M0 --> B0[One thesis, rival explanations and decisive test]
   RR --> B0
   TT --> B0
-  B0 --> X[Short argument and rival explanation]
+  B0 --> AP[Three practical applications]
+  AP --> AR[Review relevance and measured comparisons]
+  AR --> X[Short argument and rival explanation]
   X --> W[Independent novelty and impact pitches]
   W --> Y{Can a stronger result fit this story?}
   Y -->|Yes| T1[Open a measurement or attack the prediction]
@@ -22,7 +24,9 @@ flowchart TD
   Y -->|Dispersion or model limit| C1{Can another reviewer overturn the stop?}
   C1 -->|Yes| T1
   C1 -->|No, case too weak| Z1[Pause without drafting]
-  C1 -->|No, strong supported case| B[Research plan]
+  C1 -->|No, strong supported case| AP1{Real-world evidence sufficient?}
+  AP1 -->|No| Z
+  AP1 -->|Yes| B[Research plan]
   B --> C[Approved experiments + evidence ledger]
   C --> S[Evidence-based storyline]
   S --> D[Outline]
@@ -55,7 +59,9 @@ flowchart TD
 
 ## Decide whether to draft
 
-**v0.6 explores three independent research directions in parallel.** Each branch works out a prediction, checks its own argument in the next round and revises it when new measurements arrive. A separate reviewer chooses one central thesis, explains where each direction fits and identifies the result that would change the story. See `exploration/branches.md` and the [research workflow](docs/exploration-and-lean.md).
+**v0.6.1 explores three independent research directions in parallel.** Each branch works out a prediction, checks its own argument in the next round and revises it when new measurements arrive. A separate reviewer chooses one central thesis, explains where each direction fits and identifies the result that would change the story. See `exploration/branches.md` and the [research workflow](docs/exploration-and-lean.md).
+
+Every round also includes an [applications agent and reviewer](docs/exploration-and-lean.md#finding-real-world-applications). They propose a feasible study, a current practical decision and a surprising transfer to another domain. Inspect `exploration/applications.md` to see which applications test the thesis and which ones the reviewer set aside. Automatic drafting requires at least two relevant measured comparisons and a positive review of their depth.
 
 The team prioritizes existing literature, public datasets, simulations and offline replay. Live projects may [collect public data](docs/exploration-and-lean.md#public-data-and-computational-scope) from their catalog automatically within a shared 100 GB limit. No new physical experiments are requested.
 
