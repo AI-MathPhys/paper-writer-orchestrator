@@ -1,0 +1,129 @@
+# Paper Writer Orchestrator
+
+A local Python workflow for turning experimental records into a LaTeX draft, gathering independent reviews and deciding which evidence to collect next. Run one cycle per paper across several isolated Git workspaces.
+
+[Research and design notes](docs/research.md) · [Example project](examples/commuting/project.json) · [Role skills](skills) · [Tests](tests/test_orchestrator.py)
+
+```mermaid
+flowchart TD
+  A[Previous decision + project brief] --> B[Research plan]
+  B --> C[Approved experiments + evidence ledger]
+  C --> D[Outline]
+  D --> E[Literature and source support]
+  D --> F[Plot from bound metrics]
+  E --> G[Write sections]
+  F --> G
+  G --> H{Evidence + PDF checks}
+  H -->|Failure| I[Block and retain diagnostics]
+  H -->|Pass| J[Tag Git snapshot]
+  J --> K[Novelty and citations]
+  J --> L[Theory and counterexamples]
+  J --> M[Data and rendered pages]
+  K --> N[Chair and decision rules]
+  L --> N
+  M --> N
+  N -->|Pivot| A
+  N -->|Ready| O[Human decision]
+```
+
+## Run the public example
+
+Use Python 3.10+, Git, pdfLaTeX and BibTeX with the standard AMS packages. Poppler's `pdftoppm` enables rendered-page review. There are no Python runtime dependencies outside the standard library. Run from this checkout.
+
+```sh
+python -m pwo init local/example
+python -m pwo run local/example
+python -m pwo verify local/example
+```
+
+The default mode uses scripted agent replies and real data extraction, plotting, LaTeX compilation, Git tags and decision logic. It makes no model calls. The expected outcome is `PIVOT_TO_RESEARCH`. Read `local/example/state.md` and open `local/example/cycles/0001/snapshot/paper/main.pdf`. The [public input](examples/commuting/inputs/benchmark.csv) is a four-row extract of DAG-Cert, attributed in the [source note](examples/commuting/inputs/source.md).
+
+## Use signed-in CLIs
+
+```sh
+python -m pwo doctor
+python -m pwo init local/pilot
+python -m pwo run local/pilot --live --codex-only
+```
+
+This calls eight roles using separate Codex sessions. It uses your ChatGPT login and subscription quota. Same-family review is advisory and cannot issue an acceptance recommendation. Use a fresh workspace for each real paper so fixture feedback never contaminates it.
+
+The mixed profile uses Claude for outline and writing and Codex for the research plan, literature, three reviewers and chair. Configure each role in `project.json`. Run the following after checking the CLI accounts and preparing the inputs.
+
+```sh
+python -m pwo run local/pilot --live --refresh
+python -m pwo verify local/pilot
+```
+
+- `--live` authorizes sending that workspace's research materials to the configured model services. Check each project's confidentiality constraints first. Inputs are copied locally and included in model context. The host does not push project data to a remote.
+- `--refresh` looks up declared identifiers with Crossref or arXiv and requires an exact metadata match. Without it, the host checks cached metadata and withholds acceptance. Network failure stops the cycle. `--discover` separately sends public search terms to Crossref. Results are leads, never automatically admitted citations.
+- `--allow-agy` enables an optional role set to `agy`, for example the chair. Verify your Antigravity account first. Google's migration for individual Gemini CLI accounts is covered in the [adapter notes](docs/research.md#cli-and-registry-references).
+- The host removes common model API keys and cloud overrides in child environments, checks Codex and Claude login modes and has no API fallback. It cannot enforce a provider's billing settings, paid overage preferences or account limits. Check those separately. The Claude and Antigravity adapters have not been exercised end to end.
+- `--retry` retries one quota-related CLI failure after a randomized 15–30 minute delay. Each process has a timeout. There is no background loop. CLI errors, invalid responses and missing files block the run.
+- `--resume` continues an interrupted panel at the latest unchanged local tag. Repeat the original provider flags, for example `python -m pwo run local/pilot --live --codex-only --resume`. It revalidates completed reports. If the failure happened before the tag, correct the cause and start another cycle.
+
+## Adapt to your research
+
+Initialize a **new** workspace, then replace the public example configuration, references and inputs. The CLI refuses to initialize over an existing directory. Keep the research repository separate. Copy selected input files or use a trusted export command. Do not copy credentials or entire private datasets.
+
+1. Set `brief`, `source` (prefer a repository URL pinned to a commit), `parameters` and `limitations`. Include what was not measured. Put source excerpts and supporting materials in `inputs/` and name them in `support_files`. Use plain filenames, with no subdirectories.
+2. Define `metrics` using lowercase IDs. Each CSV filter must match exactly one row. JSON selectors use a slash-separated JSON pointer. Precision is the number of decimal places to display. The optional `chart` specifies two to eight nonnegative estimates in common units.
+3. Register references with DOI or modern arXiv identifiers, title, ordered authors, year and venue, following the example. Include citable passages with locators in `support_files`. The host generates BibTeX. A successful lookup establishes metadata, while the novelty reviewer judges source support.
+4. Run a cycle. Inspect the decision before the next invocation. Add evidence to address the open findings. The working draft and prior decision feed the next plan.
+
+Example metric declarations inside `project.json` follow this format.
+
+```json
+{
+  "metrics": {
+    "cost": {
+      "file": "summary.csv", "where": {"method": "paired", "regime": "rare"},
+      "column": "mean_cost", "digits": 2, "label": "Paired cost (steps)"
+    },
+    "coverage": {
+      "file": "results.json", "pointer": "/audit/coverage",
+      "digits": 3, "label": "Observed coverage"
+    }
+  }
+}
+```
+
+The writer returns structured sections. `{{cost}}` binds a value and `[@paper_key]` binds a citation. The host rejects raw digits in ordinary manuscript text, unknown keys and unreferenced registry entries. The [writer contract](skills/paper-writer/SKILL.md) documents optional theorem and lemma blocks. Use `--live --review-only` to supply your own structured `draft.json` in place of the writer. Import of arbitrary multi-file LaTeX projects is future work.
+
+### Experiment boundary
+
+The engineer creates a plan. A human specifies the actual executables in `experiment_commands`, for example `[["python", "export_results.py"]]`. Only `--live --experiments` runs them, from the workspace, before evidence capture. The script may read `cycles/<id>/plan.md` and must write the declared files in `inputs/`. This executes local code with your permissions. Use reviewed workspaces and programs. The host never evaluates an agent reply as code or a shell command.
+
+### Run several papers
+
+```sh
+python -m pwo run local/paper-a local/paper-b --jobs 2 --live --codex-only
+```
+
+Each initialized project gets one cycle. The default is one project at a time. Each active project can launch three concurrent reviewers. A lock prevents overlapping runs on the same workspace. A failed project leaves diagnostics and does not cancel others. Exit status is zero for completed cycles, including a pivot, and nonzero for a blocked workflow.
+
+## Inspect the record
+
+| Path inside a paper workspace | Purpose |
+|---|---|
+| `ledger.jsonl` | Evidence captures with source revision, parameters, raw values, displayed values, selection rules and hashes. A capture can precede a failed draft. |
+| `cycles/0001/work/` | Plans, literature leads and role outputs, excluded from the blind panel inputs. |
+| `cycles/0001/snapshot/` | Frozen paper, chart, references, bindings, proof IDs, registered metadata and raw inputs. |
+| `cycles/0001/gates.json` | Snapshot hashes and typesetting warnings. Use `python -m pwo verify local/pilot --cycle 0001` to compare against Git. |
+| `cycles/0001/reviews/` | Three structured reports, with claim traces and attempted falsifications. |
+| `cycles/0001/decision.md` | Chair rationale, unresolved issues and up to three next tasks. |
+| `state.md` | Latest outcome and link to the working draft. A score regression retains the previous draft. |
+
+The driver requires all panel members to pass, cross-family review, refreshed reference records, an explicit positive chair recommendation, no score regression and no outstanding blocker. A claim of resolution must point to a changed raw file with an explanation. The host checks the change. The chair still has to judge its relevance. `ACCEPT_FOR_SUBMISSION` is internal advice. The software never submits a paper.
+
+### Boundaries of this version
+
+This release targets concise empirical studies. It supports one generated results table, an optional bar chart, simple mathematical displays and up to 240 kB of input text per call. The empirical reviewer receives up to twelve rendered pages when Poppler is available. Independent directories and file hashes isolate ordinary workflow state. They do not constitute a security sandbox for untrusted programs. A Git tag records an exact candidate but someone with local repository access can change it. The system checks declared quantities and reviewer responses. It cannot prove every prose claim, peer-review a field autonomously or validate an entire Lean development.
+
+## Tests
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+Set `PWO_TEX_TEST=1` to include the real two-cycle integration test. CI uses the offline fixtures and never needs provider credentials.

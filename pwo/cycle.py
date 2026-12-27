@@ -1,0 +1,212 @@
+"""One bounded iteration per workspace. No pushes and no submission endpoint."""
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from pathlib import Path
+import shutil
+import subprocess
+
+from . import agents, demo, evidence, paper
+from .common import Stop, check, clean_env, git, manifest, nonempty, read, strings, write
+from .decision import audit, decide
+
+SAMPLE = Path(__file__).resolve().parents[1] / "examples/commuting"
+
+
+def initialize(root):
+    check(not root.exists(), "Choose a new workspace directory")
+    shutil.copytree(SAMPLE, root)
+    write(root / ".gitattributes", "* -text\n")
+    write(root / ".gitignore", ".running\n*.tmp\n")
+    write(root / "ledger.jsonl", "")
+    git(root, "init", "--initial-branch=main")
+    git(root, "add", ".gitattributes", ".gitignore", "inputs", "ledger.jsonl",
+        "project.json", "references.lock.json")
+    git(root, "commit", "-m", "Initialize dedicated paper workspace")
+
+
+@contextmanager
+def lock(root):
+    check((root / ".git").is_dir() and (root / "project.json").is_file(),
+          "Expected a dedicated, initialized workspace")
+    path = root / ".running"
+    try:
+        path.touch(exist_ok=False)
+    except FileExistsError as exc:
+        raise Stop("Workspace already running") from exc
+    try:
+        yield
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def commit(root, message, *paths):
+    check(not git(root, "diff", "--cached", "--name-only"), "Existing staged files")
+    git(root, "add", "--", *paths)
+    git(root, "commit", "-m", message)
+    return git(root, "rev-parse", "HEAD")
+
+
+def experiment(root, config):
+    # These are local, operator-owned commands. No parsing of agent text as shell code.
+    for cmd in config.get("experiment_commands", []):
+        check(strings(cmd) and cmd, "Expected an argument vector")
+        result = subprocess.run(cmd, cwd=root, stdin=subprocess.DEVNULL,
+                                env=clean_env(), timeout=config.get("experiment_timeout", 1800))
+        check(result.returncode == 0, "Experiment did not complete")
+
+
+def report(decision):
+    lines = ["# " + decision["verdict"], "", decision["reason"], "",
+             f"Cycle {decision['cycle']} · {decision['mode']} · panel {decision['score']}/30",
+             "", *("- " + r for r in decision["guards"]), "", "## Next work", ""]
+    lines.extend(f"{i}. {s}" for i, s in enumerate(decision["tasks"], 1))
+    lines += ["", "## Open findings", ""]
+    lines.extend(f"- {k} · {v}" for k, v in decision["open"].items())
+    return "\n".join(lines) + "\n"
+
+
+def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
+        refresh=False, discover=False, experiments=False, review_only=False, resume=False):
+    root = root.resolve()
+    with lock(root):
+        config = read(root / "project.json")
+        state = read(root / "state.json") if (root / "state.json").exists() else {}
+        previous = state.get("last", {})
+        best = state.get("best", {})
+        mode = ("codex-only" if codex_only else "live") if live else "fixture"
+        check(mode != "fixture" or not (experiments or refresh or discover or codex_only),
+              "Use --live for external actions")
+        if not live:
+            check(config == read(SAMPLE / "project.json") and
+                  manifest(root / "inputs") == manifest(SAMPLE / "inputs"),
+                  "Fixture mode only supports the unmodified example")
+        routes = config["providers"]
+        check(set(routes) == set(agents.ROLES), "Define each role exactly once")
+        if live:
+            if codex_only:
+                routes = {r: "codex" for r in agents.ROLES}
+                agents.auth("codex")
+            else:
+                agents.preflight(routes, allow_agy)
+        check(not git(root, "diff", "--cached", "--name-only"), "Commit your staged work first")
+        cycles = root / "cycles"
+        cycles.mkdir(exist_ok=True)
+        n = 1 + max([int(p.name) for p in cycles.iterdir() if p.name.isdecimal()] or [0])
+        cycle = f"{n - 1 if resume else n:04d}"
+        folder = cycles / cycle
+        snapshot = folder / "snapshot"
+        tag = f"cycle-{cycle}-rc1"
+        if resume:
+            original = read(folder / "run.json")
+            check(original["mode"] == mode and original["routes"] == (routes if live else {}),
+                  "Resume with the original providers and mode")
+            check(not (discover or experiments or refresh or review_only),
+                  "Resume only continues the panel, omit pre-review options")
+            refresh = original["refresh"]
+            head = git(root, "rev-parse", tag)
+            check(git(root, "rev-parse", "HEAD") == head and
+                  not git(root, "diff", "--name-only", tag), "Expected unchanged release candidate")
+            hashes = read(folder / "gates.json")["sha256"]
+            check(hashes == manifest(snapshot), "Release candidate drift")
+            refs = read(snapshot / "evidence/references.json")
+            proofs = read(snapshot / "paper/obligations.json")
+        else:
+            snapshot.mkdir(parents=True)
+            write(folder / "run.json", {"mode": mode, "routes": routes if live else {},
+                                         "refresh": refresh, "experiments": experiments})
+        try:
+            def ask(role, context=None):
+                print(f"[{root.name}/{cycle}] {role}", flush=True)
+                data = (agents.ask(role, snapshot, context, routes[role], retry)
+                        if live else demo.reply(role))
+                target = folder / "work"
+                write(target / f"{role}.json", data)
+                return data
+
+            def prepare():
+                brief = {"brief": config["brief"], "limitations": config["limitations"],
+                         "prior_work": previous.get("tasks", []),
+                         "blockers": previous.get("open", {})}
+                prior = best.get("cycle")
+                if prior:
+                    brief["prior_draft"] = read(cycles / prior / "work/writer.json")
+                engineering = ask("engineer", {**brief, "measurements": config["metrics"]})
+                check(nonempty(engineering["plan"]) and strings(engineering["gaps"]), "Invalid plan")
+                write(folder / "plan.md", "# Research plan\n\n" + engineering["plan"] + "\n")
+                if experiments:
+                    experiment(root, config)
+                metrics, refs = evidence.capture(root, snapshot, config, cycle, refresh)
+                outline = ask("outline", {**brief, "engineer": engineering})
+                check(strings(outline["sections"]) and outline["sections"] and
+                      nonempty(outline["query"]) and nonempty(outline["visual"]), "Invalid outline")
+
+                def literature():
+                    leads = evidence.discover(outline["query"]) if discover else []
+                    write(folder / "work/leads.json", leads)
+                    return ask("literature", {"outline": outline, "discovery_leads": leads})
+
+                chart = config.get("chart")
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    future = pool.submit(literature)
+                    if chart:
+                        write(folder / "work/plot.tex", paper.plot(metrics, chart["keys"]))
+                    lit = future.result()
+                check(set(lit["sources"]) == set(refs) and strings(lit["gaps"]),
+                      "Literature agent omitted a registered source")
+                if review_only:
+                    draft = read(root / "draft.json")
+                    write(folder / "work/writer.json", draft)
+                else:
+                    draft = ask("writer", {**brief, "outline": outline, "literature": lit,
+                                           "engineer": engineering, "chart": chart})
+                proofs = paper.render(snapshot / "paper", draft, metrics, refs, chart)
+                paper.verify_inputs(snapshot, config)
+                warnings = paper.compile_pdf(snapshot / "paper")
+                hashes = manifest(snapshot)
+                write(folder / "gates.json", {"status": "pass", "warnings": warnings, "sha256": hashes})
+                head = commit(root, f"Freeze {tag}", f"cycles/{cycle}/snapshot",
+                              f"cycles/{cycle}/gates.json", f"cycles/{cycle}/run.json",
+                              "ledger.jsonl", "project.json",
+                              "references.lock.json")
+                git(root, "tag", tag, head)
+                return head, hashes, refs, proofs
+
+            if not resume:
+                head, hashes, refs, proofs = prepare()
+
+            def review(role):
+                cached = folder / "work" / f"{role}.json"
+                if not cached.exists():
+                    cached = folder / "reviews" / f"{role}.json"
+                if resume and cached.exists():
+                    try:
+                        result = audit(role, read(cached), refs, proofs)
+                    except (Stop, KeyError, TypeError, ValueError):
+                        result = audit(role, ask(role), refs, proofs)
+                else:
+                    result = audit(role, ask(role), refs, proofs)
+                write(folder / "reviews" / f"{role}.json", result)
+                return result
+
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                reviews = dict(zip(agents.PANEL, pool.map(review, agents.PANEL)))
+            write(folder / "proof-ledger.json", reviews["theory"]["proofs"])
+            write(folder / "citation-audit.json", reviews["novelty"]["citations"])
+            proposal = ask("chair", {"reports": reviews, "previous": previous, "sha256": hashes})
+            check(hashes == manifest(snapshot), "Candidate changed during review")
+            decision = decide(reviews, proposal, previous, hashes, cycle, mode, best, refresh)
+            decision.update(tag=tag, commit=head)
+            write(folder / "decision.json", decision)
+            write(folder / "decision.md", report(decision))
+            if not decision["regression"]:
+                best = {"cycle": cycle, "score": decision["score"], "tag": tag}
+            write(root / "state.json", {"last": decision, "best": best})
+            write(root / "state.md", report(decision) + "\nWorking draft at "
+                  + f"[{best['tag']}](cycles/{best['cycle']}/snapshot/paper/main.pdf)\n")
+            if (folder / "blocked.json").exists():
+                (folder / "blocked.json").replace(folder / "prior-block.json")
+            commit(root, f"Record panel for {tag}", f"cycles/{cycle}", "state.json", "state.md")
+            return decision
+        except Exception as exc:
+            write(folder / "blocked.json", {"cycle": cycle, "status": "BLOCKED", "reason": str(exc)})
+            raise

@@ -1,0 +1,99 @@
+{
+  "brief": "Write a short, attributed secondary analysis of the depth-ten commuting graph experiment. Explain which decision was certified. Do not claim new experimental work. Give the direct count comparison and explain why this row cannot identify the causal effect of structural overlap.",
+  "source": "https://github.com/AI-MathPhys/dag-cert/blob/4ad9933337e2e5cfbd36c0c409bff8edc76a751b/results/bayesian_ucd_v1/v16_growing_scaling/v16_growing_scaling_summary.csv#L22-L25",
+  "limitations": [
+    "Single depth and synthetic family. No paired per-seed runs or controlled relocation of the best terminal in this excerpt."
+  ],
+  "parameters": {
+    "depth": 10,
+    "suite": "1A_commuting_scaling"
+  },
+  "metrics": {
+    "joint": {
+      "file": "benchmark.csv",
+      "where": {
+        "suite": "1A_commuting_scaling",
+        "depth": 10,
+        "policy": "growing_cd_joint"
+      },
+      "column": "restricted_mean_evals",
+      "label": "Growing CD-Joint",
+      "digits": 2
+    },
+    "leaf": {
+      "file": "benchmark.csv",
+      "where": {
+        "suite": "1A_commuting_scaling",
+        "depth": 10,
+        "policy": "growing_best_leaf"
+      },
+      "column": "restricted_mean_evals",
+      "label": "Growing Best-Leaf",
+      "digits": 2
+    },
+    "completed_joint": {
+      "file": "benchmark.csv",
+      "where": {
+        "suite": "1A_commuting_scaling",
+        "depth": 10,
+        "policy": "growing_cd_joint"
+      },
+      "column": "n_certified",
+      "label": "CD-Joint certifications",
+      "digits": 0
+    },
+    "completed_leaf": {
+      "file": "benchmark.csv",
+      "where": {
+        "suite": "1A_commuting_scaling",
+        "depth": 10,
+        "policy": "growing_best_leaf"
+      },
+      "column": "n_certified",
+      "label": "Best-Leaf certifications",
+      "digits": 0
+    },
+    "runs": {
+      "file": "benchmark.csv",
+      "where": {
+        "suite": "1A_commuting_scaling",
+        "depth": 10,
+        "policy": "growing_best_leaf"
+      },
+      "column": "n_campaigns",
+      "label": "Campaigns per method",
+      "digits": 0
+    }
+  },
+  "chart": {
+    "keys": [
+      "joint",
+      "leaf"
+    ],
+    "caption": "Restricted mean evaluations per campaign at depth ten."
+  },
+  "references": {
+    "dag": {
+      "id": "arxiv:2612.02877",
+      "title": "Certify the decision, not the outcome: Bayesian experimental design on search graphs",
+      "year": 2026,
+      "authors": [
+        "Aurelien Pelissier"
+      ],
+      "venue": "arXiv"
+    }
+  },
+  "support_files": [
+    "source.md"
+  ],
+  "providers": {
+    "engineer": "codex",
+    "outline": "claude",
+    "literature": "codex",
+    "writer": "claude",
+    "novelty": "codex",
+    "theory": "codex",
+    "empirical": "codex",
+    "chair": "codex"
+  }
+}

@@ -1,0 +1,86 @@
+"""The chair proposes. These rules determine what can advance."""
+from .common import check, nonempty, strings
+from .agents import PANEL
+
+ACCEPT = "ACCEPT_FOR_SUBMISSION"
+PIVOT = "PIVOT_TO_RESEARCH"
+
+
+def audit(role, review, references, proofs):
+    check(review["verdict"] in {"PASS", "BORDERLINE", "REJECT"}, f"{role} verdict")
+    check(type(review["score"]) is int and 1 <= review["score"] <= 10, f"{role} score")
+    check(strings(review["blockers"]) and strings(review["challenges"])
+          and len(review["challenges"]) >= 2, f"{role} challenges")
+    check(isinstance(review["claims"], list) and review["claims"] and all(
+        nonempty(row["claim"]) and nonempty(row["evidence"]) for row in review["claims"]),
+        f"{role} claim trace")
+    blockers = list(review["blockers"])
+    if role == "novelty":
+        check(set(review["citations"]) == set(references), "Incomplete citation audit")
+        for key, record in review["citations"].items():
+            check(nonempty(record["location"]), f"Missing citation location for {key}")
+            if record["status"] != "supported":
+                blockers.append(f"Resolve citation support for {key} at {record['location']}")
+    if role == "theory":
+        check(set(review["proofs"]) == set(proofs), "Incomplete proof ledger")
+        for key, row in review["proofs"].items():
+            check(nonempty(row["test"]), f"Missing counterexample attempt for {key}")
+            if row["status"] != "valid":
+                blockers.append(f"Resolve proof {key}. {row['test']}")
+    if role == "empirical":
+        visual = review["visual"]
+        if isinstance(visual, dict):
+            check(strings(visual["findings"]) and visual["findings"], "Missing visual findings")
+            review = dict(review, pdf_checked=visual.get("pdf_checked"),
+                          visual="\n".join(visual["findings"]), pages=visual.get("pages_inspected"))
+        check(nonempty(review["visual"]), "Missing page inspection")
+        if review.get("pdf_checked") is not True:
+            blockers.append("Inspect rendered pages alongside the source.")
+    return dict(review, blockers=list(dict.fromkeys(blockers)),
+                verdict="REJECT" if blockers else review["verdict"])
+
+
+def decide(reviews, proposal, previous, current_hashes, cycle, mode, best, verified=False):
+    check(set(reviews) == set(PANEL), "Missing panel member")
+    check(proposal["verdict"] in {ACCEPT, PIVOT} and nonempty(proposal["reason"])
+          and strings(proposal["tasks"]) and len(proposal["tasks"]) <= 3
+          and isinstance(proposal["resolved"], dict), "Invalid chair response")
+    check(proposal["verdict"] != PIVOT or proposal["tasks"], "A pivot needs a task")
+    pending = dict(previous.get("open", {}))
+    changed = {p for p, digest in current_hashes.items() if p.startswith("evidence/raw/")
+               and previous.get("hashes", {}).get(p) != digest}
+    closed = {}
+    for key, proof in proposal["resolved"].items():
+        check(key in pending and nonempty(proof["why"]), "Untraceable closure request")
+        if proof["path"] in changed:
+            closed[key] = proof
+            del pending[key]
+    for role, review in reviews.items():
+        for index, item in enumerate(review["blockers"], 1):
+            if item not in pending.values():
+                pending[f"{cycle}-{role}-{index}"] = item
+    if proposal["verdict"] == PIVOT and not pending:
+        for index, item in enumerate(proposal["tasks"], 1):
+            pending[f"{cycle}-chair-{index}"] = item
+
+    score = sum(r["score"] for r in reviews.values())
+    regression = score < best.get("score", 0)
+    reasons = []
+    if pending:
+        reasons.append("Open blocking items")
+    for role, row in reviews.items():
+        if row["verdict"] != "PASS":
+            reasons.append(f"Resolve the {role} review ({row['verdict']})")
+    if regression:
+        reasons.append("Panel score fell. Keep the previous draft.")
+    if mode != "live":
+        reasons.append("Independent model-family review required")
+    if not verified:
+        reasons.append("Run with --refresh to verify citation metadata online")
+    if proposal["verdict"] != ACCEPT:
+        reasons.append("Chair requested research")
+    tasks = proposal["tasks"] or list(pending.values())[:3] or reasons[:3]
+    return {"cycle": cycle, "mode": mode, "score": score, "regression": regression,
+            "verdict": PIVOT if reasons else ACCEPT, "reason": proposal["reason"],
+            "guards": reasons, "tasks": tasks if reasons else [], "open": pending,
+            "closed": closed, "hashes": current_hashes}
