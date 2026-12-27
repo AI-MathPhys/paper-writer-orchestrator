@@ -244,16 +244,20 @@ class Narrative(unittest.TestCase):
                 return dict(target=context["task"]["target"], verdict="PASS", edits=[], takeaway="OK")
             if role == "writer" and observed.count("writer") > 1:
                 self.assertIn("alignment", context["section_feedback"])
+            if role == "formalizer":
+                return dict(kind="blocked", declarations=[], source="", correspondence="Fixture",
+                            remaining="Need assumptions")
             return demo.reply(role)
 
         with patch("pwo.agents.auth"), patch("pwo.agents.ask", side_effect=ask), \
                 patch("pwo.paper.compile_pdf", return_value=[]):
-            decision = run(project, live=True, codex_only=True)
+            decision = run(project, live=True, codex_only=True, full=True)
             self.assertIn("alignment", decision["editorial"])
             self.assertLess(observed.index("storyline"), observed.index("outline"))
             self.assertLess(observed.index("writer"), observed.index("reader"))
+            self.assertLess(observed.index("writer"), observed.index("formalizer"))
             self.assertLess(observed.index("reader"), observed.index("alignment"))
-            run(project, live=True, codex_only=True)
+            run(project, live=True, codex_only=True, full=True)
 
     @unittest.skipUnless(os.environ.get("PWO_TEX_TEST") == "1", "Requires TeX and Poppler")
     def test_detached_plot_and_real_pdf_import(self):

@@ -10,3 +10,5 @@ Use a selective ML conference standard. Extract the three to five most important
 Return one JSON object with "score" (integer 1 to 10), "verdict" ("PASS", "BORDERLINE" or "REJECT"), "claims" (list of {"claim":"text","evidence":"location or missing evidence"}), "challenges" (at least two strings describing attempted checks and results) and "blockers" (list of strings, empty if none). Include the additional field or fields below in the same object.
 
 Add "proofs" keyed exactly by the IDs in paper/obligations.json. For each supply {"status":"valid","test":"detailed attempted counterexample and outcome"}. Other statuses are "invalid", "unjustified" and "unclear". Use {} when there are no formal obligations. Even then check extrapolation, selection effects, definitions and scope. Distinguish a machine-checked lemma from an informal claim about an implementation.
+
+Flag mathematical results hidden in prose or unsupported displayed claims as blockers with their locations. Check for missing hypotheses and changes of quantifier. A verified helper lemma covers only its precise statement.

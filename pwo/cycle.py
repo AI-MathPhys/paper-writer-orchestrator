@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from . import agents, demo, editorial, evidence, narrative, paper
+from . import agents, demo, editorial, evidence, exploration, formal, narrative, paper
 from .common import Stop, check, clean_env, git, manifest, nonempty, read, strings, write
 from .decision import audit, decide
 
@@ -19,7 +19,7 @@ def initialize(root):
     write(root / ".gitignore", ".running\n*.tmp\n")
     write(root / "ledger.jsonl", "")
     git(root, "init", "--initial-branch=main")
-    git(root, "add", ".gitattributes", ".gitignore", "inputs", "ledger.jsonl",
+    git(root, "add", ".gitattributes", ".gitignore", "inputs", "lean", "ledger.jsonl",
         "project.json", "references.lock.json")
     git(root, "commit", "-m", "Initialize dedicated paper workspace")
 
@@ -69,7 +69,8 @@ def report(decision):
 
 
 def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
-        refresh=False, discover=False, experiments=False, review_only=False, resume=False):
+        refresh=False, discover=False, experiments=False, review_only=False, resume=False,
+        explore_only=False, full=False, rounds=3):
     root = root.resolve()
     with lock(root):
         config = read(root / "project.json")
@@ -90,13 +91,33 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
         routes.setdefault("alignment", routes["chair"])
         check(set(routes) == {*agents.ROLES, "section", "storyline", "reader", "alignment"},
               "Define each role exactly once")
-        if live:
-            if codex_only:
-                routes = {r: "codex" for r in routes}
-                agents.auth("codex")
-            else:
-                agents.preflight(routes, allow_agy)
         check(not git(root, "diff", "--cached", "--name-only"), "Commit your staged work first")
+        if codex_only:
+            routes = {r: "codex" for r in routes}
+        screened = None
+        if explore_only or not (full or resume or review_only):
+            light = {"explorer": routes["engineer"], "triage": routes["chair"]}
+            if live:
+                for provider in set(light.values()):
+                    check(provider != "agy" or allow_agy, "Confirm your account with --allow-agy")
+                    agents.auth(provider)
+            if experiments:
+                experiment(root, config)
+            pivot = previous.get("verdict") == "PIVOT_TO_RESEARCH" and previous.get("open")
+            prior_open = {}
+            if pivot:
+                before = {k.removeprefix("evidence/raw/"): v for k, v in previous["hashes"].items()
+                          if k.startswith("evidence/raw/")}
+                current = manifest(root / "inputs")
+                prior_open = dict(tasks=previous["tasks"][:3],
+                                  unchanged=bool(before) and all(current.get(k) == v for k, v in before.items()))
+            screened = exploration.screen(root, config, mode, light, prior_open, rounds, retry)
+            if explore_only or screened["verdict"] != "ADVANCE":
+                return screened
+        if live and not codex_only:
+            agents.preflight(routes, allow_agy)
+        elif live and not screened:
+            agents.auth("codex")
         cycles = root / "cycles"
         cycles.mkdir(exist_ok=True)
         n = 1 + max([int(p.name) for p in cycles.iterdir() if p.name.isdecimal()] or [0])
@@ -135,6 +156,9 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 brief = {"brief": config["brief"], "limitations": config["limitations"],
                          "prior_work": previous.get("tasks", []),
                          "blockers": previous.get("open", {})}
+                if screened:
+                    write(snapshot / "exploration.json", screened)
+                    brief["exploration"] = screened["brief"]
                 prior = best.get("cycle")
                 if prior:
                     brief["prior_draft"] = read(cycles / prior / "work/writer.json")
@@ -144,11 +168,15 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 engineering = ask("engineer", {**brief, "measurements": config["metrics"]})
                 check(nonempty(engineering["plan"]) and strings(engineering["gaps"]), "Invalid plan")
                 write(folder / "plan.md", "# Research plan\n\n" + engineering["plan"] + "\n")
-                if experiments:
+                if experiments and not screened:
                     experiment(root, config)
+                if screened:
+                    check(screened["fingerprint"] == exploration.fingerprint(root, config, mode, prior_open),
+                          "Evidence changed since exploration")
                 metrics, refs = evidence.capture(root, snapshot, config, cycle, refresh)
                 anchors = list(metrics) + list(refs)
                 intent = ask("storyline", {"brief": config["brief"], "limitations": config["limitations"],
+                                          "exploration": screened,
                                           "available_anchors": anchors,
                                           "previous_mismatch": edits.get("alignment", [])})
                 brief["storyline"] = narrative.validate("storyline", intent, anchors=anchors)
@@ -185,6 +213,11 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 proofs = paper.render(snapshot / "paper", draft, metrics, refs, chart, config.get("tables"))
                 paper.verify_inputs(snapshot, config)
                 warnings = paper.compile_pdf(snapshot / "paper")
+                lean = config.get("lean", {})
+                formal.run(snapshot / "paper/main.tex", snapshot / "formal", lean, root,
+                           live=bool(live and lean and not review_only),
+                           build=bool(live and lean.get("check")), sync=bool(live and lean.get("sync")),
+                           limit=lean.get("limit", 0))
                 narrative.save_opening(snapshot, chart)
                 count = len(draft["abstract"].split())
                 if not 130 <= count <= 170:
@@ -231,6 +264,12 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 changes["alignment"] = alignment["edits"]
             check(hashes == manifest(snapshot), "Candidate changed during review")
             decision = decide(reviews, proposal, previous, hashes, cycle, mode, best, refresh, changes)
+            if (snapshot / "formal/coverage.json").exists():
+                ledger = read(snapshot / "formal/coverage.json")
+                if ledger["source_sha256"]:
+                    check(ledger["source_sha256"] == formal.sources(formal.project(root, config["lean"])),
+                          "Lean sources changed during review. Recheck the candidate.")
+                formal.guard(decision, ledger)
             decision.update(tag=tag, commit=head)
             write(folder / "decision.json", decision)
             write(folder / "decision.md", report(decision) + "\n[Section feedback](editorial/index.md)"

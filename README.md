@@ -6,7 +6,11 @@ A local Python workflow for turning experimental records into a LaTeX draft, gat
 
 ```mermaid
 flowchart TD
-  A[Previous decision + project brief] --> B[Research plan]
+  A[Previous decision + project brief] --> X[Short argument and rival explanation]
+  X --> Y{Enough evidence?}
+  Y -->|Open one new result| X
+  Y -->|Missing test or pivot| Z[Stop with a research decision]
+  Y -->|Advance| B[Research plan]
   B --> C[Approved experiments + evidence ledger]
   C --> S[Evidence-based storyline]
   S --> D[Outline]
@@ -14,7 +18,8 @@ flowchart TD
   D --> F[Plan displays from bound metrics]
   E --> G[Write sections]
   F --> G
-  G --> H{Evidence + PDF checks}
+  G --> P[Lean inventory and formalizer]
+  P --> H{Evidence + PDF checks}
   H -->|Failure| I[Block and retain diagnostics]
   H -->|Pass| T[Tag Git snapshot]
   T --> R[Blind reading of opening and first figure]
@@ -33,6 +38,12 @@ flowchart TD
   N -->|Pivot| A
   N -->|Ready| O[Human decision]
 ```
+
+## Decide whether to draft
+
+Start with `python -m pwo explore local/example` after initialization. The explorer asks what the main result teaches and what could explain it away. A second agent chooses the strongest challenge. Each further round must open fresh evidence. A normal run starts with this screen. A standalone exploration stops before drafting and creates `exploration/brief.md`.
+
+New projects include a dedicated Lean library. The formalizer proposes proofs for review, tracks statement changes and records checked declarations. Open mathematical items block final acceptance. See [exploration and Lean verification](docs/exploration-and-lean.md) for the commands, call budgets and adoption workflow.
 
 ## Test the argument
 
@@ -71,7 +82,7 @@ python -m pwo init local/pilot
 python -m pwo run local/pilot --live --codex-only
 ```
 
-The example uses eight research, drafting and decision calls, three narrative calls and ten focused editorial calls in separate Codex sessions. More findings, tables and supplements add calls. It uses your ChatGPT login and subscription quota. Same-family review is advisory and cannot issue an acceptance recommendation. Use a fresh workspace for each real paper so fixture feedback never contaminates it.
+After the exploration screen, a full example uses eight research, drafting and decision calls, three narrative calls and ten focused editorial calls in separate Codex sessions. Add two calls per new exploration round and one per open mathematical item on live generated drafts with a Lean project. More findings, tables and supplements add calls. It uses your ChatGPT login and subscription quota. Same-family review is advisory and cannot issue an acceptance recommendation. Use a fresh workspace for each real paper so fixture feedback never contaminates it.
 
 The mixed profile uses Claude for outline and writing and Codex for the research plan, literature, section reviews, three scientific reviewers and chair. If omitted, the optional `section` provider follows `empirical`. Configure each role in `project.json`. Run the following after checking the CLI accounts and preparing the inputs.
 
@@ -92,7 +103,7 @@ python -m pwo verify local/pilot
 Initialize a **new** workspace, then replace the public example configuration, references and inputs. The CLI refuses to initialize over an existing directory. Keep the research repository separate. Copy selected input files or use a trusted export command. Do not copy credentials or entire private datasets.
 
 1. Set `brief`, `source` (prefer a repository URL pinned to a commit), `parameters` and `limitations`. Include what was not measured. Put source excerpts and supporting materials in `inputs/` and name them in `support_files`. Use plain filenames, with no subdirectories.
-2. Define `metrics` using lowercase IDs. Each CSV filter must match exactly one row. JSON selectors use a slash-separated JSON pointer. Precision is the number of decimal places to display. Use `tables` to group counts, estimates and intervals. The optional `chart` specifies two to eight nonnegative estimates in common units.
+2. Replace the example exploration headline and leads and configure the paper’s Lean repository. Define `metrics` using lowercase IDs. Each CSV filter must match exactly one row. JSON selectors use a slash-separated JSON pointer. Precision is the number of decimal places to display. Use `tables` to group counts, estimates and intervals. The optional `chart` specifies two to eight nonnegative estimates in common units.
 3. Register references with DOI or modern arXiv identifiers, title, ordered authors, year and venue, following the example. Include citable passages with locators in `support_files`. The host generates BibTeX. A successful lookup establishes metadata, while the novelty reviewer judges source support.
 4. Run a cycle. Inspect the decision before the next invocation. Add evidence to address the open findings. The working draft and prior decision feed the next plan.
 
@@ -125,7 +136,7 @@ The engineer creates a plan. A human specifies the actual executables in `experi
 python -m pwo run local/paper-a local/paper-b --jobs 2 --live --codex-only
 ```
 
-Each initialized project gets one cycle. The default is one project at a time. Each active project can launch three concurrent reviewers. A lock prevents overlapping runs on the same workspace. A failed project leaves diagnostics and does not cancel others. Exit status is zero for completed cycles, including a pivot or editorial revision, and nonzero for a blocked workflow.
+Each initialized project gets a research decision and at most one full cycle. The default is one project at a time. Each active project can launch three concurrent reviewers. A lock prevents overlapping runs on the same workspace. A failed project leaves diagnostics and does not cancel others. Exit status is zero for completed cycles, including a pivot or editorial revision, and nonzero for a blocked workflow.
 
 ## Inspect the record
 

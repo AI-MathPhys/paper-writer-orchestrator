@@ -56,6 +56,19 @@ def main():
     parser = argparse.ArgumentParser(description="Run isolated, evidence-grounded writing cycles.")
     commands = parser.add_subparsers(required=True, dest="command")
     commands.add_parser("doctor")
+    lean = commands.add_parser("formalize", help="Inventory, propose and check Lean results")
+    lean.add_argument("tex", type=Path)
+    lean.add_argument("output", type=Path)
+    lean.add_argument("--config", type=Path, help="Per-paper Lean configuration")
+    lean.add_argument("--live", action="store_true", help="Ask signed-in Codex for inert proposals")
+    lean.add_argument("--limit", type=int, default=0, help="Cap proposals, zero covers every open item")
+    lean.add_argument("--check", action="store_true", help="Build the trusted local Lake project")
+    lean.add_argument("--sync", action="store_true", help="Update the paper repository's Lean ledger")
+    adopt = commands.add_parser("adopt-lean", help="Stage a reviewed proof in a new paper module")
+    adopt.add_argument("tex", type=Path)
+    adopt.add_argument("config", type=Path)
+    adopt.add_argument("proposal", type=Path)
+    adopt.add_argument("module", help="New module such as Paper.Reach")
     imported = commands.add_parser("review-tex", help="Review an existing article without editing it")
     imported.add_argument("config", type=Path)
     imported.add_argument("output", type=Path)
@@ -77,6 +90,12 @@ def main():
     review.add_argument("--codex-only", action="store_true")
     review.add_argument("--allow-agy", action="store_true")
     execute = commands.add_parser("run")
+    execute.add_argument("--full", action="store_true", help="Explicitly bypass exploratory triage")
+    explore = commands.add_parser("explore", help="Screen the research without drafting")
+    explore.add_argument("projects", type=Path, nargs="+")
+    explore.set_defaults(jobs=1, explore_only=True)
+    for cmd in (execute, explore):
+        cmd.add_argument("--rounds", type=int, choices=range(1, 9), default=3)
     execute.add_argument("projects", type=Path, nargs="+")
     execute.add_argument("--jobs", type=int, default=1, choices=range(1, 5))
     for flag, description in {
@@ -91,7 +110,22 @@ def main():
         "review-only": "Use an operator-supplied draft.json instead of calling a writer."
     }.items():
         execute.add_argument("--" + flag, action="store_true", help=description)
+        if flag in {"live", "codex-only", "allow-agy", "experiments", "retry"}:
+            explore.add_argument("--" + flag, action="store_true", help=description)
     args = parser.parse_args()
+    if args.command == "adopt-lean":
+        from . import formal
+        print("Staged for local checking", formal.adopt(args.tex, args.config, args.proposal, args.module))
+        return 0
+    if args.command == "formalize":
+        from . import formal
+        cfg = read(args.config) if args.config else None
+        if cfg:
+            cfg = cfg.get("lean", cfg)
+        ledger = formal.run(args.tex, args.output, cfg, args.config.resolve().parent if cfg else None,
+                            live=args.live, build=args.check, sync=args.sync, limit=args.limit)
+        print(len(ledger["results"]), "mathematical items,", len(ledger["pending"]), "open")
+        return 0
     if args.command == "review-tex":
         from . import review_tex
         review_tex.run(args.config, args.output, live=args.live, resume=args.resume,

@@ -120,6 +120,25 @@
       "digits": 2
     }
   },
+  "lean": {
+    "repository": ".", "lean_root": "lean", "imports": ["Paper"],
+    "sync": true, "bindings": {}
+  },
+  "exploration": {
+    "headline": ["joint", "leaf", "completed_joint", "completed_leaf", "runs", "runs_joint"],
+    "leads": {
+      "marginal": {
+        "file": "benchmark.csv", "column": "n_certified", "digits": 0,
+        "where": {"suite": "1A_commuting_scaling", "depth": 10, "policy": "growing_marginal"},
+        "label": "Growing Marginal certifications in 30 campaigns"
+      },
+      "gp": {
+        "file": "benchmark.csv", "column": "n_certified", "digits": 0,
+        "where": {"suite": "1A_commuting_scaling", "depth": 10, "policy": "growing_gp_os"},
+        "label": "Growing GP-OS certifications in 30 campaigns"
+      }
+    }
+  },
   "references": {
     "dag": {
       "id": "arxiv:2612.02877",

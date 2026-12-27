@@ -2,7 +2,7 @@
 import re
 import subprocess
 
-from . import editorial, narrative
+from . import editorial, formal, narrative
 from .common import check, clean_env, digest, nonempty, read, slug, write
 from .evidence import select
 
@@ -137,6 +137,7 @@ def prepare(config, folder):
     write(evidence / "references.json", {k: "Inspect attribution in the manuscript" for k in refs})
     write(snap / "paper/main.tex", article["main"])
     write(snap / "paper/obligations.json", article["proofs"])
+    formal.run(tex, snap / "formal")
     proofs = [p for p in article["appendix"] if appendix_kind(p) == "Extended theory"]
     if proofs:
         write(snap / "proofs/appendix.tex", "\n\n".join(proofs))

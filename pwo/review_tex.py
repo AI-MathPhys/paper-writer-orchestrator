@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import subprocess
 
-from . import agents, editorial, manuscript, narrative
+from . import agents, editorial, formal, manuscript, narrative
 from .common import check, clean_env, digest, manifest, read, write
 from .decision import audit, decide
 from .cycle import report
@@ -123,6 +123,8 @@ def review(config, root, snap, resume, story_only):
         edits["length"] = [f"Reduce {layout['main_pages']} main pages to {layout['main_limit']}."]
     decision = decide(reviews, proposal, {}, manifest(snap), "import", "codex-only", {},
                       verified=False, editorial=edits)
+    if (snap / "formal/coverage.json").exists():
+        formal.guard(decision, read(snap / "formal/coverage.json"))
     decision["guards"] = ["Imported citations require independent verification"
                           if g.startswith("Run with --refresh") else g for g in decision["guards"]]
     if editorial.review_warning(sections):
