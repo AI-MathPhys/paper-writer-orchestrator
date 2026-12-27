@@ -1,12 +1,31 @@
 # Paper Writer Orchestrator
 
-A local Python workflow for turning experimental records into a LaTeX draft, gathering independent reviews and deciding which evidence to collect next. Run one cycle per paper across several isolated Git workspaces.
+A local Python workflow that helps researchers develop an idea, plan and check experiments, draft a paper or review an existing manuscript. Each paper has its own Git workspace.
+
+## Start with what you have
+
+**v0.9 adds [project intake](docs/intake.md).** Give the orchestrator a question, proposal, manuscript, results folder or GitHub repository. It estimates how far the research has progressed and chooses a first action. You can specify the scope independently. A finished paper can go straight to a polish pass, and a mature study can start consolidation.
+
+```sh
+python -m pwo intake local/idea --idea "Can equal forecast errors lead to different inventory decisions?"
+python -m pwo intake local/study --source examples/commuting
+python -m pwo intake local/article --source draft.pdf --goal polish
+```
+
+Each example creates a new workspace. Read `intake/report.md` inside it for the provisional route. To ask the intake agent alone, run `python -m pwo intake local/article --live --codex-only --assess-only`. To start the assigned team, use `python -m pwo intake local/article --live --allow-agy`. Live calls share selected research material with the chosen providers. The original files stay unchanged. Bare `init` still creates the public teaching example.
 
 [Figures and model assignments](docs/visual-workflow.md) · [Visual style](writing/FIGURES.md) · [Storyline and reader](docs/story-and-reader.md) · [Writing workflow](docs/writing-workflow.md) · [Style](writing/STYLE.md) · [Rubrics](writing/RUBRICS.md) · [Research and design notes](docs/research.md) · [Example project](examples/commuting/project.json) · [Role skills](skills) · [Tests](tests/test_orchestrator.py)
 
 ```mermaid
 flowchart TD
-  A[Question and measured results] --> M0[Mechanism]
+  IN[Idea, manuscript, results or repository] --> I0{Project stage and author goal}
+  I0 -->|Plan| I1[First decisive test]
+  I1 -->|Measurements available| A[Question and measured results]
+  I0 -->|Explore| A
+  I0 -->|Consolidate| P
+  I0 -->|Polish| I2[Review individual sections and suggest revisions]
+  I0 -->|Finalize| I3[Check consistency and remaining risks]
+  A --> M0[Mechanism]
   A --> RR[Competing explanation]
   A --> TT[Transfer with existing data]
   A --> QQ[Questioner explores three new angles]
@@ -48,8 +67,8 @@ flowchart TD
   F --> G
   G --> FV[Global figure and caption design]
   FV --> FA[Individual makers and visual reviewers]
-  FA --> P[Lean inventory and formalizer]
-  P --> H{Evidence + PDF checks}
+  FA --> PF[Lean inventory and formalizer]
+  PF --> H{Evidence + PDF checks}
   H -->|Failure| I[Block and retain diagnostics]
   H -->|Pass| T[Tag Git snapshot]
   T --> R[Blind reading of the opening]
@@ -71,7 +90,7 @@ flowchart TD
 
 ## Decide whether to draft
 
-**v0.8 separates scientific consolidation from writing.** A promising story leads to a [confirmation study](docs/consolidation.md). The team freezes a common protocol, organizes the code, runs the full benchmark grid and checks reproducibility. A weak result reopens exploration. A design flaw calls for repair. Even a supported result returns to the scientific panel before drafting.
+A promising story leads to a [confirmation study](docs/consolidation.md). The team freezes a common protocol, organizes the code, runs the full benchmark grid and checks reproducibility. A weak result reopens exploration. A design flaw calls for repair. Even a supported result returns to the scientific panel before drafting.
 
 The central question stays provisional. A questioner explores a deeper mechanism, a different framing and a wildcard. A separate investigator works through all three and ranks them. The team pursues one working question and assigns at most one challenger to the rival branch. See [how the story can change](docs/exploration-and-lean.md#how-the-story-can-change) and open `exploration/questions.md` for the ranked ideas, worked examples and reasons for each decision. A [two-round DAG-Cert example](docs/creative-exploration-example.md) shows how a counterexample sharpened the original question.
 
@@ -151,10 +170,10 @@ python -m pwo run local/pilot --live --allow-agy --refresh
 
 ## Adapt to your research
 
-Initialize a **new** workspace, then replace the public example configuration, references and inputs. The CLI refuses to initialize over an existing directory. Keep the research repository separate. Copy selected input files or use a trusted export command. Do not copy credentials or entire private datasets.
+Use [intake](docs/intake.md) to create a **new** workspace alongside the original research. For a full writing cycle, review the generated configuration and complete the evidence and citation registries. Keep credentials and private datasets out of the workspace.
 
 1. Set `brief`, `source` (prefer a repository URL pinned to a commit), `parameters` and `limitations`. Include what was not measured. Put source excerpts and supporting materials in `inputs/` and name them in `support_files`. Use plain filenames, with no subdirectories.
-2. Replace the example exploration headline and leads and configure the paper’s Lean repository. Define `metrics` using lowercase IDs. Each CSV filter must match exactly one row. JSON selectors use a slash-separated JSON pointer. Precision is the number of decimal places to display. Use `tables` to group counts, estimates and intervals. The optional `chart` specifies two to eight nonnegative estimates in common units.
+2. Review the exploration headline and leads and configure the paper’s Lean repository. Define `metrics` using lowercase IDs. Each CSV filter must match exactly one row. JSON selectors use a slash-separated JSON pointer. Precision is the number of decimal places to display. Use `tables` to group counts, estimates and intervals. The optional `chart` specifies two to eight nonnegative estimates in common units.
 3. Register references with DOI or modern arXiv identifiers, title, ordered authors, year and venue, following the example. Include citable passages with locators in `support_files`. The host generates BibTeX. A successful lookup establishes metadata, while the novelty reviewer judges source support.
 4. Run a cycle. Inspect the decision before the next invocation. Add evidence to address the open findings. The working draft and prior decision feed the next plan.
 

@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import sys
 
-from . import agents, editorial
+from . import agents, editorial, intake
 from .agents import auth
 from .common import Stop, check, git, manifest, read
 from .cycle import initialize, run
@@ -109,7 +109,16 @@ def main():
     imported.add_argument("--story-only", action="store_true",
                           help="Stop after storyline, blind first reading and comparison")
     init = commands.add_parser("init")
-    init.add_argument("root", type=Path)
+    entry = commands.add_parser("intake", help="Assess and route a new project or resume a local import")
+    for parser_ in (init, entry):
+        parser_.add_argument("root", type=Path)
+        parser_.add_argument("--source", action="append", default=[], help="File, folder or GitHub URL. Repeatable.")
+        parser_.add_argument("--idea", default="", help="Author's initial idea or short proposal")
+        parser_.add_argument("--goal", choices=intake.GOALS)
+        parser_.add_argument("--live", action="store_true", help="Ask the intake agent and start the selected workflow")
+        parser_.add_argument("--codex-only", action="store_true", help="Single-provider advisory profile")
+        parser_.add_argument("--allow-agy", action="store_true", help="Enable mixed-provider work")
+        parser_.add_argument("--assess-only", action="store_true", help="Stop before invoking the next workflow")
     verify_cmd = commands.add_parser("verify")
     verify_cmd.add_argument("root", type=Path)
     verify_cmd.add_argument("--cycle")
@@ -202,9 +211,17 @@ def main():
             except (Stop, OSError, ValueError, subprocess.TimeoutExpired) as exc:
                 print(name, "unavailable", str(exc))
         return 0
-    if args.command == "init":
-        initialize(args.root)
-        print("Initialized", args.root.resolve())
+    if args.command in ("init", "intake"):
+        if args.command == "init" and not any((args.idea, args.source, args.goal, args.live, args.codex_only,
+                                                args.allow_agy, args.assess_only)):
+            initialize(args.root)
+            print("Initialized", args.root.resolve())
+            return 0
+        result = intake.start(args.root, sources=args.source, idea=args.idea, goal=args.goal, live=args.live,
+                              codex_only=args.codex_only, allow_agy=args.allow_agy, assess_only=args.assess_only)
+        print(result["stage"], "->", result["route"], result["mode"])
+        print("Completed", ", ".join(result["actions"]))
+        print(args.root.resolve() / "intake/report.md")
         return 0
     if args.command == "verify":
         verify(args.root, args.cycle)
@@ -258,5 +275,5 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (OSError, ValueError, Stop) as exc:
+    except (OSError, ValueError, Stop, subprocess.TimeoutExpired) as exc:
         sys.exit(str(exc))

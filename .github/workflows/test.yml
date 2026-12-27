@@ -26,6 +26,11 @@ jobs:
         run: |
           python -m pwo init local/first
           python -m pwo init local/second
+          python -m pwo intake local/idea --idea "When can an early decision save work?"
+          grep -q 'IDEA → PLAN' local/idea/intake/report.md
+          test ! -e local/idea/inputs/benchmark.csv
+          python -m pwo init local/research --source examples/commuting
+          grep -q 'PILOT → EXPLORE' local/research/intake/report.md
           python -m pwo explore local/first --rounds 1
           python -m pwo run local/first --rounds 4
           test ! -d local/first/cycles
@@ -47,6 +52,9 @@ jobs:
           grep -q 'Contrast' local/first/exploration/applications.md
           python -m pwo run local/first local/second --full --jobs 2
           python -m pwo verify local/first
+          python -m pwo intake local/draft --source local/first/cycles/0001/snapshot/paper/main.pdf --goal polish
+          grep -q '→ POLISH' local/draft/intake/report.md
+          test ! -d local/draft/cycles
           python -m pwo verify local/second
           python -m pwo feedback local/first --section abstract
           python -m pwo feedback local/second --section figures

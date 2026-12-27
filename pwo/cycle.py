@@ -15,12 +15,16 @@ SAMPLE = Path(__file__).resolve().parents[1] / "examples/commuting"
 def initialize(root):
     check(not root.exists(), "Choose a new workspace directory")
     shutil.copytree(SAMPLE, root)
+    initialize_git(root)
+
+
+def initialize_git(root, *additional):
     write(root / ".gitattributes", "* -text\n")
     write(root / ".gitignore", ".running\n*.tmp\n")
     write(root / "ledger.jsonl", "")
     git(root, "init", "--initial-branch=main")
     git(root, "add", ".gitattributes", ".gitignore", "inputs", "lean", "ledger.jsonl",
-        "project.json", "references.lock.json")
+        "project.json", "references.lock.json", *additional)
     git(root, "commit", "-m", "Initialize dedicated paper workspace")
 
 
@@ -135,6 +139,9 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                         prior_open["unchanged"] = True
             if consolidate_only:
                 screened = exploration.saved(root, config, mode, prior_open)
+                if not screened and not prior_open and (root / "intake/sources.json").is_file():
+                    from .intake import seed
+                    screened = seed(root, config, mode)
                 check(screened, "Run exploration with current evidence and the same providers first")
             else:
                 screened = exploration.screen(root, config, mode, light, prior_open, rounds, retry, applications_only)

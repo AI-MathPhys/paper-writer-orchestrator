@@ -92,7 +92,7 @@ def _protocol(root, cfg, mode, screened, folder, code, retry):
             reproduction="Run the bundled standard-library classifier with each saved job.")
     packet = dict(stage="consolidation", brief=cfg["brief"], limitations=cfg["limitations"],
                   story=screened["synthesis"], headline=screened["results"],
-                  applications=applications.directions(screened["applications"]),
+                  applications=applications.directions(screened["applications"]) if screened.get("applications") else {},
                   protocol=fixed, scope=settings.get("scope", ""))
     plans_path = folder / "plans.json"
     if not plans_path.exists():

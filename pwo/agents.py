@@ -17,9 +17,9 @@ ROLES = ("engineer", "outline", "literature", "writer", *PANEL, "chair")
 FOCUSED = ("section", "reader", "alignment", "explorer", "story-pitch", "story-probe", "triage", "formalizer",
            "figure-director", "figure-maker", "figure-reviewer", "experimenter", "experiment-plan",
            "risk", "math", "branch", "synthesis", "applications", "application-review",
-           "questioner", "investigator", "benchmark-code", "confirmation-review")
+           "questioner", "investigator", "benchmark-code", "confirmation-review", "intake", "polish")
 RESEARCH = {"applications", "application-review", "branch", "synthesis", "explorer", "story-pitch", "story-probe", "triage",
-            "questioner", "investigator", "benchmark-code", "confirmation-review",
+            "questioner", "investigator", "benchmark-code", "confirmation-review", "intake",
             "experiment-plan", "experimenter", "engineer", "literature", "storyline",
             "novelty", "empirical", "theory", "chair", "risk", "math"}
 MODELS = {

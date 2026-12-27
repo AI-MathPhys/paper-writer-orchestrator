@@ -149,7 +149,7 @@ def _round(root, config, history, head, leads, prior):
         new = ""
     if new:
         specs[new] = leads[new]
-    metrics = evidence.extract(root / "inputs", specs)
+    metrics = evidence.extract(root / "inputs", specs) if specs else {}
     confirmation = prior.get("consolidation", {})
     extra = confirmation.get("measurements", {})
     check(not extra.keys() & (metrics.keys() | leads.keys()), "Repeated confirmation measurement")
@@ -208,7 +208,9 @@ def screen(root, config, mode, providers, prior, rounds=3, retry=False, applicat
     cfg = config.get("exploration", {})
     head = cfg.get("headline", list(config["metrics"]))
     leads = cfg.get("leads", {})
-    check(strings(head) and head and set(head) <= config["metrics"].keys()
+    check(head or prior.get("consolidation", {}).get("measurements"),
+          "Exploration needs observations. Use intake to plan a first test or register measured results.")
+    check(strings(head) and set(head) <= config["metrics"].keys()
           and not set(leads).intersection(config["metrics"]), "Invalid exploration measurements")
     folder = root / "exploration"
     key = fingerprint(root, config, mode, prior)

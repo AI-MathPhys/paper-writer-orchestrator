@@ -10,7 +10,7 @@ ROUTES = dict(engineer="astra", outline="astra", literature="astra", writer="neo
               novelty="fable", theory="fable", empirical="fable", chair="fable",
               section="fable", storyline="astra", reader="astra", alignment="fable",
               math="astra-math", experimenter="neon", formalizer="fable", risk="fable",
-              explorer="astra", triage="fable", revision="astra", **{
+              explorer="astra", triage="fable", revision="astra", intake="astra", polish="neon", **{
                   "figure-director": "astra", "figure-maker": "astra-max", "figure-reviewer": "astra",
                   "benchmark-code": "neon", "confirmation-review": "fable"})
 
