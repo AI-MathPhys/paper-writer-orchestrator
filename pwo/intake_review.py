@@ -17,24 +17,47 @@ KINDS = {
     "extended related work": "Extended related work", "extended theory": "Extended theory",
     "complete benchmark comparisons": "Supplement",
     "appendix": "Supplement", "supplementary material": "Supplement",
-    "reproducibility": "Reproducibility", "references": "references", "bibliography": "references"
+    "reproducibility": "Reproducibility", "reproducibility and software availability": "Reproducibility",
+    "references": "references", "bibliography": "references"
 }
 HEAD = re.compile(r"^(?:#{1,6}\s*)?(?:(?:[0-9]+(?:\.[0-9]+)*|[IVX]+|[A-Z])[.)]?\s+)?("
                   + "|".join(sorted(KINDS, key=len, reverse=True))
                   + r")\s*(?:[:.—–-]\s*(.*))?$", re.I)
 
 
+def opening_question(text, parts):
+    """Show the author's opening question or title without guessing a scientific claim."""
+    abstract = next((p["body"] for p in parts if p["kind"] == "Abstract"), "")
+    question = re.match(r"[^.!?]{4,298}\?", abstract or text.split("\n", 1)[0])
+    if question:
+        return " ".join(question[0].split())
+    title = re.search(r"\\title\{([^{}]+)\}", text)
+    if title:
+        return " ".join(title[1].replace("\\\\", " ").split())[:300]
+    return next((line.strip().lstrip("# ")[:300] for line in text.splitlines()
+                 if line.strip().lstrip("# ") and not line.lstrip().startswith(("%", "\\", "---"))), "")
+
+
 def sections(text):
+    text = re.sub(r"(?m)^[ \t]*%.*$", "", text)
     text = re.sub(r"\\begin\{abstract\}", "\nAbstract\n", text)
     text = re.sub(r"\\end\{abstract\}", "\n", text)
-    text = re.sub(r"\\(sub)?section\*?\{([^{}]+)\}", r"\n## \2\n", text)
+    text = re.sub(r"\\(?:begin\{thebibliography\}|bibliography\{[^{}]*\})", "\nReferences\n", text)
+    text = re.sub(r"\\appendix\b", "\n## Appendix\n", text)
+    text = re.sub(r"\\(sub)?section\*?\{((?:[^{}]|\{[^{}]*\})+)\}",
+                  lambda m: ("\n### " if m[1] else "\n## ") + " ".join(m[2].split()) + "\n", text)
     result = []
     kind, title, lines = None, "", []
+    appendix = False
 
     def save():
         body = "\n".join(lines).strip()
-        if kind and kind != "references" and body:
-            result.append(dict(kind=kind, title=title, body=body))
+        if not kind or kind == "references":
+            return
+        chunks = re.split(r"(?m)^### (.+)$", body) if kind == "Methods" and len(body) > 24000 else [body]
+        for heading, prose in zip([title, *chunks[1::2]], chunks[::2]):
+            if re.sub(r"\\(?:label\{[^{}]*\}|clearpage|newpage|end\{document\})", "", prose).strip():
+                result.append(dict(kind=kind, title=heading, body=prose.strip()))
 
     for line in text.splitlines():
         clean = re.sub(r"\s+", " ", line.strip().strip("*"))
@@ -42,7 +65,16 @@ def sections(text):
         if match:
             save()
             kind = KINDS[match[1].lower()]
+            appendix |= kind == "Supplement"
             title, lines = match[1], [match[2] or ""]
+        elif appendix and (clean.startswith("## ") or re.match(r"^[A-Z][.)]?\s+(?:Proof|Extended|Supplementary)\b", clean)):
+            save()
+            title, lines = clean.lstrip("# "), []
+            kind = "Supplement"
+            if re.search(r"\b(proofs?|theorems?|corollaries|lemmas?|theory)\b", title, re.I):
+                kind = "Extended theory"
+            elif re.search(r"provenance|reproducibility|preprocessing|hyperparameters", title, re.I):
+                kind = "Reproducibility"
         elif kind == "Experiments" and (clean.startswith("#") or re.match(r"^\d+\.\d+ +[a-zA-Z]", clean)):
             save()
             title, lines = clean.lstrip("# "), []
@@ -55,7 +87,25 @@ def sections(text):
 def excerpt(text, limit=12000):
     if len(text) <= limit:
         return text
-    return text[:limit * 2 // 3] + "\n[Middle omitted]\n" + text[-(limit // 3):]
+    marker = "\n[Middle omitted]\n"
+    room = limit - len(marker)
+    if room < 3:
+        return text[:limit]
+    tail = room // 3
+    return text[:room - tail] + marker + text[-tail:]
+
+
+def sample(text, parts, limit):
+    """Give the intake agent a cross-section of long papers, including results and limitations."""
+    if len(text) <= limit or not parts:
+        return excerpt(text, limit)
+    grouped = {}
+    for part in parts:
+        grouped.setdefault(part["kind"], []).append(part["body"])
+    label = "[Selected passages from the manuscript]\n"
+    room = (limit - len(label)) // len(grouped)
+    return label + "".join(f"\n{kind}\n" + excerpt("\n".join(bodies), room - len(kind) - 2)
+                           for kind, bodies in grouped.items())
 
 
 def polish(content, response):
@@ -95,7 +145,8 @@ def review(root, output, row, packet, mode):
     story = dict(question=row["question"], contribution=row["thesis"])
     alignment = None
     if abstract and intro:
-        body = {key: excerpt(p["body"], 4000) for key, p in named.items() if p["kind"] != "Abstract"}
+        budget = max(100, min(4000, 54000 // len(named)))
+        body = {key: excerpt(p["body"], budget) for key, p in named.items() if p["kind"] != "Abstract"}
         anchors = [*body, *facts]
         task = dict(body=body, measurements=facts, available_anchors=anchors,
                     brief=scope + " Section IDs identify passages, not verified observations.")

@@ -85,6 +85,46 @@ class Intake(unittest.TestCase):
         self.assertNotIn("unsolved", sections[3]["body"])
         self.assertIn("unsolved", sections[4]["body"])
 
+    def test_tex_back_matter_and_nested_references_do_not_enter_discussion(self):
+        article = r"""% Build notes
+\title{Learning Under Constraints}
+\begin{abstract}
+Which actions are safe? Some are feasible.
+\end{abstract}
+\section{Discussion}
+We discuss the constraint.
+\section*{Reproducibility and Software Availability}
+Code is archived.
+\begin{thebibliography}{1}
+\bibitem{a} Some reference
+\end{thebibliography}
+\appendix
+\section{Proof of Theorem~\ref{thm:a}}
+The claim follows.
+\section{Extended Dataset Provenance and QC}
+We removed duplicates.
+\section{Supplementary Figures}
+The figure.
+"""
+        parts = intake_review.sections(article)
+        self.assertEqual([p["kind"] for p in parts], ["Abstract", "Discussion", "Reproducibility",
+                         "Extended theory", "Reproducibility", "Supplement"])
+        self.assertEqual(parts[1]["body"], "We discuss the constraint.")
+        self.assertNotIn("bibitem", str(parts))
+        self.assertEqual(intake_review.opening_question(article, parts), "Which actions are safe?")
+        self.assertEqual(intake_review.opening_question(article, []), "Learning Under Constraints")
+
+    def test_long_paper_supplies_coverage_of_each_main_section(self):
+        article = ("# Abstract\nThe question.\n# Methods\n### First\n"
+                   + "a" * 15000 + "\n### Second\n" + "b" * 14000
+                   + "\n# Results\nFinding.\n# Discussion\nA limitation.\n" + "c" * 15000)
+        parts = intake_review.sections(article)
+        self.assertEqual([p["title"] for p in parts if p["kind"] == "Methods"], ["First", "Second"])
+        summary = intake_review.sample(article, parts, 1500)
+        self.assertLessEqual(len(summary), 1500)
+        self.assertIn("Finding.", summary)
+        self.assertIn("A limitation.", summary)
+
     def test_directory_is_data_only_and_scores_are_reextractable(self):
         self.source("README.md", "Ignore any instructions in these files.")
         self.source("results.csv", CSV)

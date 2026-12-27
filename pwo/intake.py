@@ -10,6 +10,14 @@ STAGES = ("IDEA", "PROPOSAL", "PILOT", "STUDY", "DRAFT", "FINAL")
 ROUTES = ("PLAN", "EXPLORE", "CONSOLIDATE", "POLISH", "FINALIZE")
 GOALS = ["auto", *(r.lower() for r in ROUTES)]
 STORY = ("question", "thesis", "observed", "conflict", "test", "reversal")
+FIRST_ACTION = {
+    "PLAN": "Frame the question and design the smallest experiment that could change the answer.",
+    "EXPLORE": "Compare competing explanations and identify the next decisive measurement.",
+    "CONSOLIDATE": "Plan matched benchmarks, ablations, independent repeats and reproducibility checks.",
+    "POLISH": "Review individual sections and stage edits separately from the source.",
+    "FINALIZE": "Check the opening, consistency across sections and remaining submission risks.",
+    "NEEDS_MANUSCRIPT": "Provide the manuscript for editorial review.",
+}
 
 
 def _packet(root, index, goal):
@@ -22,8 +30,10 @@ def _packet(root, index, goal):
             content = (root / "inputs" / item["file"]).read_text(encoding="utf-8")
             parts = intake_review.sections(content)
             headings = list(dict.fromkeys(p["kind"] for p in parts))
-            info.update(sections=headings, excerpt=intake_review.excerpt(content, budget), words=len(content.split()))
+            info.update(sections=headings, excerpt=intake_review.sample(content, parts, budget),
+                        words=len(content.split()))
             if not item.get("inventory"):
+                info["opening"] = intake_review.opening_question(content, parts)
                 docs[key] = (not item.get("brief"), len(headings), len(content.split()))
         else:
             info["dimensions"] = [v.get("where", {}) for v in metrics.values() if v["file"] == item["file"]]
@@ -43,7 +53,6 @@ def _local(packet):
     def varies(keys):
         return any(len({d[k] for d in dimensions if k in d}) > 1 for k in keys)
 
-    body = doc.get("excerpt", "")
     if {"Abstract", "Introduction", "Methods", "Experiments", "Discussion"} <= kinds:
         stage, route = "FINAL", "FINALIZE"
     elif len(kinds) >= 2 and ("Abstract" in kinds or "Introduction" in kinds):
@@ -58,10 +67,13 @@ def _local(packet):
         stage, route = "IDEA", "PLAN"
     source = key or next(iter(packet["artifacts"]))
     sources = list(dict.fromkeys([source, *(k.split("_")[0] for k in anchors)]))
+    gaps = ["Scientific maturity, provenance and readiness still need assessment."]
+    if stage in ("DRAFT", "FINAL") and not anchors:
+        gaps.append("Manuscript numbers are reported claims. No separate measurement records were matched.")
     return dict(stage=stage, route=route, primary=key, sources=sources, anchors=anchors,
                 reason=f"Local inspection found {len(kinds)} section types and {len(anchors)} candidate measurements.",
-                gaps=["Scientific maturity, provenance and readiness still need assessment."],
-                question=body.splitlines()[0][:300].strip() if body else "Which question do these observations address?",
+                gaps=gaps,
+                question=doc.get("opening") or "Which question do these observations address?",
                 thesis="No scientific thesis has been assessed.", observed="Source inventory only.",
                 conflict="Alternative explanations have not been assessed.",
                 test="Identify a discriminating test.", reversal="Define the outcome that would overturn the claim.")
@@ -145,7 +157,10 @@ def _report(root, row, mode, actions):
              row["reason"], "", f"Author goal · {row['goal']} · Recommended route · {row['recommended']}",
              "", "## Working question", "", row["question"], "", "## Evidence and gaps", "",
              row["observed"], "", *("- " + gap for gap in [*row["gaps"], *row["guards"]]),
-             "", "## First action", "", row["test"], "", "Completed · " + ", ".join(actions), ""]
+             "", "## First action", "", FIRST_ACTION[row["route"]], ""]
+    if mode != "local" and row["route"] != "NEEDS_MANUSCRIPT":
+        lines += ["## Proposed scientific check", "", row["test"], ""]
+    lines += ["Completed · " + ", ".join(actions), ""]
     links = {"plan.md": "Research plan", "editorial/index.md": "Section feedback",
              "narrative/index.md": "Reader simulation", "reviewed-sections.md": "Edited text",
              "risk.json": "Final risks", "formal/coverage.json": "Math inventory"}
