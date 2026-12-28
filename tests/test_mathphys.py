@@ -58,6 +58,12 @@ class Contracts(unittest.TestCase):
                 render.text(text,{}, {},[])
         self.assertIn(r"\textbackslash", render.text(r"\input{test}",{}, {},[]))
         self.assertEqual(render.text(r"$\nabla f$", {},{},[]), r"$\nabla f$")
+
+    def test_standard_probability_and_rounding_notation(self):
+        expr = r"$\Pr(\lfloor X\rfloor \le \lceil y\rceil)$"
+        self.assertEqual(render.text(expr,{}, {},[]),expr)
+        with self.assertRaisesRegex(Stop,"Unsupported math command.*input"):
+            render.text(r"$\Pr(\input{test})$",{}, {},[])
         for term in ("by sorry","rfl\n#eval 3","sorryAx --", "native_decide", "rfl /-x-/"):
             with self.assertRaises(Stop):
                 lean.expression(term)

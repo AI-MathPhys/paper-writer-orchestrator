@@ -10,7 +10,7 @@ from .research import RIGOROUS, OTHER
 COMMANDS = paper.MATH | set(("mathfrak mathbf operatorname mathsf mathrm mathit mathscr "
     "equiv sim simeq cong perp circ oplus otimes int iint oint nabla partial "
     "ldots cdots dots mapsto longrightarrow implies iff langle rangle lvert rvert lVert rVert "
-    "det dim ker lim sup inf log sin cos tan deg max min limsup liminf "
+    "det dim ker lim sup inf log sin cos tan deg max min limsup liminf Pr lceil rceil lfloor rfloor "
     "bar hat vec tilde widehat widetilde dot ddot overline underline big Big bigl bigr Bigl Bigr "
     "xi zeta kappa chi upsilon iota omicron varepsilon vartheta varphi varrho varpi varsigma "
     "Pi Theta Xi Upsilon Lambda Phi Psi Omega Gamma Delta eta mu nu rho tau beta hbar ell "
@@ -26,9 +26,10 @@ TOKENS = re.compile(r"\$\$([^$\n]+)\$\$|\$([^$\n]+)\$|\[@([a-z][a-z0-9_-]*)\]|\[
 
 
 def math_text(s):
+    unknown = sorted(set(re.findall(r"\\([a-zA-Z]+)", s)) - COMMANDS)
+    check(not unknown, "Unsupported math command(s): " + ", ".join(unknown)[:160])
     check(re.fullmatch(r"[a-zA-Z0-9.,:+*/;! =<>()[\]{}|\\^_'?-]+", s) and "^^" not in s
-          and not re.search(r"\\(?![A-Za-z{},!;:| ])", s) and
-          all(x in COMMANDS for x in re.findall(r"\\([a-zA-Z]+)", s)), "Unsupported math command or character")
+          and not re.search(r"\\(?![A-Za-z{},!;:| ])", s), "Unsupported math character")
     depth = 0
     for ch in re.sub(r"\\[{}]", "", s):
         depth += int(ch == "{") - int(ch == "}")
