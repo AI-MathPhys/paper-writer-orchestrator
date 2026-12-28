@@ -10,16 +10,19 @@ import tempfile
 import time
 
 from . import embedded, policy
-from .common import Stop, check, clean_env, manifest, write
+from .common import Stop, check, clean_env, manifest, read, write
 
 SKILLS = Path(__file__).resolve().parents[1] / "skills"
 PANEL = ("novelty", "theory", "empirical")
 ROLES = ("engineer", "outline", "literature", "writer", *PANEL, "chair")
-FOCUSED = ("section", "reader", "alignment", "explorer", "story-pitch", "story-probe", "triage", "formalizer",
+AUTOMATIC = ("study-design", "study-code", "study-audit")
+FOCUSED = (*AUTOMATIC, "study-correction", "research-plan", "research-review", "research-panel",
+           "section", "reader", "alignment", "explorer", "story-pitch", "story-probe", "triage", "formalizer",
            "figure-director", "figure-maker", "figure-reviewer", "experimenter", "experiment-plan",
            "risk", "math", "branch", "synthesis", "applications", "application-review",
            "questioner", "investigator", "benchmark-code", "confirmation-review", "intake", "polish")
-RESEARCH = {"applications", "application-review", "branch", "synthesis", "explorer", "story-pitch", "story-probe", "triage",
+RESEARCH = {*AUTOMATIC, "study-correction", "research-plan", "research-review", "research-panel",
+            "applications", "application-review", "branch", "synthesis", "explorer", "story-pitch", "story-probe", "triage",
             "questioner", "investigator", "benchmark-code", "confirmation-review", "intake",
             "experiment-plan", "experimenter", "engineer", "literature", "storyline",
             "novelty", "empirical", "theory", "chair", "risk", "math"}
@@ -112,6 +115,18 @@ def invoke(provider, prompt, cwd, retry=False, timeout=900):
         time.sleep(random.randint(900, 1800))
 
 
+def _compact_chair(work, context):
+    """Keep the raw study, manuscript and all reviews when derived indexes crowd the packet."""
+    metrics = work / "evidence/metrics.json"
+    if not metrics.is_file() or not (work / "evidence/raw").is_dir():
+        return
+    labels = {key: item["label"] for key, item in read(metrics).items()}
+    write(work / "evidence/metric-labels.json", json.dumps(labels, ensure_ascii=False))
+    metrics.unlink()
+    (work / "paper/bindings.json").unlink(missing_ok=True)
+    write(work / "task.json", json.dumps(context, ensure_ascii=False, separators=(",", ":")))
+
+
 def ask(role, source, context, provider, retry=False, *, images=()):
     """No transcript sharing. Panel members never receive private planning context."""
     check(role in (*ROLES, *FOCUSED, "storyline"), "Unknown role")
@@ -136,6 +151,8 @@ def ask(role, source, context, provider, retry=False, *, images=()):
     skill += "\n" + (SKILLS / "paper-scope.md").read_text(encoding="utf-8")
     if role in RESEARCH:
         skill += "\n" + (SKILLS / "research-data.md").read_text(encoding="utf-8")
+    if role in ("study-design", "research-panel") and context.get("breadth"):
+        skill += "\n" + (SKILLS / "research-breadth.md").read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory(prefix="pwo-") as temp:
         work = Path(temp)
         if role == "section":
@@ -153,7 +170,9 @@ def ask(role, source, context, provider, retry=False, *, images=()):
             (work / "paper/neurips_2026.sty").unlink(missing_ok=True)
         if role == "theory" and (source / "proofs").is_dir():
             shutil.copytree(source / "proofs", work / "proofs")
-        if context:
+        if role in ("study-design", "research-panel", "experiment-plan") and context.get("breadth"):
+            write(work / "task.json", json.dumps(context, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
+        elif context:
             write(work / "task.json", context)
         for number, path in enumerate(images, 1):
             check(path.suffix.lower() == ".png" and path.is_file(), "Expected rendered PNG")
@@ -166,6 +185,10 @@ def ask(role, source, context, provider, retry=False, *, images=()):
         # Do not rely on a nested CLI gaining shell access, especially on Windows.
         # Hand off exact files, never a writer's paraphrase or private chain of thought.
         text_files = [p for p in before if not p.endswith((".png", ".pdf"))]
+        if role == "chair" and sum((work / p).stat().st_size for p in text_files) > 240_000:
+            _compact_chair(work, context)
+            before = manifest(work)
+            text_files = [p for p in before if not p.endswith((".png", ".pdf"))]
         check(sum((work / name).stat().st_size for name in text_files) <= 240_000,
               "Use smaller evidence excerpts (240 kB maximum text per call)")
         packet = {p: (work / p).read_text(encoding="utf-8-sig") for p in text_files}

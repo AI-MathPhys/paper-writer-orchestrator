@@ -1,8 +1,11 @@
 """Look beyond the current domain. Only measured comparisons can justify a paper."""
+import re
+
 from . import ambition, branches, datasets
 from .common import check, slug, strings, write
 
 IDEAS = ("immediate", "current", "unexpected")
+BREADTH_GOAL = 24
 FIELDS = ("setting", "decision", "relevance", "prediction", "replay", "baseline", "metric", "failure")
 
 
@@ -21,6 +24,38 @@ def studies(config, results):
     return registry
 
 
+def _key(name):
+    return re.sub(r"[\W_]+", "", name.casefold())
+
+
+def proposed(history, ideas=None):
+    """Keep prior proposals visible across rounds, including focused application reviews."""
+    names = {}
+    for row in history:
+        app = row.get("applications", {})
+        for name in app.get("proposed_settings", []):
+            names[_key(name)] = name
+        for idea in app.get("ideas", {}).values():
+            names[_key(idea["setting"])] = idea["setting"]
+    for idea in (ideas or {}).values():
+        names[_key(idea["setting"])] = idea["setting"]
+    return list(names.values())
+
+
+def distinct(studies):
+    """Count applications conservatively when the same setting has multiple comparisons."""
+    groups = []
+    for study in studies.values():
+        name = _key(study["setting"])
+        group = _key(study["application"])
+        if name and group:
+            labels = {("setting", name), ("application", group)}
+            linked = [g for g in groups if g & labels]
+            groups = [g for g in groups if not g & labels]
+            groups.append(labels.union(*linked))
+    return len(groups)
+
+
 def validate_ideas(ideas, task):
     check(isinstance(ideas, dict) and set(ideas) == set(IDEAS), "Expected three application settings")
     for p in ideas.values():
@@ -28,12 +63,13 @@ def validate_ideas(ideas, task):
         check(strings(p["anchors"]) and p["anchors"] and set(p["anchors"]) <= task["results"].keys(),
               "Application lacks an observed motivation")
         branches.validate_data(p["data"], task["catalog"])
-    settings = {p["setting"].strip().casefold() for p in ideas.values()}
-    check(len(settings) == len(IDEAS), "Repeated application setting")
+    settings = {_key(p["setting"]) for p in ideas.values()}
+    check(all(settings) and len(settings) == len(IDEAS), "Repeated application setting")
+    seen = {_key(s) for s in task.get("proposed_settings", [])}
     if task["previous"]:
         previous = task["previous"]["ideas"].values()
-        check(settings - {p["setting"].strip().casefold() for p in previous},
-              "Explore at least one new application setting")
+        seen.update(_key(p["setting"]) for p in previous)
+    check(settings - seen, "Explore at least one new application setting outside the full history")
 
 
 def validate_review(review, registry):
@@ -48,7 +84,8 @@ def validate_review(review, registry):
     check(isinstance(evidence, dict) and evidence.keys() == registry.keys(),
           "Review exactly the registered application studies")
     for item in evidence.values():
-        ambition.validate(item, ("why", "fit"), (), 100)
+        ambition.validate(item, ("why", "fit", "application"), (), 100)
+        slug(item["application"])
         check(item["fit"] in ("FIT", "GAP"), "Invalid application assessment")
     check(review["breadth"] in ("THIN", "STRONG"), "Missing assessment of application depth")
 
@@ -62,7 +99,8 @@ def plan(root, config, packet, history, ask, key, live):
         check(not registered.keys() & additional.keys(), "Use distinct confirmation study names")
         config = dict(config, application_studies={**registered, **additional},
                       metrics=dict.fromkeys(packet["results"]))
-    task.update(catalog=datasets.catalog(config), studies=studies(config, packet["results"]),
+    task.update(proposed_settings=proposed(history), breadth_goal=BREADTH_GOAL,
+                catalog=datasets.catalog(config), studies=studies(config, packet["results"]),
                 sources=config.get("application_sources", []), previous=None)
     check(strings(task["sources"]), "Application sources must be public descriptions")
     prior = history[-1].get("applications") if history else None
@@ -73,9 +111,11 @@ def plan(root, config, packet, history, ask, key, live):
     review = branches._cached(folder, key, "application-review", dict(task, proposals=ideas),
                               "application-review", ask, lambda r: validate_review(r, task["studies"]))
     selected = {c["role"]: ideas[k] for k, c in review["choices"].items() if c["role"] != "PARK"}
-    accepted = {k: task["studies"][k] for k, e in review["evidence"].items() if e["fit"] == "FIT"}
-    ready = review["breadth"] == "STRONG" and len(accepted) >= 2
+    accepted = {k: dict(task["studies"][k], application=e["application"])
+                for k, e in review["evidence"].items() if e["fit"] == "FIT"}
+    ready = review["breadth"] == "STRONG" and distinct(accepted) >= 2
     return dict(ideas=ideas, review=review, selected=selected, accepted=accepted, ready=ready,
+                proposed_settings=proposed(history, ideas),
                 studies=task["studies"],
                 downloads=datasets.requested(config, selected, live))
 
@@ -90,7 +130,8 @@ def directions(app):
 def guard(app, decision):
     if decision["verdict"] != "ADVANCE" or app["ready"]:
         return
-    decision["guards"].append("Real-world evidence needs more depth. " + app["review"]["next"])
+    decision["guards"].append("Two distinct, complementary real applications need measured support. "
+                              + app["review"]["next"])
     primary = app["selected"].get("PRIMARY")
     decision.update(stop=None, verdict="NEEDS_EVIDENCE" if primary else "EXPLORE")
     if primary:
@@ -102,7 +143,10 @@ def guard(app, decision):
 
 def publish(folder, app, results):
     review = app["review"]
-    lines = ["# Real-world applications", "", review["story"], "", "## Next investigation", "",
+    lines = ["# Real-world applications", "", review["story"], "",
+             f"Proposed settings across rounds · {len(app['proposed_settings'])}. "
+             f"Distinct applications with accepted measurements · {distinct(app['accepted'])}.",
+             "", "## Next investigation", "",
              review["next"], "", "## Measured comparisons", "",
              "Application evidence is sufficient for drafting." if app["ready"] else
              "Application evidence still needs work before drafting.", ""]
@@ -111,7 +155,7 @@ def publish(folder, app, results):
     for name, rating in review["evidence"].items():
         s = app["studies"][name]
         values = " vs ".join(f"{results[s[k]][0]} = {results[s[k]][1]}" for k in ("outcome","baseline"))
-        lines += [f"**{name} · {rating['fit']}**", "", s["decision"], "", values, "",
+        lines += [f"**{name} · {rating['application']} · {rating['fit']}**", "", s["decision"], "", values, "",
                   rating["why"], "", "Source · " + s["source"], ""]
     lines += ["", "## Proposed studies", "",
               "These are research hypotheses. Verify the source and available fields before use.", ""]
@@ -143,7 +187,8 @@ def fixture(role, task):
                     choices=dict(immediate=dict(role="PRIMARY", why="Recorded journeys support a replay."),
                                  current=dict(role="CONTRAST", why="A different type of shared outcome."),
                                  unexpected=dict(role="PARK", why="The action labels need verification.")),
-                    evidence={k: dict(fit="FIT", why="Scripted comparison.") for k in task["studies"]},
+                    evidence={k: dict(application="demo_" + str(i), fit="FIT", why="Scripted comparison.")
+                              for i, k in enumerate(task["studies"])},
                     breadth="STRONG" if len(task["studies"]) >= 2 else "THIN")
     previous = task.get("previous")
     alternate = previous and previous["ideas"]["unexpected"]["setting"] == "Transit connections"
@@ -154,6 +199,8 @@ def fixture(role, task):
                 (("Delivery dispatch", "Choose a depot before assigning stops.", "Amazon routing challenge",
                   "Closest depot") if alternate else
                  ("Transit connections", "Decide where to board.", "Public GTFS logs", "Earliest arrival"))]
+    if all(s in task.get("proposed_settings", []) for s, *_ in settings):
+        settings[-1] = (f"Fixture use case {len(task['proposed_settings'])}", *settings[-1][1:])
     return {k: dict(setting=s, decision=d, relevance="Decide sooner when planning time is scarce.",
                     prediction="Shared destinations could reduce the number of evaluations.",
                     replay="Replay held-out tasks, hiding outcomes until selected.", baseline=b,

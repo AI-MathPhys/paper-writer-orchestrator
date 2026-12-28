@@ -1,0 +1,177 @@
+"""Journal profile tests. Models are scripted. The optional toolchain tests run real compilers."""
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+from copy import deepcopy
+
+from pwo import __main__ as cli, cycle, mathphys, editorial, policy
+from pwo.common import Stop, read, write
+from pwo.mathphys import engine, example, lean, render, research, writing
+
+
+class Contracts(unittest.TestCase):
+    def test_unmarked_projects_keep_ml_defaults(self):
+        self.assertFalse(mathphys.selected(cycle.SAMPLE))
+        self.assertEqual(editorial.MAIN, ["Introduction","Methods","Experiments","Discussion"])
+        self.assertEqual((policy.MIN_PAGES,policy.MAX_PAGES),(9,10))
+
+    def test_graph_edit_invalidates_child(self):
+        prior = research.graph(example.CLAIMS)
+        update = deepcopy(example.CLAIMS[::-1])
+        update[-1]["statement"] += " Additional hypothesis."
+        changed = research.graph(update)
+        self.assertEqual(list(changed), ["step","pair"])
+        self.assertNotEqual(prior["pair"]["revision"],changed["pair"]["revision"])
+
+    def test_unknown_circular_speculative_and_incomplete_claims(self):
+        for changes in (dict(depends=["ghost"]),dict(depends=["pair"]),dict(kind="conjecture",proof=""),
+                        dict(proof=""),dict(id="pair")):
+            with self.subTest(changes=changes), self.assertRaises(Stop):
+                research.graph([dict(example.CLAIMS[0],**changes),example.CLAIMS[1]])
+
+    def test_outline_variable_order_and_coverage(self):
+        plan = example.answer("outline", {})
+        graph = research.graph(example.CLAIMS)
+        writing.validate_plan(plan,graph)
+        plan["sections"].reverse()
+        with self.assertRaises(Stop):
+            writing.validate_plan(plan,graph)
+        plan.update(sections=[dict(heading="Proof",purpose="Direct",claims=["step","pair"])], conclusion=False)
+        writing.validate_plan(plan,graph)
+        plan["sections"][0]["claims"].pop()
+        with self.assertRaises(Stop):
+            writing.validate_plan(plan,graph)
+
+    def test_prompt_isolation(self):
+        for venue in engine.VENUES:
+            for kind in engine.WRITERS:
+                rules = engine.guidelines(venue,"review",kind)
+                self.assertIn("How is the flow?", rules)
+                self.assertNotIn("NeurIPS",rules)
+        self.assertNotEqual(engine.guidelines("CMP","outline"),engine.guidelines("ATMP","outline"))
+
+    def test_injection_and_missing_evidence(self):
+        for text in [r"$\input{x}$",r"$x^^41$",r"$x}{z$",r"$\write18{bad}$","$broken", "[@missing]", "[[unknown]]"]:
+            with self.assertRaises(Stop):
+                render.text(text,{}, {},[])
+        self.assertIn(r"\textbackslash", render.text(r"\input{test}",{}, {},[]))
+        self.assertEqual(render.text(r"$\nabla f$", {},{},[]), r"$\nabla f$")
+        for term in ("by sorry","rfl\n#eval 3","sorryAx --", "native_decide", "rfl /-x-/"):
+            with self.assertRaises(Stop):
+                lean.expression(term)
+
+    def test_geometric_figure(self):
+        scene = example.answer("figure",dict(job={"section":2}))
+        self.assertIn("controls", render.diagram(scene,1,str))
+        scene["paths"][0]["points"][0][0] = "arbitrary code"
+        with self.assertRaises(Stop):
+            render.diagram(scene,1,str)
+
+    def test_imported_sections(self):
+        s = r"\begin{abstract}Summary.\end{abstract}\section{Introduction}Question.\section{Proof}Argument.\section{Outlook}Implication."
+        parts = writing.split_existing(s)
+        self.assertEqual([p[0] for p in parts],["abstract","introduction","mathematics","conclusion"])
+        self.assertNotIn("Question",parts[2][2])
+
+
+class Journal(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve() / "paper"
+        argv = ["pwo","init",str(self.root),"--profile","mathematical-physics","--venue","cmp","--example"]
+        with patch("sys.argv",argv):
+            self.assertEqual(cli.main(),0)
+
+    def test_lean_off_review_and_handoff(self):
+        with patch.object(lean,"verify",side_effect=AssertionError), patch.object(cycle,"run",side_effect=AssertionError):
+            with patch("sys.argv",["pwo","explore",str(self.root),"--no-lean"]):
+                self.assertEqual(cli.main(),0)
+            self.assertFalse((self.root/"formalization").exists())
+            with patch.object(research,"explore",side_effect=AssertionError):
+                handoff = mathphys.run(self.root,"consolidate",no_lean=True)
+            self.assertEqual(handoff["verdict"], "CONSOLIDATED")
+            self.assertEqual(handoff["formalization"],"off")
+            cli.verify(self.root, "0002")
+
+    def test_objection_reopens_research(self):
+        called = []
+        reviewed = []
+        original = example.answer
+        def scripted(role,task):
+            if role == "synthesis":
+                called.append(task["objections"])
+            result = original(role,task)
+            if role == "audit" and task["lens"] == "physics":
+                reviewed.append(task["challenges"])
+            if role == "audit" and task["lens"]=="physics" and len(called)==1:
+                result.update(verdict="RESEARCH",tasks=["Test the limiting case."])
+            return result
+        with patch.object(example, "answer", side_effect=scripted):
+            status = mathphys.run(self.root,"explore",no_lean=True,rounds=2)
+        self.assertEqual(called,[[],["Test the limiting case."]])
+        self.assertEqual(reviewed, called)
+        self.assertEqual(status["verdict"],"SCREENED")
+
+    def test_unverified_blocks_child(self):
+        sess = engine.Session(self.root,read(self.root/"project.json"),self.root/"work")
+        original = example.answer
+        def mismatch(role,p):
+            return dict(exact=False,reason="Missing domain") if role=="equivalence" else original(role,p)
+        with patch.object(example,"answer",side_effect=mismatch), patch.object(lean,"compile_terms",return_value={"mp_step":[]}):
+            result = lean.verify(sess,research.graph(example.CLAIMS),self.root/"work/check")
+        self.assertEqual(result["pending"], ["step","pair"])
+        self.assertEqual(result["claims"]["pair"]["status"],"blocked")
+
+    def test_lean_error_keeps_draft_closed(self):
+        with patch.object(lean, "compile_terms",side_effect=Stop("bad type")), patch.object(writing,"build",side_effect=AssertionError):
+            self.assertEqual(mathphys.run(self.root)["verdict"],"LEAN_PENDING")
+
+    def test_readers_see_only_opening_and_one_part(self):
+        original = example.answer
+        seen = []
+        def respond(role, task):
+            if role == "reader":
+                self.assertEqual(set(task), {"title", "abstract", "introduction"})
+            if role == "review":
+                self.assertNotIn("documents", task)
+                self.assertEqual(set(task["claims"]), set(task["section"]["claims"]))
+                seen.append(task["target"])
+            return original(role, task)
+        sess = engine.Session(self.root,read(self.root/"project.json"),self.root/"work")
+        with patch.object(example, "answer", side_effect=respond), patch.object(render, "compile_paper",return_value=[]):
+            writing.build(sess,dict(references={}),"Question",research.graph(example.CLAIMS),self.root/"work/p",[])
+        self.assertEqual(set(seen), {"abstract","introduction","math-1","math-2","conclusion"})
+
+    def test_bad_prerequisite_behind_definition(self):
+        assumption = dict(id="guess",kind="heuristic",proof="",statement="An intuition",depends=[])
+        definition = dict(id="step",kind="definition",proof="",statement="Conditional object",depends=["guess"])
+        with self.assertRaisesRegex(Stop,"Unproved"):
+            research.graph([assumption,definition,example.CLAIMS[1]])
+
+    @unittest.skipUnless(os.getenv("PWO_TEX_TEST"),"Requires MiKTeX and Poppler")
+    def test_atmp_persistent_off_real_render(self):
+        cfg = read(self.root/"project.json")
+        cfg.update(venue="ATMP",formalization="off")
+        write(self.root/"project.json",cfg)
+        with patch.object(lean,"verify",side_effect=AssertionError):
+            s = mathphys.run(self.root)
+        out = Path(s["output"])/"manuscript"
+        self.assertEqual(s["verdict"],"EXAMPLE")
+        self.assertFalse((self.root/"formalization").exists())
+        self.assertTrue((out/"paper/main.pdf").is_file())
+        self.assertEqual(len(read(out/"article.json")["figures"]),2)
+        self.assertIn("math-2",read(out/"reviews.json"))
+        self.assertTrue((out/"paper/figure-2.png").is_file())
+        self.assertNotIn("neurips",(out/"paper/main.tex").read_text(encoding="utf8").lower())
+        cli.verify(self.root,None)
+
+    @unittest.skipUnless(os.getenv("PWO_MP_LEAN_TEST"), "Requires pinned Lean")
+    def test_real_kernel_repair(self):
+        result = mathphys.run(self.root,"consolidate")
+        ledger = read(Path(result["output"])/"lean/coverage.json")
+        self.assertFalse(ledger["pending"])
+        self.assertEqual(len(ledger["claims"]["pair"]["attempts"]),1)
+        self.assertEqual(ledger["claims"]["pair"]["status"], "verified")

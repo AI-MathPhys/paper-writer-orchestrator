@@ -18,4 +18,4 @@ Return a single JSON object. Use one precise sentence for each field except the 
 
 If an exploration handoff is present, distinguish demonstrated insights from reviewer pitches. Keep the strongest supported throughline and explain the revealing limitation. Do not present an untested pitch, parked project, oral aspiration or reviewer judgment as a contribution.
 
-Use the measured application_studies to explain which practical decision changes and where the theory stops transferring. Retain null results, distinguish archive replays from deployment and connect the applications through one substantive prediction.
+Use the measured application_studies to explain which practical decision changes and where the theory stops transferring. Connect at least two distinct real applications through one substantive prediction when the evidence allows it. Each should teach the reader something different about what the formalization makes possible. Retain null results and distinguish archive replays from deployment. Identify further applications and diagnostic tests that extend the argument in the supplement. Never infer the strongest story from effect size alone.

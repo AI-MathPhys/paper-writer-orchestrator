@@ -151,6 +151,12 @@ def _round(root, config, history, head, leads, prior):
         specs[new] = leads[new]
     metrics = evidence.extract(root / "inputs", specs) if specs else {}
     confirmation = prior.get("consolidation", {})
+    research = prior.get("research", {})
+    if research:
+        check(not research["measurements"].keys() & (metrics.keys() | leads.keys()),
+              "Repeated research measurement")
+        metrics.update(research["measurements"])
+        prior = dict(prior, research={k: v for k, v in research.items() if k != "measurements"})
     extra = confirmation.get("measurements", {})
     check(not extra.keys() & (metrics.keys() | leads.keys()), "Repeated confirmation measurement")
     metrics.update(extra)
@@ -204,7 +210,7 @@ def _publish(folder, history, mode, campaign):
 
 
 def screen(root, config, mode, providers, prior, rounds=3, retry=False, applications_only=False):
-    check(1 <= rounds <= 8, "Choose 1 to 8 exploration rounds")
+    check(1 <= rounds <= 24, "Choose 1 to 24 exploration rounds")
     cfg = config.get("exploration", {})
     head = cfg.get("headline", list(config["metrics"]))
     leads = cfg.get("leads", {})

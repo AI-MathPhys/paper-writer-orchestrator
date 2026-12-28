@@ -1,0 +1,216 @@
+"""Journal profile dispatch. Unmarked workspaces always retain the ML lifecycle."""
+import json
+from pathlib import Path
+import tempfile
+import uuid
+
+from .. import cycle, evidence, ingest
+from ..common import check, git, manifest, nonempty, read, write
+from ..formal import fingerprint
+from .engine import PROFILE, VENUES, Session
+
+
+def selected(root):
+    path = root / "project.json"
+    return path.is_file() and read(path).get("profile") == PROFILE
+
+
+def initialize(args):
+    root = args.root.resolve()
+    if not selected(root):
+        check(not root.exists() and args.venue in VENUES, "Choose a new workspace and --venue CMP or ATMP")
+        check(not args.example or not (args.idea or args.source or args.live), "Example requires no other sources")
+        idea = "How does a conserved observable behave under a sequence of updates?" if args.example else args.idea
+        root.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=root.parent) as temp:
+            stage = Path(temp) / "project"
+            index = ingest.collect(stage, args.source, idea)
+            write(stage / "intake/sources.json", index)
+            write(stage / "references.lock.json", index["references"])
+            write(stage / "project.json", dict(profile=PROFILE, venue=args.venue, example=args.example,
+                  formalization=args.formalization or "full", references=index["references"]))
+            write(stage / ".gitignore", ".running\n*.tmp\nformalization/\nwork/\n")
+            write(stage / ".gitattributes", "* -text\n")
+            git(stage, "init", "--initial-branch=main")
+            git(stage, "add", ".")
+            git(stage, "commit", "-m", "Initialize mathematical physics project")
+            stage.rename(root)
+    else:
+        check(args.command == "intake" and not (args.profile == "machine-learning" or args.venue
+              or args.source or args.idea or args.formalization or args.example), "Reuse with intake and no new sources")
+    print("Initialized", root)
+    if args.live:
+        result = run(root, "intake", live=True, codex_only=args.codex_only, allow_agy=args.allow_agy,
+                     assess_only=args.assess_only, goal=args.goal)
+        print(result["verdict"], result["output"])
+
+
+def sources(root, config, opts):
+    refs = config["references"]
+    if refs:
+        locked = ({k: evidence.resolve(v["id"]) for k,v in refs.items()} if opts.get("refresh")
+                  else read(root / "references.lock.json"))
+        evidence.references(refs, locked)
+    packet = dict(references=refs, documents={})
+    records = read(root / "intake/sources.json")["artifacts"]
+    budget = 56000 // len(records)
+    for key, item in records.items():
+        file = (root / "inputs" / item["file"]).resolve()
+        check(file.parent == root / "inputs", "Source outside inputs")
+        content = file.read_text(encoding="utf-8-sig")
+        if len(content) > budget:
+            content = content[:budget//2] + "\n[Excerpt, middle omitted]\n" + content[-budget//2:]
+        packet["documents"][key] = content
+    if opts.get("discover"):
+        check(nonempty(config.get("public_query")), "Set an explicitly public literature query in project.json")
+        packet["literature_leads_only"] = evidence.discover(config["public_query"])
+    return packet
+
+
+def run(root, command="run", **opts):
+    from . import research, writing, lean
+    root = root.resolve()
+    config = read(root / "project.json")
+    check(config["profile"] == PROFILE and config["venue"] in VENUES
+          and config["formalization"] in ("full", "off"), "Invalid mathematical physics profile")
+    check(command in ("intake", "explore", "consolidate", "run", "iterate"), "Use explore for mathematical investigations")
+    check(not (opts.get("full") or opts.get("local_runners") or opts.get("batch_size")),
+          "ML triage bypass, local research runners and benchmark batching do not apply here")
+    rounds = opts.get("rounds", 3)
+    check(1 <= rounds <= 24, "Choose 1 to 24 rounds")
+    if opts.get("no_lean"):
+        config["formalization"] = "off"
+    with cycle.lock(root):
+        check(not git(root, "diff", "--cached", "--name-only"), "Existing staged files")
+        state = root / "state.json"
+        previous = read(state)["last"] if state.exists() else {}
+        mode = dict(live=bool(opts.get("live")), codex_only=bool(opts.get("codex_only")))
+        def signature():
+            return fingerprint([config, mode, manifest(root / "inputs"), read(root / "intake/sources.json"),
+                                read(root / "references.lock.json"), read(root / "project.json")])
+        stamp = signature()
+        prior = previous if previous.get("signature") == stamp else {}
+        number = int(previous.get("cycle", 0)) + 1
+        code = f"{number:04d}"
+        settings = {k:v for k,v in opts.items() if k not in ("resume", "retry")}
+        workspace = root / "work" / code / fingerprint([stamp, command, settings])[:16]
+        session = Session(root, config, workspace, **mode, allow_agy=opts.get("allow_agy"), retry=opts.get("retry"))
+        packet = sources(root, config, opts)
+        assessment = session.ask("intake", packet)
+        check(assessment["route"] in ("explore", "consolidate", "write") and nonempty(assessment["question"]),
+              "Invalid mathematical intake")
+        packet["question"] = assessment["question"]
+        write(root / "intake/assessment.json", assessment)
+        if opts.get("assess_only") or opts.get("goal") == "plan":
+            return dict(verdict="ASSESSED", output=str(root / "intake/assessment.json"))
+        if command == "intake":
+            command = {"write":"run"}.get(assessment["route"], assessment["route"])
+            if opts.get("goal") in ("explore", "consolidate"):
+                command = opts["goal"]
+        if opts.get("review_only") or opts.get("goal") in ("polish", "finalize"):
+            return writing.review_existing(session, packet)
+        if command == "iterate":
+            check(prior and opts.get("autonomous"), "Use iterate --autonomous with a prior journal cycle")
+        folder = root / "cycles" / code
+        check(not folder.exists(), "A cycle with this ID already exists")
+        snap = workspace / "snapshot"
+        if snap.exists():
+            # Keep partial files for diagnosis. Reuse only input-bound role receipts.
+            snap.rename(workspace / ("interrupted-" + uuid.uuid4().hex))
+        write(snap / "config.json", config)
+        write(snap / "sources.json", packet)
+        write(snap / "intake.json", assessment)
+        feedback = prior.get("tasks", [])
+        history = prior.get("history", [])
+        last = prior.get("synthesis")
+        mature = assessment["route"] != "explore" and not feedback
+        verdict = "EXPLORE"
+        for idx in range(1, rounds + 1):
+            rnd = snap / f"round-{idx}"
+            repeat = idx == 1 and last and prior["verdict"] in ("CONSOLIDATED", "REVISE", "LEAN_PENDING", "SCREENED")
+            if repeat and command in ("run", "consolidate"):
+                claims = research.graph(last["claims"])
+                write(rnd / "synthesis.json", last)
+                write(rnd / "graph.json", claims)
+            else:
+                context = dict(packet, past_directions=history)
+                last, claims = research.explore(session, context, rnd, last, feedback,
+                    opts.get("experiments") or opts.get("autonomous"), mature and idx == 1)
+                history = (history + [dict(thesis=last["thesis"], selection=last["selection"],
+                                           deferred=last["deferred"], next=last["next"])])[-24:]
+            pending = []
+            if config["formalization"] == "full" and claims:
+                coverage = lean.verify(session, claims, rnd / "lean")
+                pending = coverage["pending"]
+            if not last["ready"]:
+                verdict, feedback = "EXPLORE", [last["next"]]
+                continue
+            scientific = dict(packet, challenges=feedback, diagnostics=last.get("diagnostics", {}))
+            reports = research.audit(session, scientific, claims, rnd)
+            issues = [task for r in reports.values() for task in r["tasks"]]
+            if issues:
+                verdict, feedback = "EXPLORE", issues
+                continue
+            if pending:
+                verdict, feedback = "LEAN_PENDING", ["Resolve formalization of " + k for k in pending]
+                break
+            if command in ("explore", "consolidate", "iterate"):
+                verdict = "CONSOLIDATED" if command == "consolidate" else "SCREENED"
+                feedback = []
+                break
+            output = rnd / "manuscript"
+            article, edits = writing.build(session, scientific, last["thesis"], claims, output, feedback)
+            final = research.audit(session, scientific, claims, output, article)
+            feedback = edits + [task for r in final.values() for task in r["tasks"]]
+            if any(r["verdict"] == "RESEARCH" for r in final.values()):
+                verdict = "EXPLORE"
+                continue
+            if session.mode == "mixed" and not read(output / "paper/citations.json"):
+                feedback.append("Register, verify and cite the relevant literature.")
+            elif session.mode == "mixed" and not opts.get("refresh"):
+                feedback.append("Refresh the reference metadata before the final author review.")
+            if read(output / "paper/layout.json")["overfull"]:
+                feedback.append("Resolve overfull material in the rendered article.")
+            verdict = ("REVISE" if feedback else "READY_FOR_AUTHOR_REVIEW" if session.mode == "mixed"
+                       else "EXAMPLE" if session.mode == "example" else "ADVISORY_ONLY")
+            break
+        check(signature() == stamp, "Project inputs changed during the cycle")
+        last_run = dict(cycle=code, signature=stamp, verdict=verdict, round=idx, history=history,
+                        tasks=feedback, synthesis=last, mode=session.mode, formalization=config["formalization"])
+        write(snap / "decision.json", last_run)
+        folder.mkdir(parents=True)
+        snap.rename(folder / "snapshot")
+        write(folder / "gates.json", dict(sha256=manifest(folder / "snapshot")))
+        write(state, dict(last=last_run))
+        commit = cycle.commit(root, "Record journal cycle " + code, "cycles/" + code, "state.json",
+                              "project.json", "inputs", "references.lock.json")
+        git(root, "tag", "cycle-" + code + "-rc1", commit)
+        return dict(last_run, output=str(folder / "snapshot" / f"round-{idx}"))
+
+
+def feedback(root, args):
+    from .writing import reviewed
+    check(not args.draft, "Use run --review-only with an imported journal draft")
+    code = args.cycle or read(root/"state.json")["last"]["cycle"]
+    check(code.isdecimal(), "Invalid cycle")
+    folder = root / "cycles" / code
+    snap = folder / "snapshot"
+    check(read(folder/"gates.json")["sha256"] == manifest(snap), "Changed snapshot")
+    output = snap / ("round-" + str(read(snap / "decision.json")["round"])) / "manuscript"
+    check((output/"targets.json").is_file(), "This cycle did not reach writing")
+    targets = read(output / "targets.json")
+    key = args.section
+    if not key:
+        print(", ".join(targets))
+        return
+    check(key in targets, "Unknown review target")
+    if args.live:
+        config = read(snap / "config.json")
+        with tempfile.TemporaryDirectory() as temp:
+            sess = Session(root, config, Path(temp), live=True, codex_only=args.codex_only, allow_agy=args.allow_agy)
+            image = output / "paper" / (key + ".png") if key.startswith("figure-") else None
+            role = "figure-review" if image else "alignment" if key == "alignment" else "review"
+            row = reviewed(sess.ask(role, targets[key], image=image))
+    else:
+        row = read(output / "reviews.json")[key]
+    print(json.dumps(row, indent=2))

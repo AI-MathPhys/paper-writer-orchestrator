@@ -18,7 +18,7 @@ MARK = re.compile(r"\{\{([a-z][a-z0-9_-]*)\}\}|\[@([a-z][a-z0-9_-]*)\]|\[\[(figu
 MATH = set(("alpha beta gamma delta epsilon varepsilon eta theta lambda mu nu pi rho sigma tau "
             "phi psi omega Delta Sigma Phi Psi Omega sqrt frac sum prod min max inf sup log exp "
             "le leq ge geq ne neq pm cdot times to in subset subseteq forall exists mathbb "
-            "mathrm mathcal text left right mid approx infty").split())
+            "mathrm mathcal text left right mid approx infty quad Rightarrow").split())
 
 
 def escape(text):
@@ -32,7 +32,7 @@ def formula(eq):
                                      "×": r"\times ", "±": r"\pm ", "∞": r"\infty "}))
     eq = re.sub(r"(?<![\\\w])(max|min)\s*\{([^{}]*\|[^{}]*)\}",
                 lambda m: "\\" + m[1] + r"\{" + m[2] + r"\}", eq)
-    check(re.fullmatch(r"[A-Za-z0-9 +/*=<>.,:()|^_{}\[\]\\-]+", eq)
+    check(re.fullmatch(r"[A-Za-z0-9 +/*=<>.,:;()|^_{}\[\]\\-]+", eq)
           and all(x in MATH for x in re.findall(r"\\([A-Za-z]+)", eq))
           and not re.search(r"\\(?![A-Za-z{}])|\^\^", eq), "Unsupported formula")
     depth = 0

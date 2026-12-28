@@ -60,6 +60,22 @@ def validate(scene, job, metrics):
     check(used == set(job["keys"]), "Use all assigned measurement keys")
 
 
+def axis_ticks(vals):
+    """Make equality visible for signed contrasts, even with a very short tail."""
+    lo, hi = min(0, min(vals)), max(0, max(vals))
+    if lo < 0 < hi:
+        extent = max(-lo, hi)
+        step = 10 ** (math.floor(math.log10(extent)) - 1)
+        bound = lambda x: math.ceil(max(x, extent / 3) / step) * step
+        return [-bound(-lo), 0, bound(hi)]
+    if hi == lo:
+        hi = 1
+    if lo == 0 and hi >= 1000:
+        step = 10 ** math.floor(math.log10(hi))
+        hi = math.ceil(hi / step) * step
+    return [lo, (hi+lo)/2, hi]
+
+
 def draw(scene, job, metrics, directory):
     validate(scene, job, metrics)
     with LOCK:
@@ -132,20 +148,20 @@ def _render(scene, job, metrics, directory):
         series = p["rows"]
         peers = [s for other in panels if other["unit"] == p["unit"] for s in other["rows"]]
         vals = [n for row in peers for n in values(row)]
-        lo = min(0, min(vals))
-        hi = max(0, max(vals))
-        if hi == lo:
-            hi = lo+1
+        ticks = axis_ticks(vals)
+        lo, _, hi = ticks
         left = x + max(measure(r["label"]) for r in series) + 15
         right = x + w - 17 - max(measure(value_label(r)) for r in series)
         check(right-left > 64, "Shorten row labels or reduce numeric precision in the source")
         def scale(v):
             return left + (v-lo)/(hi-lo)*(right-left)
-        ticks = [lo, (hi+lo)/2, hi]
-        labels = [format(v, ".3g") for v in ticks]
-        check(max(map(measure, labels)) < (right-left)/2-3, "Shorten labels or rescale units")
+        labels = [str(int(v)) if 1000 <= abs(v) < 100000 and v == int(v) else format(v, ".3g")
+                  for v in ticks]
+        check(all((measure(labels[j])+measure(labels[j+1]))/2 + 3 <
+                  scale(ticks[j+1])-scale(ticks[j]) for j in (0, 1)), "Shorten labels or rescale units")
         for t, name in zip(ticks, labels):
-            ax.plot([scale(t)]*2, [y+29, y+100], color=EDGE if t == 0 else BAND, lw=.8)
+            color = MUTED if lo < 0 < hi and t == 0 else EDGE if t == 0 else BAND
+            ax.plot([scale(t)]*2, [y+29, y+100], color=color, lw=.8)
             label(scale(t), y+110, name, (right-left)/2, color=MUTED)
         label(x+w/2, y+130, p["unit"], w-12, bold=True)
         for i, row in enumerate(series):
@@ -159,11 +175,13 @@ def _render(scene, job, metrics, directory):
             if p["kind"] == "bar":
                 ax.add_patch(Rectangle((scale(0), cy-4), cx-scale(0), 8, color=color, lw=0, zorder=3))
             else:
+                size = 6
                 if p["kind"] == "interval":
                     a, _, b = map(scale, values(row))
+                    size = min(5, max(2.7, (b-a)*.36))
                     ax.plot([a, b], [cy]*2, color=color, lw=1.3, marker="|", markersize=6)
-                ax.plot(cx, cy, marker=MARKERS.get(row.get("marker"), mark), ms=6,
-                        mec="white", mew=.7, color=color, zorder=4)
+                ax.plot(cx, cy, marker=MARKERS.get(row.get("marker"), mark), ms=size,
+                        mec="white", mew=min(.7, size/8), color=color, zorder=4)
 
     for index, p in enumerate(panels):
         x, y = (index % cols)*(tile+GAP), (index//cols)*(height+GAP)

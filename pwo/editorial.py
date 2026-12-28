@@ -11,6 +11,7 @@ WRITING = Path(__file__).resolve().parents[1] / "writing"
 MAIN = ["Introduction", "Methods", "Experiments", "Discussion"]
 APPENDIX = ["Extended related work", "Extended theory", "Reproducibility"]
 REPRO = ["Data sources", "Preprocessing", "Quality control"]
+DISPLAY_KINDS = {"Graphical abstract", "Figures", "Supporting figure", "Tables"}
 
 
 def guide():
@@ -22,7 +23,13 @@ def rubric(text, heading):
     parts = re.split(r"^## (.+)$", text, flags=re.MULTILINE)
     rows = dict(zip(parts[1::2], parts[2::2]))
     check(heading in rows and rows[heading].strip(), f"Missing review rubric for {heading}")
-    return rows[heading].strip()
+    prompt = rows[heading].strip()
+    if heading not in DISPLAY_KINDS:
+        unit = "this finding" if heading == "Experiments" else f"this {heading.lower()} passage"
+        prompt += (f"\n\nHow is the flow of {unit}? How could it be improved? "
+                   "Give a specific transition and a concrete suggestion in flow.assessment "
+                   "and flow.improvement, including on PASS.")
+    return prompt
 
 
 def validate(draft):
@@ -68,12 +75,43 @@ def validate(draft):
             check(block is section or "subsections" not in block, "Use a single subsection level")
 
 
-def save_inputs(snapshot, draft, outline, displays, rules):
+def save_inputs(snapshot, draft, outline, displays, rules, studies=None):
     validate(draft)
     story = {k: outline[k] for k in ("question", "contribution", "visual")}
     check(all(nonempty(x) for x in story.values()), "Incomplete story")
-    write(snapshot / "editorial/input.json", dict(draft=draft, story=story, displays=displays))
+    spec = dict(draft=draft, story=story, displays=displays)
+    if studies is not None:
+        spec["application_studies"] = studies
+    write(snapshot / "editorial/input.json", spec)
     write(snapshot / "editorial/guide.json", rules)
+
+
+def scope_edits(spec):
+    """Check verifiable bindings. Leave the meaning of the prose to the reviewers."""
+    from .applications import distinct
+    edits = {}
+    methods, experiments = spec["draft"]["sections"][1:3]
+    prose = "\n".join(p for block in [methods, *methods.get("subsections", [])] for p in block["paragraphs"])
+    if re.search(r"\{\{[a-z][a-z0-9_-]*\}\}|\[\[(?:figure|table)", prose):
+        edits["methods"] = [dict(location="Methods", problem="Empirical evidence appears in the framework.",
+                                 action="Move measured results and experimental displays to Experiments.")]
+    if "application_studies" not in spec:
+        return edits
+    covered = {}
+    for i, finding in enumerate(experiments["subsections"], 1):
+        keys = set(re.findall(r"\{\{([a-z][a-z0-9_-]*)\}\}", "\n".join(finding["paragraphs"])))
+        for display in spec["displays"]:
+            if display["finding"] == i:
+                keys.update(display["keys"])
+        for name, study in spec["application_studies"].items():
+            if {study["outcome"], study["baseline"]} <= keys:
+                covered[name] = study
+    if distinct(covered) < 2:
+        edits["experiments"] = [dict(location="Experiments",
+            problem="Fewer than two distinct reviewed applications have a grounded main-text comparison.",
+            action="Show the method and baseline for each in its finding or main display. "
+                   "Request more evidence if needed.")]
+    return edits
 
 
 def supplement_target(items, rules, parts):
@@ -152,7 +190,11 @@ def targets(snapshot, draft=None):
     return items
 
 
-def validate_report(key, row):
+def needs_flow(item):
+    return item["task"]["kind"] not in DISPLAY_KINDS
+
+
+def validate_report(key, row, *, require_flow=False):
     check(isinstance(row, dict) and row.get("target") == key, f"Wrong review target for {key}")
     edits = row.get("edits")
     check(row.get("verdict") in ("PASS", "REVISE") and nonempty(row.get("takeaway"))
@@ -161,6 +203,12 @@ def validate_report(key, row):
     for edit in edits:
         check(isinstance(edit, dict) and all(nonempty(edit.get(k)) for k in
               ("location", "problem", "action")), f"Incomplete edit for {key}")
+    if require_flow or "flow" in row:
+        flow = row.get("flow")
+        check(isinstance(flow, dict) and all(nonempty(flow.get(k)) for k in ("assessment", "improvement")),
+              f"Missing flow assessment or improvement for {key}")
+        row = dict(row, flow={k: policy.scoped_text(flow[k]) for k in ("assessment", "improvement")})
+        check(all(row["flow"].values()), f"Focus flow feedback on the prose for {key}")
     scoped = policy.filter_report(row)
     if edits and not scoped["edits"]:
         scoped["verdict"] = "PASS"
@@ -174,20 +222,23 @@ def review_all(folder, mode, provider, retry, resume, *, items=None, images=None
 
     def review(key):
         path = out / f"{key}.json"
+        prose = needs_flow(items[key])
         if resume and path.is_file():
             try:
-                return validate_report(key, read(path))
+                return validate_report(key, read(path), require_flow=prose)
             except (ValueError, Stop):
                 pass
         print(f"[{folder.parents[1].name}/{folder.name}] review {key}", flush=True)
         if mode == "fixture":
             row = {"target": key, "verdict": "PASS", "takeaway": "Scripted example only.",
                    "edits": []}
+            if prose:
+                row["flow"] = dict(assessment="Scripted example only.", improvement="No live review.")
         else:
             pictures = (images or {}).get(key)
             options = {"images": pictures} if pictures else {}
             row = agents.ask("section", folder / "snapshot", items[key], provider, retry, **options)
-        row = validate_report(key, row)
+        row = validate_report(key, row, require_flow=prose)
         write(path, row)
         return row
 
@@ -214,11 +265,20 @@ def summarize(folder, reviews, coherence, mode):
     changes = {}
     for key, row in reviews.items():
         lines.extend([f"## [{key}]({key}.json) · {row['verdict']}", "", row["takeaway"], ""])
+        if row.get("flow"):
+            lines.extend(["**How is the flow?** " + row["flow"]["assessment"], "",
+                          "**How could it be improved?** " + row["flow"]["improvement"], ""])
         for edit in row["edits"]:
             lines.extend([f"- **{edit['location']}** — {edit['problem']} {edit['action']}"])
         if row["verdict"] == "REVISE":
-            changes[key] = row["edits"]
+            changes[key] = list(row["edits"])
         lines.append("")
+    spec = folder / "snapshot/editorial/input.json"
+    if spec.is_file():
+        for key, required in scope_edits(read(spec)).items():
+            changes.setdefault(key, []).extend(required)
+            lines.extend([f"## Required evidence placement · {key}", "",
+                          required[0]["problem"] + " " + required[0]["action"], ""])
     lines.extend(["## Coherence", "", coherence["takeaway"], ""])
     lines.extend(f"- {edit}" for edit in coherence["edits"])
     if coherence["edits"]:

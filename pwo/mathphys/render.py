@@ -1,0 +1,167 @@
+"""Single-source AMS working manuscript. Only the host supplies TeX commands."""
+import math
+import re
+import subprocess
+
+from .. import paper
+from ..common import check, clean_env, nonempty, write
+from .research import RIGOROUS, OTHER
+
+COMMANDS = paper.MATH | set(("mathfrak mathbf operatorname mathsf mathrm mathit mathscr "
+    "equiv sim simeq cong perp circ oplus otimes int iint oint nabla partial "
+    "ldots cdots dots mapsto longrightarrow implies iff langle rangle lvert rvert lVert rVert "
+    "det dim ker lim sup inf log sin cos tan deg max min limsup liminf "
+    "bar hat vec tilde widehat widetilde dot ddot overline underline big Big bigl bigr Bigl Bigr "
+    "xi zeta kappa chi upsilon iota omicron varepsilon vartheta varphi varrho varpi varsigma "
+    "Pi Theta Xi Upsilon Lambda Phi Psi Omega Gamma Delta eta mu nu rho tau beta hbar ell "
+    "leqslant geqslant notin emptyset varnothing subseteq supset supseteq cup cap setminus "
+    "neg land lor wedge vee bigcup bigcap bigoplus bigotimes pm mp dagger ast star div frac "
+    "dfrac tfrac binom times colon qquad cdot").split())
+TOKENS = re.compile(r"\$\$([^$\n]+)\$\$|\$([^$\n]+)\$|\[@([a-z][a-z0-9_-]*)\]|\[\[([a-z][a-z0-9_]*)\]\]")
+
+
+def math_text(s):
+    check(re.fullmatch(r"[a-zA-Z0-9.,:+*/;! =<>()[\]{}|\\^_'?-]+", s) and "^^" not in s
+          and not re.search(r"\\(?![A-Za-z{},!;:| ])", s) and
+          all(x in COMMANDS for x in re.findall(r"\\([a-zA-Z]+)", s)), "Unsupported math command or character")
+    depth = 0
+    for ch in re.sub(r"\\[{}]", "", s):
+        depth += int(ch == "{") - int(ch == "}")
+        check(depth >= 0, "Unbalanced math")
+    check(depth == 0, "Unbalanced math")
+    return s
+
+
+def escape(s):
+    check(not re.search(r"[\x00-\x08\x0b-\x1f\x7f]", s), "Control character in prose")
+    return paper.escape(s) if s.strip() else s
+
+
+def text(s, claims, refs, order):
+    check(nonempty(s), "Empty paragraph")
+    parts, last = [], 0
+    for token in TOKENS.finditer(s):
+        plain = s[last:token.start()]
+        check(not any(t in plain for t in ("$", "[@", "[[", "{{")), "Broken manuscript marker")
+        parts.append(escape(plain))
+        display, inline, cite, ref = token.groups()
+        if display or inline:
+            expr = math_text(display or inline)
+            parts.append(r"\[" + expr + r"\]" if display else "$" + expr + "$")
+        elif cite:
+            check(cite in refs, "Unknown citation " + cite)
+            if cite not in order:
+                order.append(cite)
+            parts.append(r"\cite{" + cite + "}")
+        else:
+            check(ref in claims, "Unknown result reference")
+            parts.append(claims[ref]["kind"].capitalize() + r"~\ref{cl:" + ref + "}")
+        last = token.end()
+    check(not any(t in s[last:] for t in ("$", "[@", "[[", "{{")), "Broken manuscript marker")
+    return "".join(parts) + escape(s[last:])
+
+
+def diagram(scene, index, prose):
+    nodes = scene["nodes"]
+    paths = scene.get("paths", [])
+    check(2 <= len(nodes) <= 8 and (scene["edges"] or paths) and len(paths) <= 32, "Expected a small illustration")
+    out = [r"\begin{figure}[htbp]\centering", r"\begin{tikzpicture}[x=0.87cm,y=0.72cm,>=stealth]"]
+    for path in paths:
+        kind = path["kind"]
+        points = path["points"]
+        check(kind in ("line", "region", "dashed", "curve") and 2 <= len(points) <= 100
+              and (kind != "curve" or len(points) == 4) and (kind != "region" or len(points) >= 3),
+              "Invalid geometric path")
+        for x, y in points:
+            check(all(type(v) in (float, int) and math.isfinite(v) for v in (x,y))
+                  and 0 <= x <= 10 and 0 <= y <= 5, "Invalid path coordinate")
+        pts = [f"({x},{y})" for x,y in points]
+        drawing = ("{} .. controls {} and {} .. {}".format(*pts) if kind == "curve" else " -- ".join(pts))
+        style = dict(region="fill=blue!9", dashed="dashed", curve="thick", line="thick")[kind]
+        out.append(r"\draw[blue!45!black," + style + "] " + drawing + (" -- cycle" if kind == "region" else "") + ";")
+    for i, node in enumerate(nodes):
+        x, y = node["x"], node["y"]
+        check(all(type(z) in (float, int) and math.isfinite(z) for z in (x,y))
+              and 0 <= x <= 10 and 0 <= y <= 5 and len(node["label"]) <= 40, "Invalid node")
+        check(all(math.hypot(x-p["x"], y-p["y"]) > .75 for p in nodes[:i]), "Node collision")
+        style = ("draw=blue!45!black,rounded corners=2pt,fill=blue!4,inner sep=4pt" if node.get("style","box") == "box"
+                 else "inner sep=1pt")
+        out.append(r"\node[" + style + r",font=\small] "
+                   + f"(v{i}) at ({x},{y}) " + "{" + prose(node["label"]) + "};")
+    for a,b,kind in scene["edges"]:
+        check(type(a) is int and type(b) is int and 0 <= a < len(nodes) and 0 <= b < len(nodes)
+              and a != b and kind in ("arrow", "line", "dashed"), "Invalid diagram edge")
+        style = dict(arrow="->", line="-", dashed="dashed,->")[kind]
+        out.append(r"\draw[thick,blue!50!black," + style + f"] (v{a}) -- (v{b});")
+    out.extend([r"\end{tikzpicture}", r"\caption{" + prose(scene["caption"]) + "}"
+                + r"\label{mpfig" + str(index) + "}", r"\end{figure}"])
+    return "\n".join(out)
+
+
+def article(article, claims, refs):
+    order = []
+    def prose(s):
+        return text(s, claims, refs, order)
+    out = [r"\documentclass[11pt,reqno]{amsart}", r"\usepackage{amsmath,amssymb,tikz}",
+           r"\newtheorem{theorem}{Theorem}[section]"]
+    for k in sorted((RIGOROUS | OTHER) - {"theorem"}):
+        out.append(r"\newtheorem{" + k + "}[theorem]{" + k.capitalize() + "}")
+    out += [r"\title{" + prose(article["title"]) + "}", r"\begin{document}",
+            r"\begin{abstract}", prose(article["abstract"]), r"\end{abstract}", r"\maketitle"]
+    seen = set()
+    appendix = False
+    for unit in article["units"]:
+        if unit["kind"] == "appendix" and not appendix:
+            out.append(r"\appendix")
+            appendix = True
+        out.append(r"\section{" + prose(unit["heading"]) + "}")
+        for p in unit["paragraphs"]:
+            match = re.fullmatch(r"\{\{([a-z][a-z0-9_]*)\}\}", p)
+            if not match:
+                out.append(prose(p))
+                continue
+            key = match[1]
+            check(key in claims and key not in seen and set(claims[key]["depends"]) <= seen,
+                  "Unknown, duplicated or premature result")
+            seen.add(key)
+            c = claims[key]
+            kind = c["kind"]
+            out.append(r"\begin{" + kind + r"}\label{cl:" + key + "}\n" +
+                       prose(c["statement"]) + "\n" + r"\end{" + kind + "}")
+            if c["kind"] in RIGOROUS:
+                out.append(r"\begin{proof}" + prose(c["proof"]) + r"\end{proof}")
+            for i, fig in enumerate(article["figures"], 1):
+                if fig["job"]["claim"] == key:
+                    out.append(prose(fig["scene"]["lead"]).rstrip(".") + r" (Figure~\ref{mpfig" + str(i) + "}).")
+                    out.append(diagram(fig["scene"], i, prose))
+    check(seen == claims.keys(), "Omitted mathematical claim")
+    if order:
+        out.append(paper.bibliography(order, {k: refs[k] for k in order}))
+    out.append(r"\end{document}")
+    return "\n\n".join(out) + "\n", order
+
+
+def compile_paper(folder, article_data, claims, refs):
+    tex, cited = article(article_data, claims, refs)
+    write(folder / "main.tex", tex)
+    write(folder / "citations.json", cited)
+    for _ in range(2):
+        proc = subprocess.run(["pdflatex", "-no-shell-escape", "-halt-on-error", "-interaction=nonstopmode", "main.tex"],
+                              cwd=folder, env=clean_env(), stdin=subprocess.DEVNULL, timeout=120,
+                              capture_output=True, encoding="utf8", errors="replace")
+        check(proc.returncode == 0, "TeX compilation failed " + proc.stdout[-1600:])
+    log = (folder/"main.log").read_text(encoding="utf8", errors="replace")
+    check("undefined references" not in log and "undefined citations" not in log, "Unresolved TeX references")
+    aux = (folder/"main.aux").read_text(encoding="utf8")
+    images = []
+    for i in range(1, len(article_data["figures"])+1):
+        match = re.search(r"\\newlabel\{mpfig" + str(i) + r"\}\{\{[^}]*\}\{(\d+)\}", aux)
+        check(match, "Figure page missing")
+        page = match[1]
+        stem = f"figure-{i}"
+        subprocess.run(["pdftoppm", "-png", "-scale-to", "1500", "-f", page, "-l", page,
+                        "-singlefile", "main.pdf", stem], cwd=folder, check=True,
+                       capture_output=True, timeout=90, env=clean_env())
+        images.append(folder / (stem + ".png"))
+    write(folder / "layout.json", dict(overfull=[s for s in log.splitlines() if "Overfull" in s]))
+    return images

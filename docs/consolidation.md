@@ -56,7 +56,7 @@ Only list non-secret, reviewable source files. Neon receives their contents. The
 
 Optionally set `consolidation.protocol` to an object with the same fields as the [example](../examples/consolidation/protocol.json). The agent cannot alter a supplied protocol. Otherwise the agent generates one from the three plans. Use short lowercase identifiers. All methods and ablations run across the entire benchmark grid. Each benchmark specifies its task, dataset, source, metric and whether higher or lower values are better. Set `target` to the primary comparator's ID and `margin` to the minimum mean gain in the original metric units. At least one benchmark must have a primary target. Use an empty target for a secondary benchmark. Supply a scientific reason when no ablation applies.
 
-For real applications, set `consolidation.real_world` to a mapping from each eligible benchmark ID to the actual decision being evaluated. The application reviewer assesses those comparisons alongside the original registered studies. Synthetic tests do not qualify. Automatic drafting still requires two accepted real-world comparisons and a positive review of depth.
+For real applications, set `consolidation.real_world` to a mapping from each eligible benchmark ID to the actual decision being evaluated. The application reviewer assesses those comparisons alongside the original registered studies. Synthetic tests do not qualify. Automatic drafting still requires accepted comparisons in at least two distinct real applications and a positive review of their contribution. Multiple conditions for one use case count once.
 
 ```sh
 python -m pwo explore local/pilot --live --allow-agy --rounds 3

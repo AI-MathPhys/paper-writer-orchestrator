@@ -21,6 +21,17 @@ class FigureWorkflow(unittest.TestCase):
         self.plan = figures.scripted("figure-director", {})
         self.jobs = figures.jobs(self.plan, self.metrics, [1])
 
+    def test_signed_interval_ticks_expose_zero_and_preserve_short_tail(self):
+        for xs in ([-86.95, -60.94, 3.12, 11.15], [-.001, 29], [-7, 7]):
+            lo, mid, hi = tiles.axis_ticks(xs)
+            self.assertEqual(mid, 0)
+            self.assertLessEqual(lo, min(xs))
+            self.assertGreaterEqual(hi, max(xs))
+            self.assertGreaterEqual(min(-lo, hi)/(hi-lo), .2499)
+        self.assertEqual(tiles.axis_ticks([0, 0]), [0, .5, 1])
+        self.assertEqual(tiles.axis_ticks([2, 80]), [0, 40, 80])
+        self.assertEqual(tiles.axis_ticks([357, 3711]), [0, 2000, 4000])
+
     def test_placement_and_captionless_opening(self):
         rows = figures.produce(self.root / "visuals", self.draft, self.metrics, {})
         article = figures.attach(self.draft, rows)
@@ -146,7 +157,8 @@ class FigureWorkflow(unittest.TestCase):
             if role == "formalizer":
                 return dict(kind="blocked", declarations=[], source="", correspondence="test", remaining="test")
             if role == "section":
-                return dict(target=context["task"]["target"], verdict="PASS", takeaway="OK", edits=[])
+                return dict(target=context["task"]["target"], verdict="PASS", takeaway="OK", edits=[],
+                            flow=dict(assessment="Clear.", improvement="Keep the transition."))
             if role == "risk":
                 return dict(assessment="test", desk=[], reviewer=[], blockers=["Example risk"])
             if role == "reader":

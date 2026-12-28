@@ -13,6 +13,14 @@
 
 Treat the headings in the rubrics as identifiers. You can change the prose beneath them freely. Each new cycle takes a copy of the style and rubrics. Existing snapshots keep their original instructions. The active role skill comes from the current checkout.
 
+## What earns main-text space
+
+Methods starts from the general problem, gives just enough mathematics to explain the central result and shows what the formulation allows a scientist to understand or do. Put all empirical material in Experiments. Lead with a simulation only when it isolates a mechanism the real cases leave unresolved. Connect two or more distinct real applications, giving the reader the processing, split, training, baseline and ablation choices needed to interpret the findings. Extend the story through additional cases, controls, proofs and reproducibility details in the supplement. Preserve failures that change the conclusion.
+
+In screened drafts the host checks that each of two distinct accepted applications has both method and comparator measurements in a finding or its main displays. It also flags measured results and display markers in Methods. The section and empirical reviewers assess the substance and relevance. An existing manuscript can be reviewed without inventing or registering missing results.
+
+Every prose review, including each finding, Outlook and the supplementary narrative, answers “How is the flow?” and “How could it be improved?” Look in `editorial/index.md` or the individual report's `flow.assessment` and `flow.improvement`. Material problems enter the edit list. A useful suggestion on a passing section does not force a revision. Saved reviews from older versions stay readable.
+
 ## Review order
 
 1. Use the [storyline and reader workflow](story-and-reader.md). State a question and the defensible answer in one sentence each. Choose a central experimental comparison that will make the answer clear in a numbered figure. Reserve space for at least one such figure in addition to the graphical abstract. Record these in the outline alongside an alternative explanation. The director chooses main figures and tables together after reading the draft.

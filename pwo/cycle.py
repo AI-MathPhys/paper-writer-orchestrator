@@ -95,6 +95,10 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
               "Mixed-model experiment execution requires --allow-agy and Gemini Neon")
         screened = None
         confirmation = None
+        reopened = None
+        if live and previous and not resume:
+            from . import research
+            reopened = research.handoff(root, previous, mode)
         if consolidate_only:
             check(not (full or resume or explore_only or review_only or applications_only or codex_only),
                   "Use the mixed team for consolidation, or the offline demo")
@@ -121,6 +125,10 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 current = manifest(root / "inputs")
                 prior_open = dict(tasks=previous["tasks"][:3],
                                   unchanged=bool(before) and all(current.get(k) == v for k, v in before.items()))
+            if reopened:
+                prior_open["research"] = {k: reopened[k] for k in ("measurements", "question", "tasks")}
+                prior_open["unchanged"] = previous.get("hashes", {}).get("evidence/raw/review-tests.json") == (
+                    next(iter(reopened["measurements"].values()))["sha256"])
             if experiments and (explore_only or (not consolidate_only and "consolidation" not in config)):
                 agents.preflight(routes, allow_agy)
                 target = exploration.next_test(root, config, mode)
@@ -207,7 +215,11 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 brief = {"brief": config["brief"], "limitations": config["limitations"],
                          "prior_work": previous.get("tasks", []),
                          "blockers": previous.get("open", {})}
-                measures = {**config["metrics"], **(confirmation or {}).get("specs", {})}
+                measures = {**config["metrics"], **(confirmation or {}).get("specs", {}),
+                            **(reopened or {}).get("specs", {})}
+                if reopened:
+                    brief["review_experiments"] = dict(question=reopened["question"],
+                        scope="Exploratory evidence only. Preserve failed predictions and adverse comparisons.")
                 if screened:
                     write(snapshot / "exploration.json", screened)
                     brief["exploration"] = exploration.handoff(screened, measures)
@@ -228,7 +240,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                           "Evidence changed since exploration")
                     check(active == consolidation.current(root, config, mode), "Confirmation inputs changed")
                     consolidation.feedback(root, config, active)
-                metrics, refs = evidence.capture(root, snapshot, config, cycle, refresh, confirmation)
+                metrics, refs = evidence.capture(root, snapshot, config, cycle, refresh, confirmation, reopened)
                 anchors = list(metrics) + list(refs)
                 intent = ask("storyline", {"brief": config["brief"], "limitations": config["limitations"],
                                           "exploration": brief.get("exploration"),
@@ -283,7 +295,8 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                                                or k == "length"}, tables=displays)
                     draft = figures.attach(draft, visuals)
                     displays = paper.arrange(displays, visuals)
-                editorial.save_inputs(snapshot, draft, intent, displays, rules)
+                editorial.save_inputs(snapshot, draft, intent, displays, rules,
+                                      brief.get("exploration", {}).get("application_studies"))
                 proofs = paper.render(snapshot / "paper", draft, metrics, refs, chart,
                                       config.get("tables"), visuals)
                 paper.verify_inputs(snapshot, dict(config, metrics=measures))

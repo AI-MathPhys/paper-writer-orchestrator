@@ -27,6 +27,12 @@ def verify(root, cycle):
 
 def feedback(args):
     root = args.root.resolve()
+    from . import nature
+    if nature.selected(root):
+        return nature.feedback(root, args)
+    from . import mathphys
+    if mathphys.selected(root):
+        return mathphys.feedback(root, args)
     cycle = args.cycle or read(root / "state.json")["last"]["cycle"]
     verify(root, cycle)
     folder = root / "cycles" / cycle
@@ -66,7 +72,8 @@ def feedback(args):
     else:
         print("Saved review - " + read(folder / "run.json")["mode"])
         row = read(folder / "editorial" / f"{key}.json")
-    print(json.dumps(editorial.validate_report(key, row), indent=2))
+    prose = args.live and key not in records and editorial.needs_flow(items[key])
+    print(json.dumps(editorial.validate_report(key, row, require_flow=prose), indent=2))
 
 
 def main():
@@ -112,6 +119,11 @@ def main():
     entry = commands.add_parser("intake", help="Assess and route a new project or resume a local import")
     for parser_ in (init, entry):
         parser_.add_argument("root", type=Path)
+        parser_.add_argument("--profile", choices=("machine-learning", "mathematical-physics", "nature-portfolio", "nature"))
+        parser_.add_argument("--venue", type=str.upper, choices=("ATMP", "CMP"))
+        parser_.add_argument("--figure-data", type=Path, help="Nature profile source-data JSON")
+        parser_.add_argument("--example", action="store_true", help="Initialize an offline journal example")
+        parser_.add_argument("--formalization", choices=("off", "full"))
         parser_.add_argument("--source", action="append", default=[], help="File, folder or GitHub URL. Repeatable.")
         parser_.add_argument("--idea", default="", help="Author's initial idea or short proposal")
         parser_.add_argument("--goal", choices=intake.GOALS)
@@ -122,6 +134,9 @@ def main():
     verify_cmd = commands.add_parser("verify")
     verify_cmd.add_argument("root", type=Path)
     verify_cmd.add_argument("--cycle")
+    replay = commands.add_parser("replay-study", help="Check a completed numerical study offline")
+    replay.add_argument("root", type=Path)
+    replay.add_argument("number", type=int)
     review = commands.add_parser("feedback", help="List, read or independently recheck one section")
     review.add_argument("root", type=Path)
     review.add_argument("--cycle")
@@ -131,6 +146,17 @@ def main():
     review.add_argument("--codex-only", action="store_true")
     review.add_argument("--allow-agy", action="store_true")
     execute = commands.add_parser("run")
+    execute.add_argument("--auto-research", action="store_true",
+                         help="Re-enter research after a scientific pivot using trusted studies")
+    execute.add_argument("--local-runners", action="store_true", help="Authorize registered research runners")
+    execute.add_argument("--autonomous", action="store_true", help="Generate and test new numerical studies")
+    loop = commands.add_parser("iterate", help="Reopen the latest paper pivot and test reviewer objections")
+    loop.add_argument("projects", type=Path, nargs="+")
+    loop.set_defaults(jobs=1)
+    loop.add_argument("--rounds", type=int, choices=range(1, 25), default=3, metavar="1..24")
+    source = loop.add_mutually_exclusive_group(required=True)
+    source.add_argument("--local-runners", action="store_true", help="Trust registered research programs")
+    source.add_argument("--autonomous", action="store_true", help="Generate and test new numerical studies")
     execute.add_argument("--full", action="store_true", help="Explicitly bypass exploratory triage")
     explore = commands.add_parser("explore", help="Screen the research without drafting")
     explore.add_argument("projects", type=Path, nargs="+")
@@ -143,13 +169,13 @@ def main():
     confirm.set_defaults(jobs=1, consolidate_only=True)
     confirm.add_argument("--batch-size", type=int, help="Limit new matched jobs, retaining completed receipts")
     for cmd in (execute, explore):
-        cmd.add_argument("--rounds", type=int, choices=range(1, 9), default=3)
+        cmd.add_argument("--rounds", type=int, choices=range(1, 25), default=3, metavar="1..24")
     execute.add_argument("projects", type=Path, nargs="+")
     execute.add_argument("--jobs", type=int, default=1, choices=range(1, 5))
     for flag, description in {
         "live": "Use signed-in CLIs. Without this flag only the canned example runs.",
         "resume": "Continue the latest interrupted panel at its unchanged Git tag.",
-        "codex-only": "Reduced advisory run without the mixed panel, experiment execution or Lean proposals.",
+        "codex-only": "Advisory model profile. Journal Lean checks are configured separately.",
         "allow-agy": "Confirm you have checked the Google account and billing settings.",
         "refresh": "Recheck registered references via Crossref or arXiv before writing.",
         "discover": "Send the outline's search terms to Crossref.",
@@ -162,14 +188,19 @@ def main():
             confirm.add_argument("--" + flag, action="store_true", help=description)
         if flag in {"live", "codex-only", "allow-agy", "retry"}:
             applications.add_argument("--" + flag, action="store_true", help=description)
+            loop.add_argument("--" + flag, action="store_true", help=description)
         if flag in {"live", "codex-only", "allow-agy", "experiments", "retry"}:
             explore.add_argument("--" + flag, action="store_true", help=description)
+    for command in (execute, explore, confirm):
+        command.add_argument("--no-lean", action="store_true", help="Disable Lean for this mathematical physics invocation")
     args = parser.parse_args()
     if args.command == "collect":
         from . import datasets
         print(json.dumps(datasets.collect(read(args.root / "project.json"), args.dataset), indent=2))
         return 0
     if args.command == "figures":
+        from . import nature
+        check(not nature.selected(args.root), "Use run for Nature figure production and feedback --section figure-1 for review.")
         from . import figures
         check(not args.recheck or args.live, "Rechecking requires --live")
         check(not args.note or args.recheck, "Use --note with --recheck")
@@ -212,6 +243,17 @@ def main():
                 print(name, "unavailable", str(exc))
         return 0
     if args.command in ("init", "intake"):
+        from . import nature
+        if args.profile in ("nature", "nature-portfolio") or nature.selected(args.root):
+            nature.initialize(args)
+            return 0
+        check(not args.figure_data, "--figure-data requires --profile nature-portfolio")
+        from . import mathphys
+        if args.profile == "mathematical-physics" or mathphys.selected(args.root):
+            mathphys.initialize(args)
+            return 0
+        check(not (args.venue or args.example or args.formalization),
+              "Use --profile mathematical-physics for venue, example or formalization")
         if args.command == "init" and not any((args.idea, args.source, args.goal, args.live, args.codex_only,
                                                 args.allow_agy, args.assess_only)):
             initialize(args.root)
@@ -226,6 +268,10 @@ def main():
     if args.command == "verify":
         verify(args.root, args.cycle)
         return 0
+    if args.command == "replay-study":
+        from . import automatic
+        print("Exact replay matched", automatic.replay(args.root, args.number))
+        return 0
     if args.command == "feedback":
         feedback(args)
         return 0
@@ -238,7 +284,36 @@ def main():
 
     def one(path):
         try:
-            result = run(path, **options)
+            from . import research
+            opts = options.copy()
+            from . import nature
+            if nature.selected(path):
+                result = nature.run(path, args.command, **opts)
+                print(path.name, result["verdict"], result["target"], result["output"])
+                return True
+            from . import mathphys
+            if mathphys.selected(path):
+                result = mathphys.run(path, args.command, **opts)
+                print(path.name, result["verdict"], result["output"])
+                return True
+            check(not opts.pop("no_lean", False), "--no-lean applies to mathematical physics projects")
+            auto = opts.pop("auto_research", False)
+            local = opts.pop("local_runners", False)
+            autonomous = opts.pop("autonomous", False)
+            check(not auto or (local != autonomous and opts.get("live")),
+                  "Use --live and exactly one of --local-runners or --autonomous with --auto-research")
+            check(not (local or autonomous) or auto or args.command == "iterate", "Choose iterate or --auto-research")
+            result = None if args.command == "iterate" else run(path, **opts)
+            if result is None or (auto and result["verdict"] == "PIVOT_TO_RESEARCH" and result.get("cycle")):
+                settings = {k: opts[k] for k in ("rounds", "live", "retry", "codex_only", "allow_agy")}
+                if autonomous:
+                    from . import automatic
+                    result = automatic.iterate(path, **settings)
+                    print(path / "research/automatic/report.md")
+                else:
+                    result = research.iterate(path, local_runners=local, **settings)
+                    print(path / "research/report.md")
+                print(result["reason"])
             print(f"{path.name} {result['tag']} {result['verdict']} {result['mode']}")
             if result["tag"] == "consolidation":
                 print(path / "consolidation/report.md")

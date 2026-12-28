@@ -205,7 +205,8 @@ class Narrative(unittest.TestCase):
             if role == "alignment":
                 return aligned()
             if role == "section":
-                return dict(target=context["task"]["target"], verdict="PASS", edits=[], takeaway="OK")
+                return dict(target=context["task"]["target"], verdict="PASS", edits=[], takeaway="OK",
+                            flow=dict(assessment="Clear.", improvement="Keep the transition."))
             if role in agents.PANEL:
                 self.assertIsNone(context)
             return demo.reply(role)
@@ -241,7 +242,8 @@ class Narrative(unittest.TestCase):
                 data["edits"] = [dict(location="Introduction", problem="gap", action="explain")]
                 return data
             if role == "section":
-                return dict(target=context["task"]["target"], verdict="PASS", edits=[], takeaway="OK")
+                return dict(target=context["task"]["target"], verdict="PASS", edits=[], takeaway="OK",
+                            flow=dict(assessment="Clear.", improvement="Keep the transition."))
             if role.startswith("figure-"):
                 from pwo import figures
                 return figures.scripted(role, context)

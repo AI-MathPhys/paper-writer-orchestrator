@@ -1,6 +1,31 @@
 # Paper Writer Orchestrator
 
-**v0.11.1 specializes the orchestrator in ICLR, ICML and NeurIPS papers aiming for spotlight or oral recognition.** Work can start with a question, an experimental record or an existing manuscript. Each paper has its own Git workspace.
+**v0.19.0 supports three paper workflows.** Unmarked workspaces retain the ICLR, ICML and NeurIPS workflow. The [ATMP and CMP workflow](docs/mathematical-physics.md) adds conjecture exploration, independent proof review, optional Lean checks, individual section writers and rendered figure review.
+
+The [Nature Portfolio workflow](docs/nature-portfolio.md) selects a journal, challenges the scientific ceiling, and plans four to six multirow figures. It protects ambitious targets across cycles and routes quantum-heavy contributions to npj Quantum Information.
+
+All Nature targets use the Atlas template and [section-specific writing and review instructions](profiles/nature-portfolio/sections.md). The outline groups the figures into three to five findings, develops a longer Discussion and places detailed Methods before a self-contained supplement.
+
+```sh
+python -m pwo init local/nature --profile nature-portfolio --example
+python -m pwo run local/nature
+python -m pwo verify local/nature
+```
+
+For a mathematical physics example run
+
+```sh
+python -m pwo init local/journal --profile mathematical-physics --venue CMP --formalization off --example
+python -m pwo run local/journal
+```
+
+See the [eight-paper reading notes](docs/mathphys-sample.md) and [journal instructions](profiles/mathematical-physics/writing.md) for how the planner chooses sections and figures.
+
+## Machine learning profile
+
+Aim for a spotlight or oral contribution. Work can start with a question, an experimental record or an existing manuscript. Each paper has its own Git workspace.
+
+The [autonomous research loop](docs/autonomous-experiments.md) lets agents propose, implement, repair and run new numerical experiments after a scientific rejection. The next design receives the actual results and fresh reviews, including failed predictions. Use `run --auto-research --autonomous` with a live cycle, or `iterate --autonomous` to reopen a previous rejection. The [registered experiment workflow](docs/review-driven-research.md) remains available for trusted Python programs with `--local-runners`.
 
 The [writer](skills/paper-writer/SKILL.md) gives the abstract a single qualitative argument, closes the introduction with **Our contribution.** and ends Discussion with a brief **Outlook.** A separate reader evaluates the supplement on its own. The [display director](skills/paper-figure-director/SKILL.md) reserves space for at least one numbered figure in Experiments, separate from the graphical abstract. Main tables are optional. When a figure makes the finding clear, the director can put the exact values in a supplementary table.
 
@@ -102,7 +127,9 @@ The central question stays provisional. A questioner explores a deeper mechanism
 
 Three independent research branches work in parallel on a mechanism, a rival explanation and a transfer to a different setting. A separate reviewer chooses one central thesis, explains where each direction fits and identifies the result that would change the story. See `exploration/branches.md` and the [research workflow](docs/exploration-and-lean.md).
 
-Every round also includes an [applications agent and reviewer](docs/exploration-and-lean.md#finding-real-world-applications). They propose a feasible study, a current practical decision and a surprising transfer to another domain. Inspect `exploration/applications.md` to see which applications test the thesis and which ones the reviewer set aside. Automatic drafting requires at least two relevant measured comparisons and a positive review of their depth.
+Every round also includes an [applications agent and reviewer](docs/exploration-and-lean.md#finding-real-world-applications). They propose a feasible study, a current practical decision and a surprising transfer to another domain. Inspect `exploration/applications.md` to see which applications test the thesis and which ones the reviewer set aside. Automatic drafting requires a positive assessment of two distinct, measured real applications. Repeated splits and datasets for the same use case count once.
+
+Aim for dozens of inexpensive pilots across systems. The [autonomous loop](docs/autonomous-experiments.md) tracks a target of 24 systems, preserves failed predictions and records why an early stop was warranted. A call defaults to three new studies. Use `--rounds 24` for a larger budget. The [writing workflow](docs/writing-workflow.md) keeps the framework and capabilities in Methods and the applications in Experiments. Each prose review reports how the passage flows and what to change or preserve.
 
 The team prioritizes existing literature, public datasets, simulations and offline replay. Live projects may [collect public data](docs/exploration-and-lean.md#public-data-and-computational-scope) from their catalog automatically within a shared 100 GB limit. No new physical experiments are requested.
 

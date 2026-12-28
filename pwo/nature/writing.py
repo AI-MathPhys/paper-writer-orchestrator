@@ -1,0 +1,195 @@
+"""Assemble the Nature article from a scientific outline and independently reviewed passages."""
+import re
+import shutil
+import subprocess
+from string import ascii_lowercase
+
+from .. import paper
+from ..common import Stop, clean_env, check, nonempty, strings, write
+from ..mathphys.engine import parallel
+from ..mathphys.render import text
+from ..mathphys.writing import reviewed
+from . import art, style
+
+METRIC = re.compile(r"\{\{([a-z][a-z0-9_-]*)\}\}")
+FIGURE = re.compile(r"\[fig:(\d+)\]")
+
+
+def prose(s, packet, order):
+    def number(match):
+        key = match[1]
+        check(key in packet["metrics"], "Unknown metric " + key)
+        return packet["metrics"][key]["display"]
+    plain = METRIC.sub("", re.sub(r"\[@[a-z][a-z0-9_-]*\]", "", s))
+    check(not re.search(r"\d", FIGURE.sub("", plain)) and "[fig:" not in FIGURE.sub("", plain),
+          "Bind numerical results to registered metrics in prose")
+    value = text(METRIC.sub(number, s), {}, packet["references"], order)
+    return FIGURE.sub(lambda m: r"(Fig.~\ref{fig:" + m[1] + "})", value)
+
+
+def check_passage(key, reply, focus, packet):
+    paras = reply.get("paragraphs")
+    check(strings(paras) and paras, "Empty section " + key)
+    if key == "abstract":
+        check(len(paras)==1 and re.match("[A-Z]", paras[0]) and "[@" not in paras[0],
+              "Use a single uncited paragraph starting with a capital letter")
+    leads = reply.get("leads", [""] * len(paras))
+    check(isinstance(leads,list) and len(leads)==len(paras) and all(isinstance(l,str) for l in leads)
+          and (not any(leads) or "-" in key), "Align optional run-in headings with paragraphs")
+    markers = FIGURE.findall(" ".join(paras))
+    expected = focus["figures"] if key.startswith("result-") else []
+    check(markers == list(map(str,expected)), "Use only these figure markers in order " +
+          ", ".join(f"[fig:{i}]" for i in expected))
+    for p in paras:
+        prose(p,packet,[])
+    return paras, leads
+
+
+def plate(i, fig, packet):
+    scene = fig["scene"]
+    caption = [r"\textbf{"+paper.escape(scene["title"].rstrip("."))+".}"]
+    keys = (k for row in fig["job"]["rows"] for k in row)
+    for label,key in zip(ascii_lowercase,keys):
+        d = packet["panels"][key]
+        legend = scene["panels"][key]["legend"]
+        for field in ("scale","uncertainty"):
+            if field in d:
+                legend += " " + ("Colour scale, " if field=="scale" else "Band, ") + d[field].rstrip(".")+"."
+        caption.append(r"\textbf{"+label+",} "+paper.escape(legend))
+    return "\n".join([r"\begin{figure}[!htbp]", r"\centering",
+                      rf"\includegraphics[width=\linewidth]{{figure-{i}/figure.pdf}}",
+                      r"\caption{"+" ".join(caption)+"}", rf"\label{{fig:{i}}}", r"\end{figure}"])
+
+
+def compose(article, packet, author):
+    order = []
+    def paragraphs(key):
+        return "\n\n".join((r"\paragraph*{"+paper.escape(lead.rstrip("."))+".} " if lead else "")
+                           + prose(p,packet,order) for lead,p in
+                           zip(article["leads"][key],article["sections"][key]))
+
+    def group(name):
+        lines = []
+        for key,part in style.units(article["outline"],name).items():
+            cmd = r"\section{" if name=="supplements" else r"\subsection*{"
+            lines.append(cmd + paper.escape(part["heading"]) + "}")
+            lines.append(paragraphs(key))
+            if name=="results":
+                for i in part["figures"]:
+                    lines.append(plate(i,article["figures"][i-1],packet))
+        return "\n\n".join(lines)
+
+    fields = dict(TITLE=paper.escape(article["title"]), AUTHOR=paper.escape(author) if author else "",
+                  ABSTRACT=paragraphs("abstract"), INTRODUCTION=paragraphs("introduction"),
+                  RESULTS=group("results"), DISCUSSION=paragraphs("discussion"), METHODS=group("methods"),
+                  GUIDE=paragraphs("supplementary"), SUPPLEMENT=group("supplements"))
+    fields["REFERENCES"] = paper.bibliography(order,{k:packet["references"][k] for k in order}) if order else ""
+    template = (style.PROFILE/"main.tex.in").read_text(encoding="utf8")
+    return re.sub(r"@@([A-Z]+)@@",lambda m: fields[m[1]],template), order
+
+
+def render(folder, article, packet, author):
+    tex, order = compose(article,packet,author)
+    shutil.copyfile(style.PROFILE/"structure.tex",folder/"structure.tex")
+    write(folder/"main.tex",tex)
+    write(folder/"citations.json",order)
+    for _ in range(3):
+        proc = subprocess.run(["pdflatex","-no-shell-escape","-halt-on-error","-interaction=nonstopmode","main.tex"],
+                              cwd=folder, env=clean_env(), stdin=subprocess.DEVNULL, timeout=120,
+                              capture_output=True,encoding="utf8",errors="replace")
+        check(proc.returncode==0, "TeX compilation failed " + proc.stdout[-1200:])
+    log = (folder/"main.log").read_text(encoding="utf8",errors="replace")
+    check("undefined references" not in log and "undefined citations" not in log, "Unresolved references")
+    return ["Review overflowing material in main.pdf."] if "Overfull" in log or "Float too large" in log else []
+
+
+def outline_for(session,packet,plan):
+    task = dict(packet, plan=plan)
+    for attempt in range(2):
+        outline = session.ask("outline",task)
+        try:
+            return style.validate(outline,len(plan["figures"]))
+        except (Stop, TypeError, KeyError) as error:
+            if attempt:
+                raise
+            task.update(previous=outline,repair=str(error))
+
+
+def build(session, packet, data, folder):
+    plan = session.ask("director",packet)
+    write(folder/"plan.json",plan)
+    if nonempty(plan.get("gap")):
+        return None,[plan["gap"]]
+    check(nonempty(plan["title"]) and nonempty(plan["story"]), "Missing article thesis")
+    jobs = art.layout(plan,data)
+    outline = outline_for(session,packet,plan)
+    write(folder/"outline.json",outline)
+    target = packet["target"]
+    paper_dir = folder/"paper"
+    keys = {f"figure-{i}":j for i,j in enumerate(jobs,1)}
+    figs = parallel(keys,lambda key: art.make(session,paper_dir/key,keys[key],data,target,packet["objections"]))
+    targets, reviews, sections, leads = {}, {}, {}, {}
+    for key,item in figs.items():
+        targets[key] = dict(target=target,job=item["job"],scene=item["scene"],
+                            data={k:data[k] for k in item["scene"]["panels"]})
+        reviews[key] = item["review"]
+    context = dict(packet,plan=plan,outline=outline,captions=[item["scene"] for item in figs.values()])
+
+    def passage(key, focus, body):
+        base = dict(context, kind=key, focus=focus)
+        task = dict(base, body=body)
+        for attempt in range(3):
+            reply = session.ask("write",task,model="astra" if key in ("abstract","discussion") else "neon")
+            try:
+                paras, headings = check_passage(key,reply,focus,packet)
+            except Stop as error:
+                if attempt==2:
+                    raise
+                task.update(previous=reply,repair=str(error))
+                continue
+            review_task = dict(base, section=paras, leads=headings)
+            review = reviewed(session.ask("review",review_task))
+            write(folder/"passes"/f"{key}-{attempt}.json",dict(section=paras,leads=headings,review=review))
+            if review["verdict"]=="PASS":
+                break
+            task.update(previous=reply,repair=review)
+        return paras,headings,review_task,review
+
+    def stage(parts,body):
+        for key,value in parallel(parts,lambda k: passage(k,parts[k],body)).items():
+            sections[key],leads[key],targets[key],reviews[key] = value
+
+    # Write the evidence first. Interpret only findings that survived section review.
+    findings = style.units(outline,"results")
+    stage(findings,{})
+    results = sections.copy()
+    stage({"introduction":dict(purpose="Frame the discovery and the unresolved question.")},results)
+    stage({"discussion":dict(purpose="Interpret the evidence and return to the opening.")},sections.copy())
+    argument = sections.copy()
+    stage(style.units(outline,"methods"),results)
+    stage(style.units(outline,"supplements"),{k:v for k,v in sections.items() if k.startswith("methods-")})
+    stage({"supplementary":dict(purpose="Opening guide to the completed supplementary parts.")},
+          {k:[v[0],v[-1]] for k,v in sections.items() if k.startswith("supplementary-")})
+    stage({"abstract":dict(purpose="State the central discovery and the change it enables.")},argument)
+    reader = session.ask("reader",dict(target=target,title=plan["title"],abstract=sections["abstract"],
+                                       introduction=sections["introduction"]))
+    check(all(nonempty(reader[k]) for k in ("claim","consequence","uncertainty")), "Incomplete first reading")
+    counts = {k:len(" ".join(v).split()) for k,v in sections.items()}
+    totals = {group:sum(counts[k] for k in style.units(outline,group)) for group,_ in style.GROUPS}
+    totals.update({k:counts[k] for k in ("abstract","introduction","discussion")})
+    targets["balance"] = dict(target=target,outline=outline,words=totals,reader=reader,
+                              transitions={k:[v[0][:450],v[-1][-450:]] for k,v in sections.items()})
+    reviews["balance"] = reviewed(session.ask("balance",targets["balance"],model="fable"))
+    article = dict(title=plan["title"],story=plan["story"],outline=outline,sections=sections,leads=leads,
+                   figures=list(figs.values()),reader=reader,words=totals)
+    write(folder/"article.json",article)
+    write(folder/"reviews.json",reviews)
+    write(folder/"targets.json",targets)
+    edits = [f"{key} – {e}" for key,row in reviews.items() for e in row["edits"]]
+    if totals["results"] <= max(totals[k] for k in ("introduction","discussion","methods")):
+        edits.append("Rebalance the main text around the findings. Move secondary detail to the supplement.")
+    if len(sections["discussion"]) < 3:
+        edits.append("Develop limitations, next tests and the forward-looking implication in Discussion.")
+    author = "Offline demonstration" if session.mode=="example" else session.cfg.get("author","")
+    edits.extend(render(paper_dir,article,packet,author))
+    return article,edits

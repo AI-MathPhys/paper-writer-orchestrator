@@ -263,11 +263,12 @@ The figure.
                         takeaway="Aligned", edits=[])
         if role == "section":
             key = task["task"]["target"]
+            flow = dict(assessment="Abrupt opening.", improvement="Begin with the question.")
             if key == "part1":
                 self.assertNotIn("unsolved", str(task["task"]["content"]))
-                return dict(target=key, verdict="REVISE", takeaway="Clear",
+                return dict(target=key, verdict="REVISE", takeaway="Clear", flow=flow,
                             edits=[dict(location="opening", problem="Vague", action="Tighten")])
-            return dict(target=key, verdict="PASS", takeaway="Clear", edits=[])
+            return dict(target=key, verdict="PASS", takeaway="Clear", edits=[], flow=flow)
         if role == "polish":
             return dict(changes=[dict(before="hard to make", after="difficult to make")])
         if role == "risk":

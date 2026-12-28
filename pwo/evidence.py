@@ -46,7 +46,7 @@ def extract(folder, specs):
         check(path.resolve().is_relative_to(folder.resolve()), "Metric outside evidence")
         raw = select(path, spec)
         value = number(raw, spec["digits"])
-        if spec["file"] == "confirmation.json" and Decimal(value) == 0 and Decimal(str(raw)) != 0:
+        if spec["file"] in ("confirmation.json", "review-tests.json") and Decimal(value) == 0 and Decimal(str(raw)) != 0:
             value = format(Decimal(str(raw)), ".3g")
         check(nonempty(spec["label"]), f"Missing description for {key}")
         result[key] = dict(spec, raw=raw, display=value, sha256=digest(path))
@@ -133,7 +133,7 @@ def references(registry, receipts):
     return registry
 
 
-def capture(root, snapshot, config, cycle, refresh, confirmation=None):
+def capture(root, snapshot, config, cycle, refresh, confirmation=None, reopened=None):
     evidence = snapshot / "evidence"
     copy_inputs(root, evidence / "raw", config)
     specs = config["metrics"]
@@ -142,6 +142,13 @@ def capture(root, snapshot, config, cycle, refresh, confirmation=None):
         write(evidence / "benchmark-protocol.json", confirmation["protocol"])
         write(snapshot / "consolidation/records.json", confirmation)
         specs = {**specs, **confirmation["specs"]}
+    if reopened:
+        check(not (evidence / "raw/review-tests.json").exists()
+              and not specs.keys() & reopened["specs"].keys(), "Research evidence collision")
+        write(evidence / "raw/review-tests.json", reopened["numbers"])
+        specs = {**specs, **reopened["specs"]}
+        check(extract(evidence / "raw", reopened["specs"]) == reopened["measurements"],
+              "Research evidence drift")
     metrics = extract(evidence / "raw", specs)
     registry = config["references"]
     if refresh:

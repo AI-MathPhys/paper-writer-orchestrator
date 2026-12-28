@@ -10,11 +10,11 @@ Orient a reader to the field, the current obstacle and why it matters. Compare h
 
 ## Methods
 
-Develop the general problem, assumptions, notation, mathematical framework and reasoning in that order. Explain the decision rule and how it follows from the assumptions. State the scope of guarantees and separate definitions from theorems. Can the reader reason through a simple case? If the section describes a particular dataset, benchmark setup, evaluation protocol or observations, require revision and identify exactly what should move to Experiments. Keep essential reasoning in the main text.
+Can a reader follow the general question, intuition, minimal notation, assumptions, central result and limits? Distinguish definitions from guarantees. Keep enough reasoning to see why the result holds. Move long derivations to Extended theory. Ask what the formalization or algorithm newly lets a scientist interpret, compute, distinguish or decide and why. Require revision for any experimental material, including dataset descriptions, preprocessing, splits, simulation, training runs, benchmarks or observations. Name the exact passage to move to Experiments or Reproducibility. Preserve general mathematical definitions even when the subject is experimental design or learning.
 
 ## Experiments
 
-Review one finding and its common setup. The heading should communicate a result. Explain the hypothesis, comparison, measurements, data, baseline choice, matching conditions and uncertainty needed to interpret it. Identify the result that could have contradicted the claim. Interpret the main difference, tie or failure. State which new distinction the method reveals and where the evidence runs out. Avoid repeating the table. Explain why this finding matters to the central question.
+Review this finding with its shared setup. Does the heading convey a result? Trace the question through the comparison to the implication. If simulated, what does it isolate that motivates real applications? A simulation is optional. For a real use case, identify the decision and the implication of the result. Check the relevant processing choices, split strategy, training, implemented baselines, fairness of the comparison, informative ablations and uncertainty at a high level. Ask for details in Reproducibility. Do not demand all protocols or both applications within one finding. Identify the result that could have contradicted the claim. Interpret the main difference, tie or failure. Explain what new distinction the method reveals and where the evidence runs out. Avoid repeating tables. Move secondary analyses to the supplement unless they change the main conclusion.
 
 ## Discussion
 

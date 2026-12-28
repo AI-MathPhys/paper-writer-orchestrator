@@ -63,6 +63,30 @@ class Sections(unittest.TestCase):
         self.assertIn("references", items["related-work"]["task"])
         self.assertEqual(items["finding-2"]["task"]["content"]["displays"], [])
 
+    def test_chair_can_drop_derived_indexes_but_preserves_raw_data_and_reviews(self):
+        write(self.snap / "paper/main.tex", "Manuscript")
+        write(self.snap / "paper/bindings.json", [{"display": "a" * 241000}])
+        write(self.snap / "evidence/raw/data.txt", "Original observations")
+        context = {"reports": ["objection"], "editorial": {"intro": "edit"}}
+
+        def examine(provider, prompt, cwd, retry):
+            self.assertEqual(read(cwd / "task.json"), context)
+            self.assertEqual(read(cwd / "evidence/metric-labels.json"),
+                             {k: v["label"] for k, v in self.metrics.items()})
+            self.assertIn("Original observations", prompt)
+            self.assertIn("Manuscript", prompt)
+            self.assertFalse((cwd / "paper/bindings.json").exists())
+            return {}
+
+        with patch("pwo.agents.invoke", side_effect=examine) as model:
+            agents.ask("chair", self.snap, context, "astra")
+            self.assertTrue((self.snap / "paper/bindings.json").exists())
+            self.assertEqual(read(self.snap / "evidence/metrics.json"), self.metrics)
+            write(self.snap / "evidence/raw/data.txt", "x" * 240001)
+            with self.assertRaisesRegex(Stop, "240 kB"):
+                agents.ask("chair", self.snap, context, "astra")
+            model.assert_called_once()
+
     def test_missing_edits_and_target_mismatch(self):
         report = dict(target="abstract", takeaway="The cost differs.", verdict="REVISE", edits=[])
         with self.assertRaises(Stop):
@@ -107,6 +131,8 @@ class Sections(unittest.TestCase):
                 paper.main_pages(bad)
 
     def test_unicode_minus_keeps_math_allowlist(self):
+        statement = r"r(a;\Delta)\le\epsilon\quad\Rightarrow\quad a\in S"
+        self.assertEqual(paper.formula(statement), r"\[" + statement + r"\]")
         self.assertEqual(paper.formula("D = B − J"), r"\[D = B - J\]")
         with self.assertRaises(Stop):
             paper.formula(r"D = B − \input{secret}")

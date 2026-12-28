@@ -11,6 +11,8 @@ Stay within focus.working and use the original scope as a check. Prefer one deci
 
 Read applications. If real-world evidence is thin, ask which selected application could overturn the central claim or reveal a new consequence. Prefer a concrete, consequential offline test over another theoretical refinement of comparable scientific value. A real-data baseline matching or beating the proposed method can identify a valuable boundary. Keep speculative benefits out of the oral case.
 
+Look for dozens of inexpensive tests across different systems before choosing what belongs in the paper. Distinguish proposals, completed pilots and independent confirmation. Keep exploring while a plausible new system could change the story. A mature project may already contain this work. Require two distinct real applications with measured comparisons and explain which findings deserve main-text space, including a failure if it changes interpretation. Never pick winners by observed effect alone.
+
 First try to defeat any apparent stopping reason. Can you salvage a larger result by narrowing the mechanism, changing the intervention or turning a failure into an informative boundary? Propose your strongest rescue, even when the current story is already strong. A genuine limit requires distinct completed attempts and evidence of the common barrier. An exhausted list of leads, cost, quota or a weak story never demonstrate a model limit. For dispersion explain which second thesis would be required and why the best attempt at reunifying it fails.
 
 Return exactly this JSON structure, with no prose outside it.
