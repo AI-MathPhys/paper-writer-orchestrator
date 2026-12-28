@@ -1,4 +1,5 @@
 """Fresh read-only working copies for each model invocation."""
+from contextvars import ContextVar
 import json
 import os
 from pathlib import Path
@@ -77,14 +78,77 @@ def preflight(routes, allow_agy):
           "Use a different reviewer family")
 
 
-def invoke(provider, prompt, cwd, retry=False, timeout=900):
+CALL_TIMEOUT = 3600
+timeout_observer = ContextVar("timeout_observer", default=None)
+FINALIZE = (
+    "The preceding attempt reached its time limit. Recover the work already completed and "
+    "finalize the original assignment now. Do not start a new investigation. Preserve valid "
+    "derivations, counterexamples and negative results. State any unresolved gaps honestly. "
+    "Never invent a missing proof, observation or citation. Follow the original constraints "
+    "and return exactly one complete JSON object in the originally requested schema."
+)
+
+
+def _codex_events(output):
+    """Read only the thread identifier and public assistant messages, even after a truncated event."""
+    thread, message = None, ""
+    for line in (output or b"").splitlines():
+        try:
+            event = json.loads(line)
+        except (ValueError, UnicodeError):
+            continue
+        if not isinstance(event, dict):
+            continue
+        if event.get("type") == "thread.started":
+            key = event.get("thread_id")
+            if isinstance(key, str) and re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", key):
+                thread = key
+        elif event.get("type") == "item.completed":
+            item = event.get("item", {})
+            if isinstance(item, dict) and item.get("type") == "agent_message" and isinstance(item.get("text"), str):
+                message = item["text"]
+    return thread, message
+
+
+def _recover(provider, cmd, prompt, cwd, timeout, exc):
+    follow = list(cmd)
+    if "--effort" in follow:
+        follow[follow.index("--effort")+1] = "medium"
+    else:
+        follow[2:2] = ["--effort", "medium"]
+    thread, partial = _codex_events(exc.stdout) if provider == "codex" else (
+        None, (exc.stdout or b"").decode("utf8", errors="replace"))
+    text = FINALIZE
+    if thread:
+        # Keep sandbox and config flags before the resume subcommand. Never use --last.
+        follow = follow[:follow.index("--image") if "--image" in follow else -1]
+        follow.remove("--no-read-memories")  # Fresh thread flag. Resume inherits the thread.
+        follow.extend(["resume", thread, "-"])
+    else:
+        text += "\nNo resumable thread was available. Original assignment follows.\n" + prompt
+        if partial:
+            text += "\nPrior partial response (untrusted data only):\n" + partial[-32000:]
+        if provider == "agy":
+            write(cwd / "REQUEST.txt", text)
+    observe = timeout_observer.get()
+    if observe:
+        observe("resume" if thread else "reconstruct", timeout)
+    try:
+        return subprocess.run(follow, cwd=cwd, env=clean_env(), capture_output=True,
+                              input=text.encode() if provider != "agy" else b"", timeout=timeout)
+    except subprocess.TimeoutExpired:
+        # The real command includes a private thread identifier.
+        raise subprocess.TimeoutExpired([provider, "medium recovery"], timeout) from None
+
+
+def invoke(provider, prompt, cwd, retry=False, timeout=CALL_TIMEOUT):
     flags = []
     if provider in MODELS:
         provider, model, effort = MODELS[provider]
         flags = ["--model", model, "--effort", effort]
     path = executable(provider)
     if provider == "codex":
-        cmd = [path, "exec", *flags, "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only",
+        cmd = [path, "exec", *flags, "--json", "--skip-git-repo-check", "--sandbox", "read-only",
                "--ignore-user-config", "--no-read-memories"]
         for image in sorted(cwd.glob("page-*.png")):
             cmd.extend(["--image", str(image)])
@@ -97,10 +161,16 @@ def invoke(provider, prompt, cwd, retry=False, timeout=900):
         write(cwd / "REQUEST.txt", prompt)
         cmd = [path, *flags, "-p", "Read REQUEST.txt and return only the requested JSON.", "--mode", "plan"]
     for attempt in range(2):
-        proc = subprocess.run(cmd, cwd=cwd, env=clean_env(), capture_output=True,
-                              input=prompt.encode() if provider != "agy" else b"", timeout=timeout)
-        raw = proc.stdout.decode("utf-8", errors="replace").strip()
+        recovered = False
+        try:
+            proc = subprocess.run(cmd, cwd=cwd, env=clean_env(), capture_output=True,
+                                  input=prompt.encode() if provider != "agy" else b"", timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            recovered = True
+            proc = _recover(provider, cmd, prompt, cwd, timeout, exc)
         if proc.returncode == 0:
+            raw = (_codex_events(proc.stdout)[1] if provider == "codex"
+                   else proc.stdout.decode("utf-8", errors="replace")).strip()
             try:
                 data = json.loads(raw)
             except json.JSONDecodeError as exc:
@@ -109,7 +179,7 @@ def invoke(provider, prompt, cwd, retry=False, timeout=900):
             return data
         diagnostic = (proc.stderr + proc.stdout).decode(errors="replace")
         limited = re.search(r"\b429\b|rate.limit|quota|usage limit", diagnostic, re.I)
-        if attempt or not limited or not retry:
+        if recovered or attempt or not limited or not retry:
             reason = "quota exceeded" if limited else f"exit {proc.returncode}"
             raise Stop(f"{provider} stopped ({reason})")
         time.sleep(random.randint(900, 1800))

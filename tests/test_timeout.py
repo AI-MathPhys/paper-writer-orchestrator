@@ -1,0 +1,105 @@
+"""CLI time limits and session-scoped recovery without a network dependency."""
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from pwo import agents
+from pwo.common import Stop
+from pwo.mathphys.telemetry import Tracker, report
+
+THREAD = "0199a213-81c0-7800-8aa1-bbab2a035a53"
+
+
+def stream(text):
+    return json.dumps(dict(type="item.completed", item=dict(type="agent_message", text=text))).encode()+b"\n"
+
+
+def expired():
+    prefix = json.dumps(dict(type="thread.started", thread_id=THREAD)).encode()
+    return subprocess.TimeoutExpired(["codex"], 3600, output=prefix+b"\n"+stream("partial")+b'{"type":')
+
+
+class TimeoutTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        executable = patch("pwo.agents.executable", side_effect=lambda name:name)
+        executable.start()
+        self.addCleanup(executable.stop)
+        cli = patch("pwo.agents.subprocess.run")
+        self.run = cli.start()
+        self.addCleanup(cli.stop)
+        self.ok = subprocess.CompletedProcess([],0,stream('{"ok":true}'),b"")
+
+    def test_timeout_resumes_exact_thread_and_tracks_recovery(self):
+        (self.root/"page-001.png").touch()
+        self.run.side_effect = [expired(), self.ok]
+        track = Tracker(self.root,"0001")
+        answer = track.call("branch","astra-math",{"lens":"example"},
+                            lambda: agents.invoke("astra-math","private",self.root),
+                            "key",self.root/"work/calls/test.json")
+        self.assertEqual(answer,{"ok":True})
+        primary, recovery = self.run.call_args_list
+        for call, effort in zip([primary,recovery],["xhigh","medium"]):
+            args = call.args[0]
+            self.assertEqual(call.kwargs["timeout"],3600)
+            self.assertEqual(args[args.index("--effort")+1],effort)
+            self.assertIn("read-only",args)
+            self.assertIn("--json",args)
+            self.assertNotIn("--ephemeral",args)
+            self.assertNotIn("--last",args)
+        self.assertIn("--image",primary.args[0])
+        self.assertNotIn("--image",recovery.args[0])
+        self.assertNotIn("--no-read-memories",recovery.args[0])
+        self.assertEqual(recovery.args[0][-3:],["resume",THREAD,"-"])
+        self.assertEqual(recovery.kwargs["input"],agents.FINALIZE.encode())
+        info = report(self.root)
+        self.assertEqual(info["counts"]["timeout"],1)
+        self.assertEqual(info["agents"]["branch / astra-math"]["recovery_finish"],1)
+        self.assertIsNone(agents.timeout_observer.get())
+        log = (self.root/"work/monitor/events.jsonl").read_text()
+        self.assertNotIn(THREAD,log)
+        self.assertNotIn("private",log)
+
+    def test_missing_id_reconstructs_only_from_this_assignment(self):
+        partial = b'{"type":"thread.started","thread_id":"--last"}\n'+stream("unfinished")
+        self.run.side_effect = [subprocess.TimeoutExpired([],1,output=partial,stderr=b"unrelated"),self.ok]
+        agents.invoke("codex","task",self.root,timeout=1)
+        call = self.run.call_args
+        self.assertNotIn("resume",call.args[0])
+        self.assertIn("medium",call.args[0])
+        self.assertIn(b"unfinished",call.kwargs["input"])
+        self.assertIn(b"task",call.kwargs["input"])
+        self.assertNotIn(b"unrelated",call.kwargs["input"])
+
+    def test_recovery_timeout_does_not_recurse(self):
+        self.run.side_effect = [expired(), subprocess.TimeoutExpired(["resume",THREAD],3600)]
+        with self.assertRaises(subprocess.TimeoutExpired) as info:
+            agents.invoke("astra","test",self.root,retry=True)
+        self.assertNotIn(THREAD,str(info.exception))
+        self.assertEqual(self.run.call_count,2)
+
+    def test_invalid_followup_cannot_pass(self):
+        self.run.side_effect = [expired(), subprocess.CompletedProcess([],0,stream("partial"),b"")]
+        with self.assertRaisesRegex(Stop,"invalid JSON"):
+            agents.invoke("astra","test",self.root)
+
+    def test_normal_completion_uses_last_public_answer(self):
+        self.run.return_value = subprocess.CompletedProcess([],0,stream("started")+self.ok.stdout,b"")
+        self.assertEqual(agents.invoke("astra-max","test",self.root),{"ok":True})
+        self.run.assert_called_once()
+
+    def test_other_drivers_retain_provider(self):
+        for profile, cli in (("neon","agy"),("fable","claude")):
+            self.run.side_effect = [subprocess.TimeoutExpired([],3600),subprocess.CompletedProcess([],0,b"{}",b"")]
+            agents.invoke(profile,"assignment",self.root)
+            call = self.run.call_args
+            self.assertEqual(call.args[0][0],cli)
+            self.assertIn("medium",call.args[0])
+            text = (self.root/"REQUEST.txt").read_text() if cli=="agy" else call.kwargs["input"].decode()
+            self.assertIn("assignment",text)
+            self.assertIn(agents.FINALIZE,text)

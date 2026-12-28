@@ -132,7 +132,9 @@ class FigureWorkflow(unittest.TestCase):
 
     def test_cli_model_and_effort_no_downgrade(self):
         for profile, (_, model, effort) in agents.MODELS.items():
-            completed = subprocess.CompletedProcess([], 0, b"{}", b"")
+            output = (b'{"type":"item.completed","item":{"type":"agent_message","text":"{}"}}'
+                      if agents.family(profile)=="codex" else b"{}")
+            completed = subprocess.CompletedProcess([], 0, output, b"")
             with patch("pwo.agents.executable", return_value="cli"), \
                     patch("pwo.agents.subprocess.run", return_value=completed) as invoke:
                 agents.invoke(profile, "hello", self.root)

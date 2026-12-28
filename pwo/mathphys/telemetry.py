@@ -10,6 +10,7 @@ import time
 import uuid
 
 from ..common import write
+from ..agents import timeout_observer
 
 LOCK = Lock()
 
@@ -33,12 +34,18 @@ class Tracker:
                       call=uuid.uuid4().hex, key=key, receipt=str(path.relative_to(self.directory.parent)))
         start = time.monotonic()
         self.event("start",**detail)
+        def on_timeout(mode, limit):
+            detail["recovery"] = mode
+            self.event("timeout",limit=limit,effort="medium",**detail)
+        token = timeout_observer.set(on_timeout)
         try:
             reply = invoke()
         except Exception as exc:
             self.event("failure",seconds=round(time.monotonic()-start,3),
                        error=type(exc).__name__+" "+str(exc)[:160],**detail)
             raise
+        finally:
+            timeout_observer.reset(token)
         outcome = reply.get("verdict") or reply.get("decision") or reply.get("route") or ""
         summary = next((reply[k] for k in ("direction","implication","thesis","findings","assessment",
                        "opportunity","question","reason","title","caption") if isinstance(reply.get(k),str)), "")
@@ -60,7 +67,7 @@ def report(root):
     calls = io.StringIO()
     table = csv.writer(calls,lineterminator="\n")
     table.writerow(["cycle","round","started_utc","role","assignment","model","status","seconds","outcome",
-                    "impact","fit","receipt"])
+                    "impact","fit","receipt","medium_recovery"])
     def safe(value):
         return "'"+value if isinstance(value,str) and value.lstrip().startswith(("=","+","-","@")) else value
     for r in rows:
@@ -78,14 +85,18 @@ def report(root):
                 cycle["failed" if event=="failure" else "calls"] += 1
         if event=="start":
             pending[r["call"]] = r
+        if event=="timeout" and r["call"] in pending:
+            pending[r["call"]]["recovery"] = r["recovery"]
         if event in ("finish","failure","cache"):
             start = pending.pop(r.get("call"),None) or r
             fields = [r["cycle"],r["round"],datetime.fromtimestamp(start["time"],timezone.utc).isoformat(),
                       r["role"],r.get("agent",""),r["model"],event,r.get("seconds",0),
-                      r.get("outcome",""),r.get("impact"),r.get("fit"),r.get("receipt","")]
+                      r.get("outcome",""),r.get("impact"),r.get("fit"),r.get("receipt",""),r.get("recovery","")]
             table.writerow([safe(v) for v in fields])
             group = totals[r["role"]+" / "+r["model"]]
             group[event] += 1
+            if r.get("recovery"):
+                group["recovery_"+event] += 1
             group["seconds"] += r.get("seconds",0)
             if r.get("outcome"):
                 group[r["outcome"]] += 1
@@ -98,7 +109,7 @@ def report(root):
     counts["drafts"] = len({(r["cycle"],r["round"]) for r in rows if r["event"]=="draft"})
     last = rows[-1]
     now = last["time"] if last["event"] in ("end","blocked") else time.time()
-    active = [dict(role=r["role"],agent=r["agent"],model=r["model"],elapsed=round(now-r["time"],1))
+    active = [dict(role=r["role"],agent=r["agent"],model=r["model"],recovery=r.get("recovery"),elapsed=round(now-r["time"],1))
               for r in pending.values() if r["session"]==last["session"]]
     result = dict(started=datetime.fromtimestamp(rows[0]["time"],timezone.utc).isoformat(),
                   elapsed=round(now-rows[0]["time"],1), counts=dict(counts), active=active,
@@ -106,6 +117,8 @@ def report(root):
     lines = ["# Mathematical physics run", "", f"Started {result['started']}. Elapsed {result['elapsed']} seconds.",
              f"Completed {counts['explored']} exploration rounds, {counts['finish']} live calls, "
              f"{counts['cache']} cached replies and {counts['failure']} failed calls.",
+             f"Medium-effort timeout follow-ups started: {counts['timeout']}. "
+             f"Returned responses: {sum(v['recovery_finish'] for v in totals.values())}.",
              "", "Agent | Completed | Failed | Cached | Seconds", "---|---:|---:|---:|---:"]
     for key,g in sorted(totals.items()):
         lines.append(f"{key} | {g['finish']} | {g['failure']} | {g['cache']} | {g['seconds']:.1f}")
@@ -121,6 +134,8 @@ def report(root):
     for r in rows:
         if r["event"]=="finish":
             score = f"impact {r['impact']}/5, fit {r['fit']}/5" if r.get("impact") else ""
+            if r.get("recovery"):
+                score += " medium "+r["recovery"]
             lines.append(f"* {r['cycle']} {r['role']} · {r['agent']} ({r['seconds']}s) "
                          f"{r['outcome']} {score} {r.get('summary','')}")
     lines += ["","## Failed work",""] + [f"* {r.get('agent',r.get('role','host'))} {r.get('error','')}" for r in problems]
