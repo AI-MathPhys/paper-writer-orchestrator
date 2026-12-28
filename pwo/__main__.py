@@ -146,6 +146,8 @@ def main():
     review.add_argument("--codex-only", action="store_true")
     review.add_argument("--allow-agy", action="store_true")
     execute = commands.add_parser("run")
+    execute.add_argument("--until-final",action="store_true",
+                         help="Supervise a live CMP or ATMP paper until reviewed completion or sustained stagnation")
     execute.add_argument("--auto-research", action="store_true",
                          help="Re-enter research after a scientific pivot using trusted studies")
     execute.add_argument("--local-runners", action="store_true", help="Authorize registered research runners")
@@ -286,6 +288,15 @@ def main():
         try:
             from . import research
             opts = options.copy()
+            if opts.pop("until_final",False):
+                from .mathphys.supervise import supervise
+                check(opts.get("live") and not any(opts.get(k) for k in
+                      ("full","local_runners","review_only","no_lean","discover","retry")),
+                      "Use --until-final with --live and project-level formalization and references")
+                verdict = supervise(path,codex_only=opts["codex_only"],allow_agy=opts["allow_agy"],
+                                    refresh=opts["refresh"])
+                print(path.name,verdict,path/"work/monitor/status.md")
+                return verdict!="STALLED"
             from . import nature
             if nature.selected(path):
                 result = nature.run(path, args.command, **opts)

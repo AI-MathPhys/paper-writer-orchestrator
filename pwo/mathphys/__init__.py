@@ -95,6 +95,10 @@ def run(root, command="run", **opts):
         settings = {k:v for k,v in opts.items() if k not in ("resume", "retry")}
         workspace = root / "work" / code / fingerprint([stamp, command, settings])[:16]
         session = Session(root, config, workspace, **mode, allow_agy=opts.get("allow_agy"), retry=opts.get("retry"))
+        if opts.get("supervised"):
+            from .telemetry import Tracker
+            session.tracker = Tracker(root,code)
+            session.tracker.event("cycle",mode=session.mode)
         packet = sources(root, config, opts)
         assessment = session.ask("intake", packet)
         check(assessment["route"] in ("explore", "consolidate", "write") and nonempty(assessment["question"]),
@@ -123,10 +127,23 @@ def run(root, command="run", **opts):
         feedback = prior.get("tasks", [])
         history = prior.get("history", [])
         last = prior.get("synthesis")
+        if opts.get("supervised") and prior and prior["verdict"]=="REVISE":
+            previous_article = (root/"cycles"/previous["cycle"]/"snapshot"/
+                                f"round-{previous['round']}"/"manuscript/article.json")
+            if previous_article.is_file():
+                packet["prior_draft_for_revision"] = read(previous_article)
+        if opts.get("supervised") and prior:
+            log = root/"work/monitor/history.json"
+            attempts = read(log) if log.exists() else []
+            if attempts and not attempts[-1]["progress"] and attempts[-1]["cycle"]==prior["cycle"]:
+                feedback = [*feedback,"This approach stalled. Try a materially different proof or falsifier. "
+                            + attempts[-1]["reason"]]
         mature = assessment["route"] != "explore" and not feedback
         verdict = "EXPLORE"
         for idx in range(1, rounds + 1):
             rnd = snap / f"round-{idx}"
+            if opts.get("supervised"):
+                session.tracker.round = idx
             repeat = idx == 1 and last and prior["verdict"] in ("CONSOLIDATED", "REVISE", "LEAN_PENDING", "SCREENED")
             if repeat and command in ("run", "consolidate"):
                 claims = research.graph(last["claims"])
@@ -135,7 +152,11 @@ def run(root, command="run", **opts):
             else:
                 context = dict(packet, past_directions=history)
                 last, claims = research.explore(session, context, rnd, last, feedback,
-                    opts.get("experiments") or opts.get("autonomous"), mature and idx == 1)
+                    opts.get("experiments") or opts.get("autonomous"), mature and idx == 1 and not opts.get("supervised"))
+                if opts.get("supervised"):
+                    from .supervise import challenge
+                    session.tracker.event("explored",ready=last["ready"])
+                    challenge(session,packet,last,feedback,history,rnd)
                 history = (history + [dict(thesis=last["thesis"], selection=last["selection"],
                                            deferred=last["deferred"], next=last["next"])])[-24:]
             pending = []
@@ -160,12 +181,14 @@ def run(root, command="run", **opts):
                 break
             output = rnd / "manuscript"
             article, edits = writing.build(session, scientific, last["thesis"], claims, output, feedback)
+            if opts.get("supervised"):
+                session.tracker.event("draft",title=article["title"],edits=edits)
             final = research.audit(session, scientific, claims, output, article)
             feedback = edits + [task for r in final.values() for task in r["tasks"]]
             if any(r["verdict"] == "RESEARCH" for r in final.values()):
                 verdict = "EXPLORE"
                 continue
-            if session.mode == "mixed" and not read(output / "paper/citations.json"):
+            if (session.mode == "mixed" or opts.get("supervised")) and not read(output / "paper/citations.json"):
                 feedback.append("Register, verify and cite the relevant literature.")
             elif session.mode == "mixed" and not opts.get("refresh"):
                 feedback.append("Refresh the reference metadata before the final author review.")
@@ -185,6 +208,8 @@ def run(root, command="run", **opts):
         commit = cycle.commit(root, "Record journal cycle " + code, "cycles/" + code, "state.json",
                               "project.json", "inputs", "references.lock.json")
         git(root, "tag", "cycle-" + code + "-rc1", commit)
+        if opts.get("supervised"):
+            session.tracker.event("decision",verdict=verdict,reason=" ".join(feedback)[:1000])
         return dict(last_run, output=str(folder / "snapshot" / f"round-{idx}"))
 
 

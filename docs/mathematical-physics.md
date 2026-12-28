@@ -38,6 +38,23 @@ For an existing manuscript, polish, finalize or run --review-only returns sectio
 
 For live citations, populate project.json references and references.lock.json using the existing bibliographic schema. The --refresh option queries the registered DOI or arXiv identifiers. The --discover option sends only an explicit public_query from project.json to Crossref and supplies leads. Metadata does not establish that a reference supports a claim. The scientific referee must check that separately.
 
+## Supervised exploration
+
+Use this mode for a real project when repeated model calls have been authorised. Imported documents, mathematical results, figure previews and reviews are sent to the selected providers. Keep the workspace private. Configure formalization in project.json and register a checked bibliography and matching references.lock.json first. Mixed review uses the signed-in Codex, Claude and Antigravity accounts and refreshes the literature metadata. Codex-only mode uses separate sessions of a single provider and preserves the advisory label. It also supports an explicit `--refresh`.
+
+```sh
+python -m pwo run local/project --live --codex-only --until-final
+python -m pwo.mathphys.supervise local/project --status
+```
+
+The first command runs in the foreground. The second can be run in another terminal. Replace `--codex-only` with `--allow-agy` for mixed review. Supervision uses a checkpoint per cycle. Regular bounded runs still use `--rounds`. There is no fixed total round count in supervised mode. The computational branch may run its proposed diagnostic in the isolated worker. Failure is reported and does not count as evidence.
+
+Each exploration round runs all nine branches and their separate investigations. A challenger looks for the strongest coherent advance still within reach, including limits where a formal result loses its physical meaning. It can veto consolidation and assign a concrete attack for the next cycle. The synthesis and challenger must both support consolidation. Scientific objections before or after writing reopen exploration. Editorial revisions reuse the consolidated claims and include the preceding draft. A manuscript with no citations cannot finish. Neither outcome submits a manuscript.
+
+The supervisor checks for repeated or alternating proof states and asks whether the latest cycle changed the substance of the argument. A stalled attempt triggers a different approach. Three consecutive unproductive comparisons yield `STALLED`. Genuine progress resets this counter. Use `python -m pwo.mathphys.supervise local/project --codex-only --stagnation 4` to change the threshold. Persistent infrastructure failures are reported separately after retries. A new invocation reuses matching input-bound receipts from the interrupted cycle.
+
+Under `work/monitor/`, the local event log records starts, finishes, cached replies, failures and decisions. The status command rebuilds `status.md`, `status.json` and `calls.csv`. The reports distinguish exploration rounds from editorial cycles, show overlapping call durations and record the actual model route and agent assignments. Elapsed time starts with the first launch and includes interruptions. Per-agent durations can add up to more than elapsed time. Review the hashed cycle snapshots for full derivations and the manuscript. Re-running a model call after a formatting problem counts as another call, while reading a cached answer does not.
+
 ## v0.15 · Writing and review
 
 Read the [article sample](mathphys-sample.md). [ATMP](../profiles/mathematical-physics/ATMP.md) and [CMP](../profiles/mathematical-physics/CMP.md) share a [section guide](../profiles/mathematical-physics/writing.md). The planner proposes the structure and explains its length. Four mathematical sections are a starting point. A final theorem, worked example or separate closing discussion can finish the argument. There is no ML page target, checklist, compulsory simulation, graphical abstract or application count.

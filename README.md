@@ -1,6 +1,8 @@
 # Paper Writer Orchestrator
 
-**v0.19.0 supports three paper workflows.** Unmarked workspaces retain the ICLR, ICML and NeurIPS workflow. The [ATMP and CMP workflow](docs/mathematical-physics.md) adds conjecture exploration, independent proof review, optional Lean checks, individual section writers and rendered figure review.
+**v0.20.0 supports three paper workflows.** Unmarked workspaces retain the ICLR, ICML and NeurIPS workflow. The [ATMP and CMP workflow](docs/mathematical-physics.md) adds conjecture exploration, independent proof review, optional Lean checks, individual section writers and rendered figure review.
+
+For a live mathematical physics project, [supervised exploration](docs/mathematical-physics.md#supervised-exploration) adds an independent scientific challenge before writing, automatic continuation through revisions, stagnation detection and per-agent timing reports.
 
 The [Nature Portfolio workflow](docs/nature-portfolio.md) selects a journal, challenges the scientific ceiling, and plans four to six multirow figures. It protects ambitious targets across cycles and routes quantum-heavy contributions to npj Quantum Information.
 

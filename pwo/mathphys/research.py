@@ -1,6 +1,6 @@
 """Investigate alternatives, then consolidate a dependency-ordered argument."""
 import re
-from ..common import check, nonempty, strings, write
+from ..common import Stop, check, nonempty, strings, write
 from ..formal import fingerprint
 from .engine import parallel
 
@@ -66,7 +66,14 @@ def explore(session, packet, folder, prior, feedback, execute, mature=False):
         if test:
             target = folder / f"test-{LENSES.index(lens)}"
             write(target / "proposal.json", test)
-            proposal["diagnostic"] = numerical(test, target) if execute and lens == LENSES[7] else "Not executed"
+            try:
+                proposal["diagnostic"] = numerical(test, target) if execute and lens == LENSES[7] else "Not executed"
+            except (Stop,KeyError,ValueError,TypeError) as exc:
+                if not getattr(session,"tracker",None):
+                    raise
+                proposal["diagnostic"] = "Failed diagnostic, no evidence. " + str(exc)[:180]
+                session.tracker.event("diagnostic-failure",agent=lens,error=str(exc)[:180])
+                write(target/"failure.json",dict(error=proposal["diagnostic"]))
         detailed = session.ask("investigate", dict(base, proposal=proposal, lens=lens))
         check(all(type(detailed[k]) is int and 1 <= detailed[k] <= 5 for k in ("impact", "fit"))
               and all(nonempty(detailed[k]) for k in ("work", "risk", "implication")), "Missing investigation")

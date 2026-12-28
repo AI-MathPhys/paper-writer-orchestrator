@@ -16,7 +16,12 @@ COMMANDS = paper.MATH | set(("mathfrak mathbf operatorname mathsf mathrm mathit 
     "Pi Theta Xi Upsilon Lambda Phi Psi Omega Gamma Delta eta mu nu rho tau beta hbar ell "
     "leqslant geqslant notin emptyset varnothing subseteq supset supseteq cup cap setminus "
     "neg land lor wedge vee bigcup bigcap bigoplus bigotimes pm mp dagger ast star div frac "
-    "dfrac tfrac binom times colon qquad cdot").split())
+    "dfrac tfrac binom times colon qquad cdot textrm textnormal mathnormal "
+    "succ prec succeq preceq nleq ngeq oslash bullet star "
+    "propto mapsto hookrightarrow Leftrightarrow rightarrow leftarrow longmapsto "
+    "downarrow uparrow prime top bot ddagger vert Vert lbrace rbrace lbrack rbrack "
+    "parallel limits nolimits dots dotsb dotsc overrightarrow mod pmod bmod "
+    "boldsymbol triangleq triangle diamond smallsetminus Re Im ln biggl biggr Biggl Biggr space").split())
 TOKENS = re.compile(r"\$\$([^$\n]+)\$\$|\$([^$\n]+)\$|\[@([a-z][a-z0-9_-]*)\]|\[\[([a-z][a-z0-9_]*)\]\]")
 
 

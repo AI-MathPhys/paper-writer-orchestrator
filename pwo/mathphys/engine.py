@@ -7,7 +7,7 @@ import shutil
 import tempfile
 
 from .. import agents
-from ..common import check, digest, read, write
+from ..common import Stop, check, digest, read, write
 from ..formal import fingerprint
 
 GUIDES = Path(__file__).resolve().parents[2] / "profiles/mathematical-physics"
@@ -52,6 +52,21 @@ class Session:
                 agents.auth(provider)
 
     def ask(self, role, task, *, model=None, image=None):
+        if not getattr(self,"tracker",None):
+            return self._ask(role,task,model=model,image=image)
+        from .supervise import validate_answer
+        for attempt in range(3):
+            reply = self._ask(role,task,model=model,image=image)
+            try:
+                validate_answer(role,task,reply)
+                return reply
+            except (KeyError,TypeError,ValueError,Stop) as error:
+                self.tracker.event("invalid",role=role,error=str(error)[:300])
+                if attempt==2:
+                    raise
+                task = dict(task,correction=str(error),previous_invalid_answer=reply)
+
+    def _ask(self, role, task, *, model=None, image=None):
         if not model:
             model = ("astra-max" if role == "figure" else "astra-math" if role in
                      ("branch", "investigate", "synthesis") else "fable" if role in
@@ -60,11 +75,15 @@ class Session:
         if self.mode == "codex-only" and model in ("neon", "fable"):
             model = "astra"
         rules = self.instructions(role, task)
+        if "previous_invalid_answer" in task:
+            rules += "\nRepair the indicated format error in the prior answer. Preserve the scientific content."
         key = fingerprint([self.mode, agents.MODELS[model], role, rules, task, digest(image) if image else None])
         path = self.work / "calls" / (key + ".json")
         if path.exists():
             receipt = read(path)
             check(fingerprint(receipt["reply"]) == receipt["sha256"], "Changed model receipt")
+            if getattr(self,"tracker",None):
+                self.tracker.event("cache",role=role,model=model,key=key)
             return receipt["reply"]
         if self.mode == "example":
             reply = self.scripted(role, task)
@@ -77,6 +96,11 @@ class Session:
             with tempfile.TemporaryDirectory() as temp:
                 if image:
                     shutil.copyfile(image, Path(temp) / "page-001.png")
-                reply = agents.invoke(model, prompt, Path(temp), self.retry)
+                def invoke():
+                    return agents.invoke(model, prompt, Path(temp), self.retry)
+                if getattr(self,"tracker",None):
+                    reply = self.tracker.call(role,model,task,invoke,key,path)
+                else:
+                    reply = invoke()
         write(path, dict(role=role, provider=model, mode=self.mode, reply=reply, sha256=fingerprint(reply)))
         return reply
