@@ -1,6 +1,8 @@
 # Paper Writer Orchestrator
 
-**v0.20.0 supports three paper workflows.** Unmarked workspaces retain the ICLR, ICML and NeurIPS workflow. The [ATMP and CMP workflow](docs/mathematical-physics.md) adds conjecture exploration, independent proof review, optional Lean checks, individual section writers and rendered figure review.
+**v0.21.0 supports three paper workflows.** Unmarked workspaces retain the ICLR, ICML and NeurIPS workflow. The [ATMP and CMP workflow](docs/mathematical-physics.md) adds conjecture exploration, independent proof review, optional Lean checks, individual section writers and rendered figure review.
+
+All three tracks support [prior research at intake](docs/prior-work.md). Supply `--idea` and `--instructions` alongside repeatable `--notes` files or directories. For renewal geometry use `--grand-tensor FILE` to pin an edition or `--renewal-geometry` to select the configured monograph. The first live reviewer distinguishes inherited results, consolidation tasks and open research before routing the paper.
 
 For a live mathematical physics project, [supervised exploration](docs/mathematical-physics.md#supervised-exploration) adds an independent scientific challenge before writing, automatic continuation through revisions, stagnation detection and per-agent timing reports.
 

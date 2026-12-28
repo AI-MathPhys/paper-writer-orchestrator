@@ -74,7 +74,7 @@ class Session:
                      "neon" if role in WRITERS else "astra")
         if self.mode == "codex-only" and model in ("neon", "fable"):
             model = "astra"
-        rules = self.instructions(role, task)
+        rules = self.instructions(role, task) + agents.prior_guidance(task)
         if "previous_invalid_answer" in task:
             rules += "\nRepair the indicated format error in the prior answer. Preserve the scientific content."
         key = fingerprint([self.mode, agents.MODELS[model], role, rules, task, digest(image) if image else None])

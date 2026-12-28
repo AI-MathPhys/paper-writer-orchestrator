@@ -186,6 +186,7 @@ def _round(root, config, history, head, leads, prior):
                   new=new, fresh=fresh, available=available, tested=tested,
                   targeted=targets, backlog=backlog, probes=probes, probe=None,
                   previous={k: previous[k] for k in ("brief", "selected", "selected_id") if previous})
+    packet.update({k:config[k] for k in ("author_instructions","prior_work","notes_coverage") if k in config})
     return packet, metrics
 
 

@@ -94,6 +94,7 @@ def _protocol(root, cfg, mode, screened, folder, code, retry):
                   story=screened["synthesis"], headline=screened["results"],
                   applications=applications.directions(screened["applications"]) if screened.get("applications") else {},
                   protocol=fixed, scope=settings.get("scope", ""))
+    packet.update({k:cfg[k] for k in ("author_instructions","prior_work","notes_coverage") if k in cfg})
     plans_path = folder / "plans.json"
     if not plans_path.exists():
         plans = team.consult("experiment-plan", folder, packet, folder, retry)

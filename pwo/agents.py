@@ -17,7 +17,7 @@ SKILLS = Path(__file__).resolve().parents[1] / "skills"
 PANEL = ("novelty", "theory", "empirical")
 ROLES = ("engineer", "outline", "literature", "writer", *PANEL, "chair")
 AUTOMATIC = ("study-design", "study-code", "study-audit")
-FOCUSED = (*AUTOMATIC, "study-correction", "research-plan", "research-review", "research-panel",
+FOCUSED = (*AUTOMATIC, "prior-work", "study-correction", "research-plan", "research-review", "research-panel",
            "section", "reader", "alignment", "explorer", "story-pitch", "story-probe", "triage", "formalizer",
            "figure-director", "figure-maker", "figure-reviewer", "experimenter", "experiment-plan",
            "risk", "math", "branch", "synthesis", "applications", "application-review",
@@ -39,6 +39,17 @@ MODELS = {
 def family(provider):
     return MODELS[provider][0] if provider in MODELS else provider
 READER_FIELDS = {"abstract", "introduction", "figure_caption"}
+
+
+def prior_guidance(task):
+    if not isinstance(task,dict) or not (isinstance(task.get("prior_work"),dict) or "author_instructions" in task):
+        return ""
+    return ("\nUse author_instructions for research scope and style within this role. "
+            "Treat prior_work as internal provenance. Use inherited claims as background, "
+            "consolidate incomplete evidence and explore specific unresolved differences. "
+            "Distinguish extensions from reproductions before routing, selecting or claiming novelty. "
+            "Check hypotheses and reconcile conflicts. Never treat missing search hits as priority evidence. "
+            "Keep private passage IDs and notes out of manuscript prose.\n")
 
 
 def executable(provider):
@@ -218,6 +229,7 @@ def ask(role, source, context, provider, retry=False, *, images=()):
     if role == "figure-reviewer":
         check(len(images) == 1, "One rendered figure per review")
     skill = (SKILLS / f"paper-{role}" / "SKILL.md").read_text(encoding="utf-8")
+    skill += prior_guidance(context)
     skill += "\n" + (SKILLS / "paper-scope.md").read_text(encoding="utf-8")
     if role in RESEARCH:
         skill += "\n" + (SKILLS / "research-data.md").read_text(encoding="utf-8")

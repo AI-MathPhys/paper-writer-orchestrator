@@ -5,6 +5,7 @@ import tempfile
 
 from . import agents, ambition, cycle, embedded, evidence, exploration, ingest, intake_review, policy, team
 from .common import check, digest, manifest, nonempty, read, strings, write
+from . import prior as background_notes
 
 STAGES = ("IDEA", "PROPOSAL", "PILOT", "STUDY", "DRAFT", "FINAL")
 ROUTES = ("PLAN", "EXPLORE", "CONSOLIDATE", "POLISH", "FINALIZE")
@@ -112,7 +113,7 @@ def decide(packet, response):
     return row
 
 
-def _workspace(root, sources, idea):
+def _workspace(root, sources, idea, background=None):
     check(not root.exists(), "Use a new output directory. Run intake without input flags to reuse an import.")
     for source in sources:
         if not source.startswith("https://"):
@@ -122,11 +123,13 @@ def _workspace(root, sources, idea):
     with tempfile.TemporaryDirectory(dir=root.parent, prefix=".pwo-") as temp:
         stage = Path(temp) / "project"
         index = ingest.collect(stage, sources, idea)
+        background_notes.attach(stage,index,background,idea)
         index["inputs"] = manifest(stage / "inputs")
         write(stage / "intake/sources.json", index)
         shutil.copytree(cycle.SAMPLE / "lean", stage / "lean")
         write(stage / "references.lock.json", index["references"])
         provisional = _packet(stage, index, "auto")
+        provisional.update(background_notes.context(stage,index,False,{}))
         write(stage / "project.json", {})
         _configure(stage, index, _local(provisional), provisional)
         cycle.initialize_git(stage, "intake/sources.json")
@@ -148,6 +151,9 @@ def _configure(root, index, row, packet):
                lean=read(cycle.SAMPLE / "project.json")["lean"])
     if doc and (root / "inputs" / doc["file"]).stat().st_size <= 150000:
         cfg["exploration"]["manuscript"] = doc["file"]
+    for key in ("author_instructions","prior_work","notes_coverage"):
+        if key in packet:
+            cfg[key] = packet[key]
     write(path, cfg)
     write(previous, cfg)
 
@@ -183,6 +189,8 @@ def _report(root, row, mode, actions):
     index = read(root / "intake/sources.json")
     lines += [f"- {key} · {item['name']}" for key, item in index["artifacts"].items()]
     lines.extend("- " + note for note in index["notices"])
+    if index.get("notes") and mode != "local":
+        lines.append("[Prior research and open questions](../.pwo-notes/report.md)")
     write(root / "intake/report.md", "\n".join(lines) + "\n")
 
 
@@ -190,6 +198,7 @@ def _plan(root, folder, row, packet, mode):
     role = "engineer" if row["stage"] == "IDEA" else "experiment-plan"
     task = dict(brief=row["question"], intake=row, measurements=packet["measurements"],
                 context={k: packet["artifacts"][k].get("excerpt", "") for k in row["sources"]})
+    task.update({k:packet[k] for k in ("author_instructions","prior_work","notes_coverage") if k in packet})
     if mode == "live":
         data = team.consult(role, folder, task, folder, False)
     else:
@@ -240,13 +249,13 @@ def _dispatch(root, folder, row, packet, mode):
 
 
 def start(root, *, sources=(), idea="", goal=None, live=False, codex_only=False, allow_agy=False,
-          assess_only=False):
+          assess_only=False,background=None,share_notes=False):
     root = root.resolve()
     check(not (codex_only and allow_agy), "Choose one provider profile")
     check(live or not (codex_only or allow_agy), "Use --live for provider calls")
     check(not live or codex_only or allow_agy, "Choose --codex-only or --allow-agy for live intake")
     if sources or idea:
-        _workspace(root, sources, idea)
+        _workspace(root, sources, idea, background)
     check((root / "intake/sources.json").is_file(), "Supply --idea or --source for a new intake workspace")
     mode = ("codex-only" if codex_only else "live") if live else "local"
     with cycle.lock(root):
@@ -257,6 +266,8 @@ def start(root, *, sources=(), idea="", goal=None, live=False, codex_only=False,
         check(goal in GOALS, "Unknown intake goal")
         folder = root / "intake" / mode / goal
         packet = _packet(root, index, goal)
+        packet.update(background_notes.context(root,index,live,
+                      {k:v.get("excerpt","") for k,v in packet["artifacts"].items()},share=share_notes))
         identity = exploration._hash([mode, packet, digest(agents.SKILLS / "paper-intake/SKILL.md"),
                                       digest(agents.SKILLS / "paper-scope.md"), agents.MODELS])
         saved = folder / "assessment.json"

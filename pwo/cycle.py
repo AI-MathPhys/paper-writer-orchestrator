@@ -20,7 +20,7 @@ def initialize(root):
 
 def initialize_git(root, *additional):
     write(root / ".gitattributes", "* -text\n")
-    write(root / ".gitignore", ".running\n*.tmp\n")
+    write(root / ".gitignore", ".running\n*.tmp\n.pwo-notes/\n")
     write(root / "ledger.jsonl", "")
     git(root, "init", "--initial-branch=main")
     git(root, "add", ".gitattributes", ".gitignore", "inputs", "lean", "ledger.jsonl",
@@ -93,6 +93,16 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
         check(not git(root, "diff", "--cached", "--name-only"), "Commit your staged work first")
         check(not (experiments and (codex_only or not allow_agy)),
               "Mixed-model experiment execution requires --allow-agy and Gemini Neon")
+        if live and (root/"intake/sources.json").is_file():
+            index = read(root/"intake/sources.json")
+            if index.get("notes") or index.get("author_instructions"):
+                from . import intake, prior as background
+                current_inputs = manifest(root/"inputs")
+                check(all(current_inputs.get(k)==v for k,v in index["inputs"].items()),
+                      "Imported inputs changed before prior-work review")
+                packet = intake._packet(root,index,"auto")
+                config.update(background.context(root,index,True,
+                              {k:v.get("excerpt","") for k,v in packet["artifacts"].items()}))
         screened = None
         confirmation = None
         reopened = None
@@ -199,6 +209,11 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
         try:
             def ask(role, context=None):
                 print(f"[{root.name}/{cycle}] {role}", flush=True)
+                if role in ("engineer","storyline","math","outline","literature","writer") and context is not None:
+                    if "prior_work" in config and "prior_work" in context:
+                        context["previous_tasks"] = context["prior_work"]
+                    context.update({k:config[k] for k in ("author_instructions","prior_work","notes_coverage")
+                                    if k in config})
                 if live and not codex_only and role in ("engineer", "literature", "novelty"):
                     data = team.consult(role, snapshot, context, folder, retry, refs=(
                         config["references"] if role == "literature" else refs if role == "novelty" else None),

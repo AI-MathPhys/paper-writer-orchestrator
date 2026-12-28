@@ -37,6 +37,7 @@ def selected(root):
 
 
 def initialize(args):
+    from .. import prior as background
     root = args.root.resolve()
     check(not (args.venue or args.formalization), "Nature journal selection is automatic")
     if selected(root):
@@ -57,12 +58,13 @@ def initialize(args):
         with tempfile.TemporaryDirectory(dir=root.parent) as temp:
             stage = Path(temp)/"project"
             index = ingest.collect(stage,args.source,idea)
+            background.attach(stage,index,getattr(args,"background",None),idea)
             write(stage/"inputs/panels.json",art.validate(panels))
             write(stage/"intake/sources.json",index)
             write(stage/"references.lock.json",index["references"])
             write(stage/"project.json",dict(profile=PROFILE,example=args.example,references=index["references"],
                                              metrics=index["candidates"]))
-            write(stage/".gitignore",".running\n*.tmp\nwork/\n")
+            write(stage/".gitignore",".running\n*.tmp\nwork/\n.pwo-notes/\n")
             write(stage/".gitattributes","* -text\n")
             git(stage,"init","--initial-branch=main")
             git(stage,"add",".")
@@ -71,6 +73,7 @@ def initialize(args):
     print("Initialized",root)
     if args.live:
         result = run(root,"intake",live=True,codex_only=args.codex_only,allow_agy=args.allow_agy,
+                     share_notes=getattr(args,"share_notes",False),
                      goal=args.goal,assess_only=args.assess_only)
         print(result["verdict"],result["target"],result["output"])
 

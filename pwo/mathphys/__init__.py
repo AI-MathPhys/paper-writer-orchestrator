@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import uuid
 
-from .. import cycle, evidence, ingest
+from .. import cycle, evidence, ingest, prior as background
 from ..common import check, git, manifest, nonempty, read, write
 from ..formal import fingerprint
 from .engine import PROFILE, VENUES, Session
@@ -25,11 +25,12 @@ def initialize(args):
         with tempfile.TemporaryDirectory(dir=root.parent) as temp:
             stage = Path(temp) / "project"
             index = ingest.collect(stage, args.source, idea)
+            background.attach(stage,index,getattr(args,"background",None),idea)
             write(stage / "intake/sources.json", index)
             write(stage / "references.lock.json", index["references"])
             write(stage / "project.json", dict(profile=PROFILE, venue=args.venue, example=args.example,
                   formalization=args.formalization or "full", references=index["references"]))
-            write(stage / ".gitignore", ".running\n*.tmp\nformalization/\nwork/\n")
+            write(stage / ".gitignore", ".running\n*.tmp\nformalization/\nwork/\n.pwo-notes/\n")
             write(stage / ".gitattributes", "* -text\n")
             git(stage, "init", "--initial-branch=main")
             git(stage, "add", ".")
@@ -41,6 +42,7 @@ def initialize(args):
     print("Initialized", root)
     if args.live:
         result = run(root, "intake", live=True, codex_only=args.codex_only, allow_agy=args.allow_agy,
+                     share_notes=getattr(args,"share_notes",False),
                      assess_only=args.assess_only, goal=args.goal)
         print(result["verdict"], result["output"])
 
@@ -52,7 +54,8 @@ def sources(root, config, opts):
                   else read(root / "references.lock.json"))
         evidence.references(refs, locked)
     packet = dict(references=refs, documents={})
-    records = read(root / "intake/sources.json")["artifacts"]
+    index = read(root / "intake/sources.json")
+    records = index["artifacts"]
     budget = 56000 // len(records)
     for key, item in records.items():
         file = (root / "inputs" / item["file"]).resolve()
@@ -61,6 +64,8 @@ def sources(root, config, opts):
         if len(content) > budget:
             content = content[:budget//2] + "\n[Excerpt, middle omitted]\n" + content[-budget//2:]
         packet["documents"][key] = content
+    packet.update(background.context(root,index,opts.get("live"),packet["documents"],
+                                     share=opts.get("share_notes",False)))
     if opts.get("discover"):
         check(nonempty(config.get("public_query")), "Set an explicitly public literature query in project.json")
         packet["literature_leads_only"] = evidence.discover(config["public_query"])

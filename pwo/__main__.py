@@ -116,6 +116,9 @@ def main():
     imported.add_argument("--story-only", action="store_true",
                           help="Stop after storyline, blind first reading and comparison")
     init = commands.add_parser("init")
+    notes = commands.add_parser("notes", help="Search a workspace's private research index locally")
+    notes.add_argument("root",type=Path)
+    notes.add_argument("query")
     entry = commands.add_parser("intake", help="Assess and route a new project or resume a local import")
     for parser_ in (init, entry):
         parser_.add_argument("root", type=Path)
@@ -126,6 +129,12 @@ def main():
         parser_.add_argument("--formalization", choices=("off", "full"))
         parser_.add_argument("--source", action="append", default=[], help="File, folder or GitHub URL. Repeatable.")
         parser_.add_argument("--idea", default="", help="Author's initial idea or short proposal")
+        parser_.add_argument("--instructions",default="",help="Author constraints, separate from source text")
+        parser_.add_argument("--notes",type=Path,action="append",default=[],help="Background file or directory. Repeatable.")
+        parser_.add_argument("--notes-query",action="append",default=[],help="Additional background search terms")
+        parser_.add_argument("--renewal-geometry",action="store_true",help="Include the configured Grand Tensor monograph")
+        parser_.add_argument("--grand-tensor",type=Path,help="Pin a monograph file or select the highest version in a directory")
+        parser_.add_argument("--share-notes",action="store_true",help="Allow retrieved excerpts from an auto-detected monograph for live review")
         parser_.add_argument("--goal", choices=intake.GOALS)
         parser_.add_argument("--live", action="store_true", help="Ask the intake agent and start the selected workflow")
         parser_.add_argument("--codex-only", action="store_true", help="Single-provider advisory profile")
@@ -196,6 +205,10 @@ def main():
     for command in (execute, explore, confirm):
         command.add_argument("--no-lean", action="store_true", help="Disable Lean for this mathematical physics invocation")
     args = parser.parse_args()
+    if args.command=="notes":
+        from . import prior
+        prior.search(args.root,args.query)
+        return 0
     if args.command == "collect":
         from . import datasets
         print(json.dumps(datasets.collect(read(args.root / "project.json"), args.dataset), indent=2))
@@ -245,7 +258,10 @@ def main():
                 print(name, "unavailable", str(exc))
         return 0
     if args.command in ("init", "intake"):
-        from . import nature
+        from . import nature, prior
+        args.background = prior.options(args)
+        if args.instructions and not (args.idea or args.source):
+            args.idea = args.instructions
         if args.profile in ("nature", "nature-portfolio") or nature.selected(args.root):
             nature.initialize(args)
             return 0
@@ -262,6 +278,7 @@ def main():
             print("Initialized", args.root.resolve())
             return 0
         result = intake.start(args.root, sources=args.source, idea=args.idea, goal=args.goal, live=args.live,
+                              background=args.background,share_notes=args.share_notes,
                               codex_only=args.codex_only, allow_agy=args.allow_agy, assess_only=args.assess_only)
         print(result["stage"], "->", result["route"], result["mode"])
         print("Completed", ", ".join(result["actions"]))
