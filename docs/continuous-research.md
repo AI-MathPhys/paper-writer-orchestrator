@@ -45,6 +45,8 @@ A new study pins its update at planning time. Subsequent edits apply at the next
 
 ## Applications outside the original table
 
+If the next application has no prepared table, the [public-data branch pool](branch-pool.md) can run alongside this loop. Each side study has its own frozen split and independent review. Its measurements inform the next decision through the research update.
+
 Continuous mixed ML runs call the creative application agent and an independent application reviewer after two generated studies. With an application registry the search starts after the first study. It refreshes after three more studies, using the previous proposals and the latest measured finding. Explicitly capped runs keep their study budget. The registry belongs in the project directory, or in `OUTPUT/research-workspace` for `review-tex`. No manuscript or primary table needs to change.
 
 Each key in `application-branches.json` names a table below `applications/KEY/`. Prepare `study-data.json` and `python-study.json` there using the [split-table format](python-research.md). Use one stable domain ID for each underlying decision. Do not split a task into different IDs by benchmark, model family, budget, sensor setting or seed. The runner checks repeated identifiers and repeated tables. Checking the meaning of the decision and whether the paid input is observable in time still requires a scientific review.

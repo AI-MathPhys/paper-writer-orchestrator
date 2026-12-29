@@ -1,4 +1,5 @@
 """Fresh read-only working copies for each model invocation."""
+from contextlib import contextmanager
 from contextvars import ContextVar
 import json
 import os
@@ -18,13 +19,14 @@ PANEL = ("novelty", "theory", "empirical")
 ROLES = ("engineer", "outline", "literature", "writer", *PANEL, "chair")
 AUTOMATIC = ("study-design", "study-code", "study-audit")
 PYTHON = ("python-design", "python-code", "python-audit")
-FOCUSED = (*AUTOMATIC, *PYTHON, "research-continuation", "oral-opportunity", "prior-work", "study-correction", "research-plan", "research-review", "research-panel",
+DISCOVERY = ("source-search", "source-rank", "table-builder", "table-audit", "branch-refill")
+FOCUSED = (*AUTOMATIC, *PYTHON, *DISCOVERY, "research-continuation", "oral-opportunity", "prior-work", "study-correction", "research-plan", "research-review", "research-panel",
            "section", "reader", "alignment", "explorer", "story-pitch", "story-probe", "triage", "formalizer",
            "figure-director", "figure-maker", "figure-reviewer", "experimenter", "experiment-plan",
            "risk", "math", "branch", "synthesis", "applications", "application-review",
            "questioner", "investigator", "benchmark-code", "confirmation-review", "intake", "polish",
            "layout", "layout-writer", "display-director", "display-maker", "display-reviewer")
-RESEARCH = {*AUTOMATIC, *PYTHON, "research-continuation", "oral-opportunity", "study-correction", "research-plan", "research-review", "research-panel",
+RESEARCH = {*AUTOMATIC, *PYTHON, *DISCOVERY, "research-continuation", "oral-opportunity", "study-correction", "research-plan", "research-review", "research-panel",
             "applications", "application-review", "branch", "synthesis", "explorer", "story-pitch", "story-probe", "triage",
             "questioner", "investigator", "benchmark-code", "confirmation-review", "intake",
             "experiment-plan", "experimenter", "engineer", "literature", "storyline",
@@ -262,6 +264,29 @@ def _compact_chair(work, context):
     write(work / "task.json", json.dumps(context, ensure_ascii=False, separators=(",", ":")))
 
 
+@contextmanager
+def _workspace():
+    """Some Windows CLI descendants briefly keep their working directory open."""
+    temp = tempfile.TemporaryDirectory(prefix="pwo-")
+    try:
+        yield temp.name
+    finally:
+        for pause in (0, .25, .5, 1, 2, 4):
+            if pause:
+                time.sleep(pause)
+            try:
+                temp.cleanup()
+                break
+            except PermissionError as exc:
+                if getattr(exc, "winerror", None) != 32:
+                    raise
+                if pause == 4:
+                    # Preserve the provider result or its original diagnostic if
+                    # only an empty directory remains. Never overlook input files.
+                    if any(Path(temp.name).iterdir()):
+                        raise
+
+
 def ask(role, source, context, provider, retry=False, *, images=()):
     """No transcript sharing. Panel members never receive private planning context."""
     check(role in (*ROLES, *FOCUSED, "storyline"), "Unknown role")
@@ -289,7 +314,7 @@ def ask(role, source, context, provider, retry=False, *, images=()):
         skill += "\n" + (SKILLS / "research-data.md").read_text(encoding="utf-8")
     if role in ("study-design", "research-panel") and context.get("breadth"):
         skill += "\n" + (SKILLS / "research-breadth.md").read_text(encoding="utf-8")
-    with tempfile.TemporaryDirectory(prefix="pwo-") as temp:
+    with _workspace() as temp:
         work = Path(temp)
         if role == "section":
             skill += "\n" + context["style"] + "\n## Assigned rubric\n" + context["rubric"]

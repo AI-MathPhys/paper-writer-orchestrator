@@ -83,6 +83,8 @@ def main():
     parser = argparse.ArgumentParser(description="Run isolated, evidence-grounded writing cycles.")
     commands = parser.add_subparsers(required=True, dest="command")
     commands.add_parser("doctor")
+    from . import branch_pool
+    branch_pool.arguments(commands.add_parser("branches", help="Run or inspect parallel public-data studies"))
     collect = commands.add_parser("collect", help="Cache a catalogued public research dataset")
     collect.add_argument("root", type=Path)
     collect.add_argument("dataset")
@@ -220,6 +222,8 @@ def main():
         from . import prior
         prior.search(args.root,args.query)
         return 0
+    if args.command == "branches":
+        return branch_pool.command(args)
     if args.command == "collect":
         from . import datasets
         print(json.dumps(datasets.collect(read(args.root / "project.json"), args.dataset), indent=2))
