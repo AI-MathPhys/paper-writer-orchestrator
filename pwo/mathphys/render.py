@@ -3,7 +3,7 @@ import math
 import re
 import subprocess
 
-from .. import lengths, paper, provenance
+from .. import displays, lengths, paper, provenance
 from ..common import check, clean_env, nonempty, write
 from .engine import GUIDES
 from .research import RIGOROUS
@@ -74,11 +74,12 @@ def text(s, claims, refs, order, *, journal=False):
     return "".join(parts) + escape(s[last:])
 
 
-def diagram(scene, index, prose):
+def diagram(scene, index, prose, item=None):
     nodes = scene["nodes"]
     paths = scene.get("paths", [])
     check(2 <= len(nodes) <= 8 and (scene["edges"] or paths) and len(paths) <= 32, "Expected a small illustration")
-    out = [r"\begin{figure}[htbp]\centering", r"\begin{tikzpicture}[x=0.87cm,y=0.72cm,>=stealth]"]
+    out = [displays.begin(f"figure-{index}", item or {}, "htbp"),
+           r"\begin{tikzpicture}[x=0.87cm,y=0.72cm,>=stealth]"]
     for path in paths:
         kind = path["kind"]
         points = path["points"]
@@ -181,7 +182,11 @@ def article(article, claims, refs):
             for i, fig in enumerate(article["figures"], 1):
                 if fig["job"]["claim"] == key:
                     out.append(prose(fig["scene"]["lead"]).rstrip(".") + r" (Figure~\ref{mpfig" + str(i) + "}).")
-                    out.append(diagram(fig["scene"], i, prose))
+                    out.append(diagram(fig["scene"], i, prose, fig))
+        if article.get("tables"):
+            tables = displays.tables_after(article,article["section_ids"][index-1],escape)
+            if tables:
+                out.append(tables)
     check(seen == claims.keys(), "Omitted mathematical claim")
     if appendix is None:
         out.append(lengths.marker("body-end"))
@@ -227,6 +232,7 @@ def compile_paper(folder, article_data, claims, refs):
                        capture_output=True, timeout=90, env=clean_env())
         images.append(folder / (stem + ".png"))
     write(folder / "layout.json", dict(overfull=[s for s in log.splitlines() if "Overfull" in s],
-                                      markers=lengths.pages(log)))
+                                      markers=lengths.pages(log), displays=displays.pages(log),
+                                      oversized=displays.oversized(log)))
     write(folder / "section-budget.json", lengths.math_report(article_data, claims, lengths.pages(log)))
     return images

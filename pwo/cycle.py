@@ -8,7 +8,7 @@ import subprocess
 from . import agents, consolidation, demo, editorial, evidence, exploration, figures, formal, narrative, paper, policy, team
 from .common import Stop, check, clean_env, git, manifest, nonempty, read, strings, write
 from .decision import audit, decide
-from . import layout as page_review, lengths, provenance
+from . import displays as display_review, layout as page_review, lengths, provenance
 
 SAMPLE = Path(__file__).resolve().parents[1] / "examples/commuting"
 
@@ -314,13 +314,15 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                                                if k == "opening" or k.startswith(("figure", "table", "supplement-flow"))
                                                or k in ("length", "layout")}, tables=displays)
                     draft = figures.attach(draft, visuals)
-                    displays = paper.arrange(displays, visuals)
+                assets = figures.RenderSet(snapshot, displays, visuals, metrics, retry)
                 pdf_dir = snapshot / "paper"
                 warnings = []
 
-                def preview(candidate):
-                    paper.render(pdf_dir, candidate, metrics, refs, chart, config.get("tables"), visuals,
-                                 publication=config.get("publication"))
+                def preview(state):
+                    candidate, items = state
+                    records, settings = assets.sync(items)
+                    paper.render(pdf_dir, candidate, metrics, refs, chart, config.get("tables"), records,
+                                 publication=config.get("publication"),settings=settings)
                     paper.verify_inputs(snapshot, dict(config, metrics=measures))
                     warnings.clear()
                     try:
@@ -334,6 +336,8 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                     budget = lengths.ml_report(candidate, positions)
                     write(pdf_dir/"section-budget.json", budget)
                     return dict(starts=positions["starts"], main_end=positions["main_pages"],
+                                displays=display_review.catalog(positions["displays"],items),
+                                oversized=positions["oversized"],
                                 supplement=[k for k in positions["starts"] if k.startswith("appendix-")],
                                 end=positions["supp_end"], errors=positions["errors"], budget=budget,
                                 warnings=list(warnings))
@@ -344,10 +348,14 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 def revise(candidate, key, feedback, images):
                     def request(payload):
                         return agents.ask("layout-writer", snapshot, payload, routes["writer"], retry, images=images)
-                    return page_review.ml_edit(candidate, key, feedback, request)
+                    return page_review.ml_edit(candidate[0], key, feedback, request)
 
-                draft, _ = page_review.refine(pdf_dir, draft, preview, judge if live else None,
-                                               None if review_only else revise)
+                (draft, items), _ = page_review.refine(pdf_dir, (draft, assets.items), preview, judge if live else None,
+                                                        None if review_only else revise, assets.repair)
+                visuals, settings = assets.sync(items,final=True)
+                displays = paper.styled(paper.arrange(displays,visuals),settings)
+                if chart:
+                    chart = dict(chart,caption=items["figure"]["caption"])
                 editorial.save_inputs(snapshot, draft, intent, displays, rules,
                                       brief.get("exploration", {}).get("application_studies"))
                 proofs = read(pdf_dir/"obligations.json")

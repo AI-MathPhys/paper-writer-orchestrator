@@ -1,6 +1,6 @@
 """Separate writing sessions, local critical readings and rendered figure checks."""
 import re
-from .. import layout, lengths
+from .. import displays, layout, lengths
 from ..common import Stop, check, nonempty, strings, write, read
 from ..policy import reserved_heading
 from . import render
@@ -216,6 +216,8 @@ def build(session, packet, thesis, claims, folder, feedback):
     abstract = compose(dict(kind="abstract", heading="Abstract", claims=[], purpose=thesis), "abstract", body)
     article = dict(title=plan["title"], keywords=plan["keywords"], abstract=abstract["paragraphs"][0],
                    units=body, figures=[])
+    if session.cfg.get("manuscript_tables"):
+        article.update(tables=displays.register(session.cfg,keys),section_ids=keys)
     director = session.ask("director", dict(article=article, claims=claims, feedback=feedback))
     jobs = director["figures"]
     check(nonempty(director["reason"]) and isinstance(jobs, list) and len(jobs) <= 3, "Select up to three figures")
@@ -272,6 +274,8 @@ def build(session, packet, thesis, claims, folder, feedback):
         return dict(starts=starts, main_end=markers["body-end"],
                     end=markers.get("supp-end", markers["body-end"]),
                     supplement=[key for key in keys if key.startswith("appendix")],
+                    displays=displays.catalog(position["displays"],displays.journal_items(state)),
+                    oversized=position["oversized"],
                     budget=budget, warnings=position["overfull"])
 
     def revise(state, key, feedback, pages):
@@ -295,14 +299,26 @@ def build(session, packet, thesis, claims, folder, feedback):
         local[key], checks[key] = target, review
         return True
 
+    def prepare(key, item, previous):
+        if "scene" in item:
+            render.diagram(item["scene"], 1, lambda s: render.text(s,claims,packet["references"],[]), item)
+
+    def evidence(key, item):
+        return claims[item["job"]["claim"]] if "job" in item else item["source"]
+
+    repair = displays.journal(session,prepare,evidence)
     (article, targets, reports), issues = layout.refine(paper_dir, (article, targets, reports), preview,
-                                                       layout.journal_judge(session), revise)
+                                                       layout.journal_judge(session), revise, repair)
     body = article["units"]
     if article is not original:
         for i, image in enumerate(images):
             key = f"figure-{i+1}"
-            targets[key]["section"] = body[jobs[i]["section"]]
-            reports[key] = reviewed(session.ask("figure-review", targets[key], image=image))
+            fig = article["figures"][i]
+            targets[key].update(section=body[jobs[i]["section"]],scene=fig["scene"])
+            if "layout_review" in fig:
+                reports[key] = displays.journal_review(fig)
+            else:
+                reports[key] = reviewed(session.ask("figure-review", targets[key], image=image))
     opening = dict(title=article["title"], abstract=article["abstract"], introduction=body[0]["paragraphs"])
     first = session.ask("reader", opening)
     check(all(nonempty(first.get(k)) for k in ("question", "claim", "scope", "consequence", "uncertainty")),

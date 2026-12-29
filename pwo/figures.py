@@ -5,7 +5,7 @@ import re
 import shutil
 from .formal import fingerprint
 
-from . import agents, editorial, lengths, narrative, tiles
+from . import agents, displays, editorial, lengths, narrative, tiles
 from .common import Stop, check, digest, manifest, nonempty, read, strings, write
 
 STYLE = Path(__file__).resolve().parents[1] / "writing/FIGURES.md"
@@ -199,6 +199,66 @@ def produce(folder, draft, metrics, story, live=False, retry=False, previous=Non
     write(folder / "index.json", dict(mode="live" if live else "fixture", routes=ROUTES, records=records,
                                      inputs=fingerprint([draft, metrics])))
     return records
+
+
+class RenderSet:
+    """Keep the ML scene, embedded PDF, review receipts and table layout on the same trial."""
+    def __init__(self, snapshot, tables, visuals, metrics, retry):
+        self.folder = snapshot/"visuals"
+        self.metrics = metrics
+        self.items = {t["id"]:deepcopy(t) for t in tables}
+        self.original = {t["id"]:t for t in tables}
+        self.assets = displays.Assets()
+        if visuals:
+            self.index = read(self.folder/"index.json")
+            self.plan = read(self.folder/"plan.json")
+            for row in visuals:
+                key = row["job"]["id"]
+                self.items[key] = dict(row,scene=read(self.folder/(key+".json")))
+
+        def ask(role,task,model,images):
+            return agents.ask(role,snapshot,task,model,retry,images=images)
+        def evidence(key,item):
+            return {k:{f:metrics[k][f] for f in ("label","display")} for k in item.get("job",item)["keys"]}
+        self.repair = displays.Repair(ask,lambda state:state[1],self.prepare,evidence)
+
+    def prepare(self, key, item, previous):
+        if "scene" not in item:
+            return
+        if item["scene"] == previous["scene"]:
+            tiles.validate(item["scene"],item["job"],self.metrics)
+            return
+        def draw(dest):
+            tiles.draw(item["scene"],item["job"],self.metrics,dest)
+            narrative.render_image(dest/(key+".pdf"),dest/(key+".png"))
+        item["pdf_sha256"] = self.assets.stage(self.folder,(key+".pdf",key+".png"),draw)
+
+    def sync(self, items, final=False):
+        settings, rows = {}, []
+        for key,item in items.items():
+            changes = {k:item[k] for k in ("float","wrap","spacing") if k in item}
+            if key in self.original and item["caption"] != self.original[key]["caption"]:
+                changes["caption"] = item["caption"]
+            if changes:
+                settings[key] = changes
+            if "scene" not in item:
+                continue
+            self.assets.sync(self.folder,key+".pdf",item["pdf_sha256"])
+            row = {k:v for k,v in item.items() if k not in ("scene","float","layout_review")}
+            if final and "layout_review" in item:
+                review = item["layout_review"]
+                check(review["verdict"]=="PASS","Unapproved figure")
+                row["review"] = dict(target=key,verdict="PASS",edits=[],takeaway=review["assessment"])
+                write(self.folder/f"{key}.json",item["scene"])
+                write(self.folder/f"{key}-review.json",row["review"])
+                if key != "opening":
+                    self.plan["figures"][len(rows)-1]["caption"] = row["job"]["caption"]
+            rows.append(row)
+        if rows:
+            write(self.folder/"index.json",dict(self.index,records=rows))
+            if final:
+                write(self.folder/"plan.json",self.plan)
+        return rows or None, settings
 
 
 def attach(draft, records):

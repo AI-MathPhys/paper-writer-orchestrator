@@ -36,11 +36,15 @@ def journal_judge(session):
 def ml_overflow(record, budget):
     """Never strand a compiled ML draft at the hard gate without a targeted repair attempt."""
     issues = record["issues"]
-    if any("Graphical abstract" in error for error in record["errors"]) and not any(
-            i["section"] == "abstract" and i["action"] == "tighten" for i in issues):
-        issues.insert(0, dict(page=1, section="abstract", action="tighten",
-            reason="The graphical abstract shifted off the title page.",
-            instruction="Recover a few lines in the abstract. Preserve the novelty, scope and consequence."))
+    if any("Graphical abstract" in error for error in record["errors"]):
+        opening = record.get("displays",{}).get("opening")
+        reason = "The graphical abstract shifted off the title page."
+        if opening and not any(i.get("display")=="opening" for i in issues):
+            issues.insert(0, dict(page=opening["page"],display="opening",action="figure",reason=reason,
+                instruction="Use compact spacing while preserving readable labels and the captionless design."))
+        if not any(i.get("section") == "abstract" and i["action"] == "tighten" for i in issues):
+            issues.insert(0, dict(page=1, section="abstract", action="tighten",reason=reason,
+                instruction="Recover a few lines in the abstract. Preserve the novelty, scope and consequence."))
     count = budget["main_pages"]
     if count <= budget["target_pages"][1] or any(
             i["action"] == "tighten" and i["section"] not in ("abstract","outlook")
@@ -73,11 +77,20 @@ def validate(reply, task):
     issues = reply.get("issues")
     check(isinstance(issues, list) and len(issues) <= 6, "Invalid layout review")
     for issue in issues:
-        check(isinstance(issue, dict) and type(issue.get("page")) is int
-              and issue.get("section") in task["pages"].get(issue["page"], [])
-              and issue.get("action") in ("tighten", "clarify", "reflow", "manual")
+        check(isinstance(issue, dict) and type(issue.get("page")) is int and issue["page"] in task["pages"]
               and all(nonempty(issue.get(k)) and len(issue[k]) <= 750 for k in ("reason", "instruction")),
-              "Layout finding needs a supplied page number, one of its section IDs and a local correction")
+              "Layout finding needs a supplied page number and a local correction")
+        if "display" in issue:
+            key = issue["display"]
+            item = task.get("displays", {}).get(key) if isinstance(key, str) else None
+            check(item and item["page"] == issue["page"] and "section" not in issue and
+                  (issue.get("action") in (item["kind"], "manual") or
+                   (issue.get("action") == "caption" and key != "opening")),
+                  "Use the exact display ID, page and kind, or caption for a captioned display")
+        else:
+            check(issue.get("section") in task["pages"][issue["page"]]
+                  and issue.get("action") in ("tighten", "clarify", "reflow", "manual"),
+                  "Use a section ID on this page and a prose action")
     return issues
 
 
@@ -92,11 +105,15 @@ def inspect(folder, view, judge, temp):
                    view.get("supplement", ()))
     check(spans and all(1 <= a <= b <= len(images) for a,b in spans.values()), "Invalid PDF section map")
     owners = {i:[key for key,(a,b) in spans.items() if a <= i <= b] for i in sorted(images)}
-    pages = [i for i in owners if owners[i]]
-    record = dict(pdf_sha256=digest(pdf), page_count=len(images), spans=spans,
+    displays = view.get("displays", {})
+    landings = {d["page"] for d in displays.values()}
+    check(landings <= images.keys(), "Display page outside the PDF")
+    pages = [i for i in owners if owners[i] or i in landings]
+    record = dict(pdf_sha256=digest(pdf), page_count=len(images), spans=spans, displays=displays,
                   page_sha256={i:digest(images[i]) for i in pages}, reviewed_pages=[],
                   issues=[], errors=view.get("errors", []), warnings=view.get("warnings", [])[:8])
     budget = view["budget"]
+    record["track"] = budget["track"]
     record.update({k:budget[k] for k in ("main_pages","body_words","counted_words") if k in budget})
     if budget["track"] == "machine-learning":
         low, high = budget["target_pages"]
@@ -105,6 +122,7 @@ def inspect(folder, view, judge, temp):
         for i in range(0, len(pages), BATCH):
             chunk = pages[i:i+BATCH]
             task = dict(pages={n:owners[n] for n in chunk}, budget=budget,
+                        displays={k:v for k,v in displays.items() if v["page"] in chunk},
                         warnings=record["warnings"], errors=record["errors"])
             batch = tuple(images[n] for n in chunk)
             reply = judge(task, batch)
@@ -114,6 +132,12 @@ def inspect(folder, view, judge, temp):
                 issues = validate(judge(dict(task, correction=str(error)), batch), task)
             record["issues"].extend(issues)
             record["reviewed_pages"].extend(chunk)
+        for key in view.get("oversized", []):
+            item = displays[key]
+            if not any(i.get("display")==key and i["action"]==item["kind"] for i in record["issues"]):
+                record["issues"].append(dict(display=key,page=item["page"],action=item["kind"],
+                    reason="The typeset display exceeds the available width.",
+                    instruction="Wrap labels and reduce column spacing without shrinking the type."))
         if record["errors"] and budget["track"] == "machine-learning":
             ml_overflow(record,budget)
     return record, images
@@ -125,10 +149,11 @@ def score(record):
             len(record["warnings"]))
 
 
-def refine(folder, state, preview, judge, revise):
-    """Compile, inspect, locally revise, recompile and compare. Commit only the selected text."""
+def refine(folder, state, preview, judge, revise, repair=None):
+    """Compare rendered trials. A display veto prevents selection, even on a cleaner page."""
     report = folder.parent/"layout-review.json"
     history, seen = [], set()
+    modified = {}
     best = None
     for attempt in range(MAX_PASSES + 1):
         try:
@@ -143,18 +168,19 @@ def refine(folder, state, preview, judge, revise):
             return state, []
         with tempfile.TemporaryDirectory() as tmp:
             record, images = inspect(folder, view, judge, Path(tmp))
+            approved = not modified or repair.review(state, modified, record, images)
             history.append(record)
             current = len(history)-1
             print(f"[layout] pass {attempt+1}, {len(record['issues'])} issues, "
                   f"{len(record.get('reviewed_pages', []))} pages visually reviewed", flush=True)
             visual = tuple(record["page_sha256"].values())
-            if best is None or (visual not in seen and score(record) < score(history[best])):
+            if best is None or (approved and visual not in seen and score(record) < score(history[best])):
                 best, selected = current, state
             write(report, dict(status="in-progress", passes=history, selected=best))
             if not judge:
                 status = "measured-only"
                 break
-            if visual in seen or score(record) > score(history[best]):
+            if visual in seen or (approved and score(record) > score(history[best])):
                 status = "stalled"
                 break
             if not record["issues"] and not record["errors"]:
@@ -167,16 +193,23 @@ def refine(folder, state, preview, judge, revise):
                 status = "pass-limit"
                 break
             seen.add(visual)
-            jobs = {}
+            jobs, visual_jobs = {}, {}
             for issue in record["issues"]:
                 if issue["action"] != "manual":
-                    jobs.setdefault(issue["section"], []).append(issue)
-            if not jobs:
+                    if "display" in issue:
+                        visual_jobs.setdefault(issue["display"], []).append(issue)
+                    else:
+                        jobs.setdefault(issue["section"], []).append(issue)
+            if not jobs and not (visual_jobs and repair):
                 status = "editorial-review"
                 break
             changed = []
             record.update(changed=changed, rejected={})
             trial = deepcopy(state)
+            if visual_jobs and repair:
+                edits = repair.revise(trial, visual_jobs, record, images, attempt+1)
+                modified.update(edits)
+                changed.extend(edits)
             for key, issues in list(jobs.items())[:MAX_WRITERS]:
                 relevant = sorted({issue["page"] for issue in issues})[:BATCH]
                 feedback = dict(instructions=REVISION, pages=relevant, issues=issues, pass_number=attempt+1)
@@ -200,7 +233,7 @@ def refine(folder, state, preview, judge, revise):
             restored, _ = inspect(folder, view, None, Path(tmp))
         check(restored["page_sha256"] == chosen["page_sha256"], "Restored layout changed")
         chosen["pdf_sha256"] = restored["pdf_sha256"]
-    outstanding = [f"Page {v['page']} ({v['section']}) — {v['reason']} {v['instruction']}"
+    outstanding = [f"Page {v['page']} ({v.get('display') or v.get('section')}) — {v['reason']} {v['instruction']}"
                    for v in chosen["issues"]]
     write(report, dict(status=status, selected=best, passes=history, outstanding=outstanding))
     check(not chosen["errors"], " ".join(chosen["errors"]))

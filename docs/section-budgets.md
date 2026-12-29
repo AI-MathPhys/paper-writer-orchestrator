@@ -74,19 +74,39 @@ The ranges are house guidance. In addition to the [earlier eight-paper sample](m
 Live manuscript generation includes this step automatically. No extra CLI flag is needed. It starts after the draft and figures compile and finishes before the final scientific review or candidate freeze.
 
 1. Poppler renders the actual PDF at 1,150 pixels on its long side. The host maps sections to pages from TeX's page markers. Shared pages can have several writers. It sends the scientific pages, including supplementary sections, to a separate GPT-6.3 Astra high visual review in batches of up to five. Standalone bibliography and administrative pages fall outside the section assignments. A page shared with such material can still be visible. Reviewers ignore administrative content.
-2. Each finding gives a page, a local section ID, a visible problem and a proposed change. Examples include an isolated line of a proof explanation, a cramped comparison or an awkward gap before a plate. The reviewer can request tightening, clarification or paragraph reflow. Only a real issue warrants an edit. A defect in an image, template or proof that prose cannot resolve is recorded for further editorial work.
+2. Each finding gives a page, a section or display ID, a visible problem and a proposed change. The host matches figure and table IDs to the page on which TeX actually printed them, including pages containing only floats. A caption belongs to its figure or table. Issues outside the available controls stay with the editor.
 3. The host returns the affected pages and request to the section writer. The writer can split and join paragraphs or adjust their length. The host checks the sequence of citations, numerical tokens, math and result markers. Templates, graphics and formal proof records stay under host control. The scientific reviews still matter because preserving tokens alone cannot guarantee that prose has retained its meaning.
-4. The host recompiles and visually reviews the new PDF. There are at most two rounds of changes, each addressing up to six sections. An unchanged render, a worse result, or a round without an eligible change stops the loop. The best reviewed version wins, with the earlier draft retained on ties. The comparison prioritizes hard layout violations, distance from the ML page range, unresolved manual issues, remaining visual findings and then compiler warnings. A failed trial compilation restores the earlier draft and checks the rendered page hashes.
+4. The [figure director](../skills/paper-display-director/SKILL.md) sees the full display map, flagged pages and grouped findings. One [maker](../skills/paper-display-maker/SKILL.md) per affected display receives its page, plan, current content and allowed controls. Multiple problems with a single figure and its caption go to the same maker. The host validates proposed changes and regenerates the affected assets.
+5. The host recompiles and visually reviews the new PDF. An [independent reviewer](../skills/paper-display-reviewer/SKILL.md) also inspects each changed display on its new page. A veto excludes the trial from selection and goes back to the director and maker if a round remains. The director and reviewers use GPT-6.3 Astra high. Makers use GPT-6.3 Astra max.
+6. There are at most two rounds of changes, each addressing up to six prose sections plus the flagged displays. An unchanged render, a worse approved result, or a round without an eligible change stops the loop. The best approved version wins, with the earlier draft retained on ties. The comparison prioritizes hard layout violations, distance from the ML page range, unresolved manual issues, remaining visual findings and then compiler warnings. If a trial fails compilation or loses, the host restores the selected text and assets and checks the rendered page hashes.
 
 The workflow handles each track separately.
 
-- **ML** uses a focused writer for each finding, opening section, contribution, outlook or appendix passage. A draft over ten pages can be repaired before the final gate. If the reviewer misses a hard overflow, the host targets substantial passages for a conservative cut. A misplaced opening graphic prompts an abstract edit. The final opening and page checks still apply. The ordinary section reviews and evidence checks see the selected draft.
-- **Nature Portfolio** routes each finding, Methods subsection and supplement independently. Accepted edits get a fresh local review. The host recomputes the main word budget and the article-level balance review uses the selected text. An extra page of Methods alone warrants no cut.
-- **CMP and ATMP** route exposition back to the assigned mathematical writer. The host inserts the same claim ledger and proofs. Local review checks the revision, figure review checks the affected manuscript layout, and the blind opening and alignment readers see the selected version.
+- **ML** can revise tile titles, row labels and captions with the same measurement bindings. A misplaced opening graphic prompts a spacing check and an abstract edit. It stays captionless. A draft over ten pages or a table wider than the small permitted fitting tolerance gets a repair opportunity before the hard gate. Accepted settings are saved in `paper/display-settings.json` when needed. The ordinary section reviews and evidence checks see the selected draft.
+- **Nature Portfolio** can regroup existing panels into two or three rows, shorten titles and legends and adjust float placement. Source data, panel order, scales and uncertainty annotations stay tied to the original records. The host recomputes the main word budget and the article-level balance review uses the selected text. An extra page of Methods alone warrants no cut.
+- **CMP and ATMP** can move diagram nodes, adjust float placement and revise captions. Node labels, paths, edges, the claim ledger and proofs remain fixed. The blind opening and alignment readers see the selected version.
 
 The extra live calls send rendered page images to the configured services. Expect one visual review per five assigned pages or fraction thereof on each pass, plus targeted writing and review calls. Codex-only mode keeps the existing provider restriction. Temporary PNGs are discarded. Offline examples rasterize the compiled PDF and record measurements without claiming a model review. Review-only and imported-document assessments preserve the source. They do not start a new autonomous writing and typesetting cycle. Frozen ML candidates are never edited on resume.
 
-Open `layout-review.json` in `snapshot/` for ML or `snapshot/round-N/manuscript/` for the journals. The zero-based `selected` field identifies the chosen pass. Each pass records the PDF and page hashes, section spans, reviewed pages and issues. `changed` lists the requests that produced changes for the following trial. Unresolved issues remain editorial feedback. The PDF hash identifies the reviewed candidate, before any separate AI-only post-review disclosure is typeset.
+Open `layout-review.json` in `snapshot/` for ML or `snapshot/round-N/manuscript/` for the journals. The zero-based `selected` field identifies the chosen pass. Each pass records the PDF and page hashes, section spans, reviewed pages and issues. `displays` maps IDs to printed pages. `display_plans`, `display_changes` and `changed` describe the next trial. Its `display_reviews` record the independent verdicts. Unresolved issues remain editorial feedback. The PDF hash identifies the reviewed candidate, before any separate AI-only post-review disclosure is typeset.
+
+### Register tables for review
+
+ML uses its existing metric-backed tables. The journal tracks accept optional `manuscript_tables` in `project.json`. Supply a source description and the exact text of each cell. The host escapes these strings and places the float after the named section. An example fragment for Nature follows.
+
+```json
+{
+  "manuscript_tables": [{
+    "after": "result-1",
+    "source": "Worked example, initial and subsequent states",
+    "caption": "States along the illustrated trajectory.",
+    "columns": ["State", "Step index"],
+    "rows": [["Initial", "0"], ["After one update", "1"]]
+  }]
+}
+```
+
+Use an existing `result-N`, `methods-N` or `supplementary-N` for Nature. For math, choose an existing `introduction`, `math-N`, `conclusion` or `appendix-N`. Supply 2–8 columns and 1–24 rows per table. The journal renderer takes these values as provided and does not independently verify their source. Makers can wrap labels, adjust column padding, suggest placement and edit captions. They cannot replace cells, remove rows or shrink fonts. Imported PDFs and administrative provenance tables are outside this editing loop.
 
 ## Inspect a run
 

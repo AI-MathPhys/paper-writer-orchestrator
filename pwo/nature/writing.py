@@ -4,7 +4,7 @@ import shutil
 import subprocess
 from string import ascii_lowercase
 
-from .. import layout, lengths, paper, provenance
+from .. import displays, layout, lengths, paper, provenance
 from ..common import Stop, clean_env, check, nonempty, strings, write
 from ..mathphys.engine import parallel
 from ..mathphys.render import text
@@ -58,7 +58,7 @@ def plate(i, fig, packet):
             if field in d:
                 legend += " " + ("Colour scale, " if field=="scale" else "Band, ") + d[field].rstrip(".")+"."
         caption.append(r"\textbf{"+label+",} "+paper.escape(legend))
-    return "\n".join([r"\begin{figure}[!htbp]", r"\centering",
+    return "\n".join([displays.begin(f"figure-{i}",fig),
                       rf"\includegraphics[width=\linewidth]{{figure-{i}/figure.pdf}}",
                       r"\caption{"+" ".join(caption)+"}", rf"\label{{fig:{i}}}", r"\end{figure}"])
 
@@ -107,6 +107,9 @@ def compose(article, packet, author, publication=None, record=None):
             if name=="results":
                 for i in part["figures"]:
                     lines.append(plate(i,article["figures"][i-1],packet))
+            tables = displays.tables_after(article,key,paper.escape)
+            if tables:
+                lines.append(tables)
         return "\n\n".join(lines)
 
     fields = dict(TITLE=paper.escape(article["title"]), AUTHOR=paper.escape(author) if author else "",
@@ -215,19 +218,28 @@ def build(session, packet, data, folder):
     author = "Offline demonstration" if session.mode=="example" else session.cfg.get("author","")
     article = dict(title=plan["title"], story=plan["story"], outline=outline, sections=sections,
                    leads=leads, figures=list(figs.values()))
+    if session.cfg.get("manuscript_tables"):
+        anchors = {k for group,_ in style.GROUPS for k in style.units(outline,group)}
+        article["tables"] = displays.register(session.cfg,anchors)
     warnings = []
+    assets = displays.Assets()
 
     def preview(state):
         candidate, _, _ = state
+        for i,fig in enumerate(candidate["figures"],1):
+            assets.sync(paper_dir/f"figure-{i}","figure.pdf",fig["asset"])
         report = lengths.nature_report(budget, outline, candidate["sections"], candidate["leads"])
         write(paper_dir/"section-budget.json", report)
         warnings[:] = render(paper_dir, candidate, packet, author, session.cfg.get("publication"))
         if not (paper_dir/"main.pdf").is_file():
             return None
-        starts = lengths.pages((paper_dir/"main.log").read_text(errors="replace"))
+        log = (paper_dir/"main.log").read_text(errors="replace")
+        starts = lengths.pages(log)
         end = starts.pop("body-end")
         check(set(starts) == set(candidate["sections"]) - {"abstract"}, "Missing Nature section positions")
         return dict(starts=dict(abstract=1, **starts), main_end=end, budget=report,
+                    displays=displays.catalog(displays.pages(log),displays.journal_items(state)),
+                    oversized=displays.oversized(log),
                     supplement=[k for k in starts if k.startswith("supplementary")], warnings=list(warnings))
 
     def revise(state, key, feedback, images):
@@ -251,8 +263,40 @@ def build(session, packet, data, folder):
         local[key], reports[key] = target_task, review
         return True
 
+    def prepare(key, item, previous):
+        if "scene" in item:
+            def graphic(fig):
+                return fig["job"]["rows"], {k:p["title"] for k,p in fig["scene"]["panels"].items()}
+            if graphic(item) == graphic(previous):
+                art.scene_check(item["job"],item["scene"],data)
+                return
+            files = ("figure.pdf","figure.svg","figure.png","source-data.csv")
+            item["asset"] = assets.stage(paper_dir/key,files,
+                lambda dest: art.draw(dest,item["job"],item["scene"],data))
+
+    def evidence(key,item):
+        if "scene" not in item:
+            return item["source"]
+        return {k:{f:d for f,d in data[k].items() if f in
+                   ("source","description","xlabel","ylabel","scale","uncertainty")}
+                for k in item["scene"]["panels"]}
+
+    repair = displays.journal(session,prepare,evidence)
     (article, targets, reviews), issues = layout.refine(paper_dir, (article, targets, reviews), preview,
-                                                       layout.journal_judge(session), revise)
+                                                       layout.journal_judge(session), revise, repair)
+    for i,fig in enumerate(article["figures"],1):
+        if "layout_review" in fig:
+            key = f"figure-{i}"
+            reviews[key] = fig["review"] = displays.journal_review(fig)
+            targets[key].update(scene=fig["scene"],job=fig["job"])
+            write(paper_dir/key/"scene.json",fig["scene"])
+            write(paper_dir/key/"review.json",reviews[key])
+            plan["figures"][i-1] = fig["job"]
+    if any("layout_review" in fig for fig in article["figures"]):
+        write(folder/"plan.json",plan)
+        for task in targets.values():
+            if "captions" in task:
+                task.update(captions=[f["scene"] for f in article["figures"]],plan=plan)
     sections, leads = article["sections"], article["leads"]
     reader = session.ask("reader",dict(target=target,title=plan["title"],abstract=sections["abstract"],
                                        introduction=sections["introduction"]))
