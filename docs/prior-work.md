@@ -12,7 +12,7 @@ The first two commands are local. Use the appropriate profile at creation. The s
 
 ## Renewal geometry
 
-Use the Grand Tensor monograph before branching or planning a new paper. Select a particular edition with `--grand-tensor PATH`. For a series of projects, point `PWO_GRAND_TENSOR` at a file or a directory and use `--renewal-geometry`. A directory selects the largest numeric version matching `Renewal_Grand_Tensor_Monograph_V<number>.tex`. The fallback search directory is `~/Documents/GitHub/renewal-geometry-private/manuscripts/summarized_notes`. Verify the edition in `.pwo-notes/documents.json`. Existing projects retain the imported snapshot.
+Use the Grand Tensor monograph before branching or planning a new paper. Select a particular edition with `--grand-tensor PATH`. For a series of projects, point `PWO_GRAND_TENSOR` at a file or a directory and use `--renewal-geometry`. A directory selects the largest numeric version matching either `Renewal_Grand_Tensor_Monograph_V<number>.tex` or the programme archive name `Grand_Tensor_Monograph_V<number>.tex`. The fallback search directory is `~/Documents/GitHub/renewal-geometry-private/manuscripts/summarized_notes`. Verify the edition in `.pwo-notes/documents.json`. Existing projects retain the imported snapshot.
 
 ```sh
 python -m pwo init local/geometry --profile mathematical-physics --venue CMP --idea "What changes when an observer retains a private record?" --renewal-geometry --notes-query "conditional record reset" --notes notes/extensions

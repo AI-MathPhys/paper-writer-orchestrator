@@ -90,6 +90,14 @@ class ResearchNotes(unittest.TestCase):
             self.assertIn("conjectural",packet["author_instructions"])
             self.assertNotIn(prior.STORE,git(self.root,"ls-files"))
 
+    def test_programme_archive_and_personal_names_are_both_recognized(self):
+        write(self.archive/"Renewal_Grand_Tensor_Monograph_V97.tex","Quantum reset before revision")
+        write(self.archive/"Grand_Tensor_Monograph_V102.tex","Quantum reset after revision")
+        self.init("--grand-tensor",self.archive)
+        files = read(self.root/prior.STORE/"documents.json")["files"]
+        self.assertEqual(files["d1"]["name"],"Grand_Tensor_Monograph_V102.tex")
+        self.assertEqual(len(files),1)
+
     def test_ml_maps_prior_work_before_intake_and_passes_it_to_research(self):
         self.init("--notes",self.archive)
         seen = []

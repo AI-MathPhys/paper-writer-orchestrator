@@ -11,7 +11,7 @@ import subprocess
 from . import agents, ingest
 from .common import Stop, check, digest, nonempty, read, strings, write
 
-MONOGRAPH = re.compile(r"Renewal_Grand_Tensor_Monograph_V(\d+)\.tex", re.I)
+MONOGRAPH = re.compile(r"(?:Renewal_)?Grand_Tensor_Monograph_V(\d+)\.tex", re.I)
 RENEWAL = re.compile(r"\b(?:renewal[\s_-]+geometry|gran[d]?[\s_-]+tensor)\b", re.I)
 STORE = ".pwo-notes"
 CATEGORIES = ("inherited", "consolidate", "explore")
