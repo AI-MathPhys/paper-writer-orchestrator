@@ -95,11 +95,30 @@ class TimeoutTest(unittest.TestCase):
 
     def test_other_drivers_retain_provider(self):
         for profile, cli in (("neon","agy"),("fable","claude")):
-            self.run.side_effect = [subprocess.TimeoutExpired([],3600),subprocess.CompletedProcess([],0,b"{}",b"")]
+            answer = (b'{"event":"result","result":{"status":"SUCCESS","response":"{}"}}'
+                      if cli == "agy" else b"{}")
+            self.run.side_effect = [subprocess.TimeoutExpired([],3600),subprocess.CompletedProcess([],0,answer,b"")]
             agents.invoke(profile,"assignment",self.root)
             call = self.run.call_args
             self.assertEqual(call.args[0][0],cli)
             self.assertIn("medium",call.args[0])
-            text = (self.root/"REQUEST.txt").read_text() if cli=="agy" else call.kwargs["input"].decode()
+            text = call.kwargs["input"].decode()
+            if cli == "agy":
+                text = json.loads(text)["message"]["content"][0]["text"]
             self.assertIn("assignment",text)
             self.assertIn(agents.FINALIZE,text)
+
+    def test_neon_headless(self):
+        payload = b'{"event":"init"}\n{"event":"result","result":{"status":"SUCCESS","response":"{\\"ok\\":true}"}}'
+        self.run.return_value = subprocess.CompletedProcess([], 0, payload, b"")
+        self.assertEqual(agents.invoke("neon", "private material", self.root), {"ok": True})
+        command = self.run.call_args.args[0]
+        self.assertNotIn("private material", " ".join(command))
+        self.assertIn("--print=", command)
+        self.assertFalse((self.root/"REQUEST.txt").exists())
+        data = json.loads(self.run.call_args.kwargs["input"])
+        self.assertEqual(data["event"], "user")
+        self.assertEqual(data["message"]["content"][0]["text"], "private material")
+        for bad in [b"", payload+b"\n"+payload, payload.replace(b"SUCCESS", b"ERROR")]:
+            with self.assertRaises(Stop):
+                agents._agy_result(bad)

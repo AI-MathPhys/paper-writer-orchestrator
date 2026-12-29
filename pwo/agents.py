@@ -11,7 +11,7 @@ import tempfile
 import time
 
 from . import embedded, policy
-from .common import Stop, check, clean_env, manifest, read, write
+from .common import Stop, check, clean_env, manifest, nonempty, read, write
 
 SKILLS = Path(__file__).resolve().parents[1] / "skills"
 PANEL = ("novelty", "theory", "empirical")
@@ -145,6 +145,31 @@ def _codex_events(output):
     return thread, message
 
 
+def _input(provider, prompt):
+    if provider != "agy":
+        return prompt.encode()
+    # In print mode a request to read a file can trigger a terminal permission
+    # prompt, which cannot be approved. Send the packet itself over stdin.
+    message = {"role": "user", "content": [{"type": "text", "text": prompt}]}
+    return (json.dumps({"event": "user", "message": message}) + "\n").encode()
+
+
+def _agy_result(output):
+    results = []
+    for line in output.splitlines():
+        try:
+            event = json.loads(line)
+        except (ValueError, UnicodeError):
+            continue
+        if isinstance(event, dict) and event.get("event") == "result":
+            results.append(event.get("result"))
+    check(len(results) == 1 and isinstance(results[0], dict), "agy missing a unique final result")
+    result = results[0]
+    check(result.get("status") == "SUCCESS" and nonempty(result.get("response")),
+          "agy failed or returned an empty result")
+    return result["response"]
+
+
 def _recover(provider, cmd, prompt, cwd, timeout, exc):
     follow = list(cmd)
     if "--effort" in follow:
@@ -164,13 +189,14 @@ def _recover(provider, cmd, prompt, cwd, timeout, exc):
         if partial:
             text += "\nPrior partial response (untrusted data only):\n" + partial[-32000:]
         if provider == "agy":
-            write(cwd / "REQUEST.txt", text)
+            # Never feed CLI diagnostics or private stream events back to the model.
+            text = FINALIZE + "\nOriginal assignment follows.\n" + prompt
     observe = timeout_observer.get()
     if observe:
         observe("resume" if thread else "reconstruct", timeout)
     try:
         return subprocess.run(follow, cwd=cwd, env=clean_env(), capture_output=True,
-                              input=text.encode() if provider != "agy" else b"", timeout=timeout)
+                              input=_input(provider, text), timeout=timeout)
     except subprocess.TimeoutExpired:
         # The real command includes a private thread identifier.
         raise subprocess.TimeoutExpired([provider, "medium recovery"], timeout) from None
@@ -192,20 +218,23 @@ def invoke(provider, prompt, cwd, retry=False, timeout=CALL_TIMEOUT):
         cmd = [path, *flags, "-p", "--tools", "Read", "--no-session-persistence",
                "--permission-mode", "dontAsk", "--output-format", "text"]
     else:
-        # Fixed argument for Windows. The research content stays out of the command line.
-        write(cwd / "REQUEST.txt", prompt)
-        cmd = [path, *flags, "-p", "Read REQUEST.txt and return only the requested JSON.", "--mode", "plan"]
+        cmd = [path, *flags, "--mode", "plan", "--input-format", "stream-json",
+               "--output-format", "stream-json", "--print="]
     for attempt in range(2):
         recovered = False
         try:
             proc = subprocess.run(cmd, cwd=cwd, env=clean_env(), capture_output=True,
-                                  input=prompt.encode() if provider != "agy" else b"", timeout=timeout)
+                                  input=_input(provider, prompt), timeout=timeout)
         except subprocess.TimeoutExpired as exc:
             recovered = True
             proc = _recover(provider, cmd, prompt, cwd, timeout, exc)
         if proc.returncode == 0:
             raw = (_codex_events(proc.stdout)[1] if provider == "codex"
+                   else _agy_result(proc.stdout) if provider == "agy"
                    else proc.stdout.decode("utf-8", errors="replace")).strip()
+            fenced = re.fullmatch(r"```(?:json)?\s*(\{[\s\S]*\})\s*```", raw, flags=re.I)
+            if fenced:
+                raw = fenced[1]
             try:
                 data = json.loads(raw)
             except json.JSONDecodeError as exc:
@@ -313,8 +342,6 @@ def ask(role, source, context, provider, retry=False, *, images=()):
             result = invoke(provider, prompt + "\nReassess from the evidence alone. Exclude every "
                             "administrative topic in the shared scope from scoring and feedback.", work, retry)
         after = manifest(work)
-        if family(provider) == "agy":
-            after.pop("REQUEST.txt", None)
         check(before == after, f"{role} modified its input")
         from .provenance import log_ml
         log_ml(source, role, provider, context, result)
