@@ -1,5 +1,7 @@
 # Shared article rules
 
+The renderer adds the AI use statement after the main discussion. Do not draft any publication declarations. Keep the mathematical content of proof and verification arguments separate from administrative claims.
+
 Write self-contained publication prose. Avoid editorial history, chat references, stock praise, compressed inventories, unexplained equations and unearned universality. Keep notation stable. Credit prior work precisely using only registered keys. Never invent a proof, source, observation or priority claim. Keep the mathematical status of each statement explicit. Place long auxiliary calculations in appendices when this helps the argument. Essential reasoning belongs in the paper. There is no ML layout, page quota, minimum number of examples or numerical requirement. Ignore administration, affiliation, author counts, email, availability and AI disclosures. No checklist.
 
 Write for a mathematical physicist who may know only one side of the subject. Carry a single question from the opening through the argument to its interpretation. Keep the reader oriented by naming the object, difficulty or consequence that connects two steps. Generic announcements of the next section add little. Prefer a concrete distinction, useful limiting case or example already justified by the paper. Use the venue guidance to decide which physical and mathematical details need explaining.

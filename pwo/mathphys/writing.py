@@ -1,6 +1,7 @@
 """Separate writing sessions, local critical readings and rendered figure checks."""
 import re
 from ..common import Stop, check, nonempty, strings, write, read
+from ..policy import reserved_heading
 from . import render
 from .engine import parallel
 
@@ -15,6 +16,7 @@ def validate_plan(plan, claims):
     seen = set()
     for s in body + apps:
         check(nonempty(s["heading"]) and nonempty(s["purpose"]) and strings(s["claims"]), "Incomplete section")
+        check(not reserved_heading(s["heading"]), "Leave publication statements to the renderer")
         for key in s["claims"]:
             check(key in claims and key not in seen and set(claims[key]["depends"]) <= seen,
                   "Order the claims by their dependencies and place each once")
@@ -40,14 +42,15 @@ def split_existing(content):
     content = re.split(r"(?im)^[ \t]*(?:\\begin\{thebibliography\}|\\bibliography\{|(?:#+ +)?references\s*$)", content)[0]
     parts = re.split(r"(?im)^[ \t]*(?:#{1,2} +|(?:\d{1,2}|[A-Z])\. +(?=[A-Z]))"
                      r"([^\n]{1,118})[ \t]*$|^[ \t]*(abstract|introduction|conclusions?|outlook|"
-                     r"(?:interpretation and )?discussion)[. ]*$", content)
+                     r"(?:interpretation and )?discussion|ai use statement|data availability|code availability)[. ]*$",
+                     content)
     result = []
     appendix = False
     for i in range(1, len(parts), 3):
         heading = (parts[i] or parts[i+1]).strip()
         body = parts[i+2].strip()
         appendix |= heading.lower().startswith("appendix")
-        if heading.casefold() == "formal verification and code availability":
+        if reserved_heading(heading):
             continue
         kind = ("appendix" if appendix else "abstract" if heading.lower() == "abstract" else
                 "introduction" if heading.lower().startswith("intro") else
@@ -88,6 +91,7 @@ def validate_unit(unit):
             markers.append(result[1])
         if heading:
             check(nonempty(heading[2]) and unit["kind"] != "abstract", "Use a short, plain heading")
+            check(not reserved_heading(heading[2]), "Leave publication statements to the renderer")
         if result or heading:
             check(previous == "prose", "Explain the transition before each heading or result")
             previous = "marker"
@@ -206,7 +210,7 @@ def build(session, packet, thesis, claims, folder, feedback):
     article["figures"] = list(parallel(range(len(tasks)), make).values())
     for attempt in range(2):
         printable = dict(article, byline=session.cfg.get("byline", {}),
-                         verification_note=session.cfg.get("verification_note"))
+                         publication=session.cfg.get("publication", {}))
         images = render.compile_paper(folder / "paper", printable, claims, packet["references"])
         rejected = []
         for i, image in enumerate(images):

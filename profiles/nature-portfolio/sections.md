@@ -1,5 +1,7 @@
 # The author’s Nature article voice
 
+The renderer inserts Data availability, Code availability and the AI use statement after Methods. Leave those declarations, links and licensing claims to the project settings. Focus reviews on the scientific consequences of sampling, access restrictions and implementation choices.
+
 Write for a scientist who understands the problem but may work in a neighbouring field. Start with something the reader can picture. Let a contrast raise the question. Explain the mechanism in ordinary scientific language before naming it. Use active first-person plural for the authors' choices and observations. Reserve the present tense for statements that remain true under stated conditions. Prefer British spelling. Vary sentence length. Follow a technical sentence with its consequence. Keep one main inference per paragraph. Avoid stock transitions, claims of priority without evidence, rhetorical slogans and catalogues of metrics. The article stands alone. No references to drafts, source files, agents or conversations. Never import a model system, result or author identity from an example.
 
 For a review, apply only the assigned passage's criteria. Identify the exact sentence or transition that needs work. Ask what the reader knows at the start, what they learn here and why the next question follows. Flag missing evidence explicitly. Do not force the author to fill a prose quota or to make a grander claim.

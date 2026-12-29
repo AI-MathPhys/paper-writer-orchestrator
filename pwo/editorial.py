@@ -64,13 +64,12 @@ def validate(draft):
             for proof in block.get("proofs", []):
                 if section in appendix and len(block["proofs"]) > 1:
                     check(nonempty(proof.get("motivation")), "Connect each supplementary result to the argument")
-            check(not re.search(r"(?i)\bchecklist\b", block["heading"]) and not re.fullmatch(
-                  r"(?i)(?:code|data|code and data|data and code) availability(?: statement)?|"
-                  r"(?:AI use|use of AI|AI disclosure)(?: statement)?", block["heading"].strip()),
+            check(not re.search(r"(?i)\bchecklist\b", block["heading"]) and not policy.reserved_heading(block["heading"]),
                   "Leave fixed statements and the checklist out of the draft")
             check(strings(block.get("paragraphs")) and block["paragraphs"], "Empty prose block")
             check(not any(policy.PLACEHOLDER in p or re.match(r"(?i)^(?:code availability|data availability|"
-                      r"AI use statement|(?:NeurIPS )?checklist)\s*[:.]", p.strip()) for p in block["paragraphs"]),
+                      r"AI use statement|reproducibility statement|(?:NeurIPS )?checklist)\s*[:.]", p.strip())
+                      for p in block["paragraphs"]),
                   "Leave administrative statements to the renderer")
             check(block is section or "subsections" not in block, "Use a single subsection level")
 

@@ -174,11 +174,7 @@ def article(article, claims, refs):
                     out.append(prose(fig["scene"]["lead"]).rstrip(".") + r" (Figure~\ref{mpfig" + str(i) + "}).")
                     out.append(diagram(fig["scene"], i, prose))
     check(seen == claims.keys(), "Omitted mathematical claim")
-    note = article.get("verification_note")
-    if note is not None:
-        check(nonempty(note), "Supply a plain verification note or omit it")
-        out.insert(appendix if appendix is not None else len(out),
-                   r"\section*{Formal Verification and Code Availability}" + "\n" + escape(note))
+    out.insert(appendix if appendix is not None else len(out), paper.ai_use_statement(article.get("publication", {})))
     if order:
         out.append(r"\clearpage")
         out.append(paper.bibliography(order, {k: refs[k] for k in order}))

@@ -18,6 +18,7 @@ KINDS = {
     "complete benchmark comparisons": "Supplement", "supporting comparisons": "Supplement",
     "appendix": "Supplement", "supplementary material": "Supplement",
     "reproducibility": "Reproducibility", "reproducibility and software availability": "Reproducibility",
+    "data and experimental details": "Reproducibility",
     "references": "references", "bibliography": "references"
 }
 HEAD = re.compile(r"^(?:#{1,6}\s*)?(?:(?:[0-9]+(?:\.[0-9]+)*|[IVX]+|[A-Z])[.)]?\s+)?("
@@ -65,7 +66,7 @@ def sections(text):
     for line in text.splitlines():
         clean = re.sub(r"\s+", " ", line.strip().strip("*"))
         match = HEAD.fullmatch(clean)
-        if re.fullmatch(r"(?:#{1,6}\s*)?(?:code availability|data availability|ai use|ai use statement|"
+        if re.fullmatch(r"(?:#{1,6}\s*)?(?:code availability|data availability|ai use|ai use statement|reproducibility statement|"
                         r"(?:neurips )?(?:paper )?checklist)", clean, re.I):
             save()
             kind, lines = "references", []

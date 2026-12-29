@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -39,24 +40,39 @@ class Profile(unittest.TestCase):
         self.assertLess(tex.index(r"\end{thebibliography}"), tex.index(r"\appendix"))
         self.assertIn(r"\usepackage[preprint,nonatbib]{neurips_2026}", tex)
         self.assertNotRegex(tex, r"\\(?:input|include|bibliography)\b|(?i:checklist)")
-        self.assertEqual(tex.count(policy.PLACEHOLDER), 3)
-        for heading in policy.STATEMENTS:
-            self.assertEqual(tex.count("\\section*{" + heading + "}\n" + policy.PLACEHOLDER), 1)
+        self.assertEqual(tex.count(policy.PLACEHOLDER), 1)
+        self.assertIn(paper.code_line({}), tex.split(r"\begin{abstract}")[0])
+        self.assertEqual(tex.count(paper.ai_use_statement({})), 1)
+        for heading in ("Code availability", "Data availability", "Reproducibility", "Reproducibility statement"):
+            self.assertNotIn("{" + heading + "}", tex)
+        self.assertIn(r"\section{Data and experimental details}", tex)
         reviewed = manuscript.parse(tex)
         self.assertNotIn("will tell you later", str(reviewed))
+        self.assertNotIn("Gemini 4 Carbon", str(reviewed))
         self.assertIn("Quality control", str(reviewed))
 
     def test_writer_cannot_inject_fixed_sections(self):
-        for heading in ("NeurIPS Paper Checklist", *policy.STATEMENTS):
+        for heading in ("NeurIPS Paper Checklist", "Reproducibility statement", *policy.STATEMENTS):
             self.draft["appendix"].append(dict(heading=heading, paragraphs=["Replace this."]))
             with self.assertRaisesRegex(Stop, "fixed statements"):
                 self.render()
             self.draft["appendix"].pop()
 
+    def test_publication_fields(self):
+        publication = dict(code_url="https://github.com/Example/analysis_code", ai_use="Models A & B.")
+        line = paper.code_line(publication)
+        self.assertIn(r"\url{https://github.com/Example/analysis_code}", line)
+        self.assertNotIn("github.com", policy.review_text(line + "\n"))
+        self.assertIn(r"Models A \& B.", paper.ai_use_statement(publication))
+        for invalid in ("file:///secret", "https://example.org/a?token=secret", "https://example.org/evil}"):
+            with self.assertRaises(Stop):
+                paper.code_line(dict(code_url=invalid))
+
     def test_review_scope_keeps_substantive_reproducibility_and_science(self):
         ignored = ["Only one author listed", "Missing affiliations", "Add email addresses",
                    "AI use statement is blank", "Missing data availability statement",
-                   "Code availability not specified", "Missing checklist", policy.PLACEHOLDER]
+                   "Code availability not specified", "Missing checklist", "Add a code link",
+                   "Missing reproducibility statement", policy.PLACEHOLDER]
         real = ["No split provenance.", "Seed independence is unclear.", "The code leaks labels."]
         proposed = dict(assessment="Missing author affiliations. The baseline is weak.",
                         desk=ignored, reviewer=ignored + real, blockers=ignored + real)
@@ -130,6 +146,9 @@ class Profile(unittest.TestCase):
         for filename in ("main.tex", paper.STYLE.name):
             shutil.copyfile(self.out / filename, isolated / filename)
         paper.compile_pdf(isolated)
+        first = subprocess.check_output(["pdftotext", "-f", "1", "-l", "1",
+                                         str(isolated/"main.pdf"), "-"], encoding="utf8")
+        self.assertIn("Code:", first)
         self.assertEqual({p.name for p in isolated.iterdir()},
                          {"main.tex", "neurips_2026.sty", "main.pdf", "layout.json"})
         write(self.root / "sample.txt", "Public example.")

@@ -6,11 +6,34 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from pwo import __main__ as cli, nature, cycle, mathphys
+from pwo import __main__ as cli, nature, cycle, mathphys, policy
 from pwo.common import Stop, read, write
 from pwo.nature import selection as s, art, example, style, writing
 
 NCS = "Nature Computational Science"
+
+
+class Statements(unittest.TestCase):
+    def test_nature_statements_require_explicit_facts(self):
+        order = []
+        fields = writing.statements({}, {}, order)
+        self.assertIn(policy.PLACEHOLDER, fields["CODE"])
+        self.assertIn(policy.PLACEHOLDER, fields["DATA"])
+        self.assertNotIn("Lean", fields["CODE"])
+        self.assertNotIn("MIT", fields["CODE"])
+        self.assertIn(policy.AI_USE, fields["AI"])
+        meta = dict(data_url="https://doi.org/10.0000/example", code_url="https://example.org/repo",
+                    code_licence="an MIT licence", data_details="Some records require permission.",
+                    lean_verified=True)
+        with self.assertRaisesRegex(Stop, "Lean reference"):
+            writing.statements(meta, dict(references={}), order)
+        fields = writing.statements(meta, dict(references={"demoura2021lean4": {}}), order)
+        self.assertEqual(order, ["demoura2021lean4"])
+        self.assertIn(r"Lean~4\cite{demoura2021lean4}", fields["CODE"])
+        self.assertIn(r"\texttt{lean/}", fields["CODE"])
+        self.assertIn(r"under an MIT licence at \url{https://example.org/repo}", fields["CODE"])
+        self.assertIn("Some records require permission.", fields["DATA"])
+        self.assertIn(r"\url{https://doi.org/10.0000/example}", fields["DATA"])
 
 
 def votes(venue=NCS, **kwargs):
@@ -287,6 +310,12 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(tex.split(r"\section*{Discussion}")[0].count(r"\subsection*{"),3)
         self.assertLess(tex.index(r"\section*{Discussion}"),tex.index(r"\section*{Methods}"))
         self.assertLess(tex.index(r"\section*{Methods}"),tex.index(r"\appendix"))
+        self.assertEqual(tex.count(policy.AI_USE), 1)
+        for heading in policy.STATEMENTS:
+            marker = r"\section*{" + heading + "}"
+            self.assertEqual(tex.count(marker), 1)
+            self.assertLess(tex.index(r"\section*{Methods}"), tex.index(marker))
+            self.assertLess(tex.index(marker), tex.index(r"\appendix"))
         self.assertNotIn("@@",tex)
         self.assertEqual(len(list(out.glob("paper/figure-*/figure.pdf"))),4)
         data = read(self.root/"inputs/panels.json")
