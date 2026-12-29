@@ -94,7 +94,8 @@ def _render(scene, job, metrics, directory):
     cols = 3 if opening else min(len(panels), 2)
     rows = math.ceil(len(panels) / cols)
     tile = (WIDTH - GAP * (cols - 1)) / cols
-    height = 126 if opening else 144
+    compact = opening and scene.get("height") == "compact"
+    height = (109 if compact else 126) if opening else 144
     total = rows * (height + GAP) - GAP
     fig = Figure(figsize=(WIDTH / 72, total / 72), dpi=144)
     renderer = FigureCanvasAgg(fig).get_renderer()
@@ -116,6 +117,8 @@ def _render(scene, job, metrics, directory):
                                    linewidth=.65, edgecolor=stroke, facecolor=fill))
 
     def diagram(p, x, y, w):
+        if compact:
+            y -= 4
         for i, j in p["links"]:
             start = (x+56, y+53+(i-.5)*28*(len(p["left"])-1))
             end = (x+w-56, y+53+(j-.5)*28*(len(p["right"])-1))
@@ -133,9 +136,9 @@ def _render(scene, job, metrics, directory):
                 lines.append("")
             lines[-1] = (lines[-1]+" "+word).strip()
         check(len(lines) <= 2, "Shorten diagram note to two lines")
-        ax.plot([x+9, x+w-9], [y+85]*2, color=BAND, lw=1)
+        ax.plot([x+9, x+w-9], [y+(81 if compact else 85)]*2, color=BAND, lw=1)
         for i, line in enumerate(lines):
-            label(x+w/2, y+104+(i-(len(lines)-1)/2)*12, line, w-12)
+            label(x+w/2, y+(96 if compact else 104)+(i-(len(lines)-1)/2)*12, line, w-12)
 
     def values(row):
         return [float(metrics[row[field]]["display"]) for field in ("low", "value", "high") if field in row]

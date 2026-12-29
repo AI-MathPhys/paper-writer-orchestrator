@@ -30,7 +30,7 @@ class Tracker:
                 f.write(json.dumps(record,ensure_ascii=False)+"\n")
 
     def call(self, role, model, task, invoke, key, path):
-        detail = dict(role=role,model=model,agent=task.get("lens") or task.get("target") or role,
+        detail = dict(role=role,model=model,agent=task.get("lens") or task.get("target") or task.get("display") or role,
                       call=uuid.uuid4().hex, key=key, receipt=str(path.relative_to(self.directory.parent)))
         start = time.monotonic()
         self.event("start",**detail)

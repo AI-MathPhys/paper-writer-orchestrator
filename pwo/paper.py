@@ -4,7 +4,7 @@ import re
 import subprocess
 import shutil
 
-from . import benchmarks, embedded, lengths, provenance
+from . import benchmarks, displays, embedded, lengths, provenance
 from .common import Stop, check, clean_env, digest, nonempty, read, slug, strings, write
 from .evidence import extract
 from .editorial import WRITING, validate
@@ -77,7 +77,7 @@ def formula(eq):
     return r"\[" + eq + r"\]"
 
 
-def plot(metrics, keys):
+def plot(metrics, keys, spec=None):
     """Horizontal bars for a predeclared group of non-negative, same-unit estimates."""
     check(2 <= len(keys) <= 8 and len(keys) == len(set(keys)), "Invalid plot group")
     values = [Decimal(metrics[k]["display"]) for k in keys]
@@ -85,7 +85,7 @@ def plot(metrics, keys):
     rows = []
     for key, val in zip(keys, values):
         width = float(val / max(values)) * 135
-        rows.append(escape(metrics[key]["label"]) + r" & \rule{" + f"{width:.3f}"
+        rows.append(displays.cell(metrics[key]["label"],spec or {},escape) + r" & \rule{" + f"{width:.3f}"
                     + r"pt}{7pt} & " + metrics[key]["display"] + r"\\")
     return "\n".join([r"\begin{tabular}{l l r}", *rows, r"\end{tabular}"])
 
@@ -187,10 +187,10 @@ def tabular(metrics, spec):
         lines = [(metrics[k]["label"], [k]) for k in spec["keys"]]
     else:
         lines = rows.items()
-    cells = [escape(label) + " & " + " & ".join(cell_text(metrics, cell) for cell in keys) + r"\\"
+    cells = [displays.cell(label,spec,escape) + " & " + " & ".join(cell_text(metrics, cell) for cell in keys) + r"\\"
              for label, keys in lines]
     return "\n".join([r"\begin{tabular}{l" + "r" * (len(columns) - 1) + r"}\hline",
-                      " & ".join(map(escape, columns)) + r"\\\hline", *cells,
+                      " & ".join(displays.cell(c,spec,escape) for c in columns) + r"\\\hline", *cells,
                       r"\hline\end{tabular}"])
 
 
@@ -230,11 +230,26 @@ def bibliography(order, refs):
     return "\n".join([*lines, r"\end{thebibliography}"])
 
 
-def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None, publication=None, record=None):
+def styled(items, settings):
+    for item in items:
+        changes = settings.get(item["id"], {})
+        if changes:
+            if "pdf_sha256" in item:
+                check(set(changes)=={"float"} and changes["float"] in displays.PLACES, "Invalid figure placement")
+                item.update(changes)
+            else:
+                displays.edit(item["id"],item,{item["type"]},changes)
+    return items
+
+
+def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None, publication=None, record=None,
+           settings=None):
     publication = {} if publication is None else publication
     validate(draft)
     check(not (chart and visuals), "Use one figure planner")
-    all_items = arrange(display_plan(metrics, chart, tables, supplement(paper.parent)), visuals)
+    all_items = styled(arrange(display_plan(metrics, chart, tables, supplement(paper.parent)), visuals),settings or {})
+    if settings or (paper/"display-settings.json").exists():
+        write(paper/"display-settings.json",settings or {})
     plan = [item for item in all_items if item["finding"]]
     if visuals is not None:
         check(any(item["type"] == "figure" for item in plan),
@@ -285,9 +300,9 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None, p
            r"\usepackage{xurl}", r"\usepackage[hidelinks,bookmarks=false]{hyperref}", r"\urlstyle{same}",
            r"\newsavebox{\displaybox}",
            r"\newcommand{\fitdisplay}{\ifdim\wd\displaybox>1.03\linewidth"
-           r"\PackageError{pwo}{Display too wide. Split columns or shorten labels}{}\fi"
+           r"\typeout{PWO-WIDE:\pwodisplayid}\usebox{\displaybox}\else"
            r"\ifdim\wd\displaybox>\linewidth\resizebox{\linewidth}{!}{\usebox{\displaybox}}"
-           r"\else\usebox{\displaybox}\fi}",
+           r"\else\usebox{\displaybox}\fi\fi}",
            r"\newcommand{\displaytype}{\fontsize{10}{12}\selectfont}",
            r"\newtheorem{theorem}{Theorem}", r"\newtheorem{lemma}{Lemma}",
            r"\setlength{\emergencystretch}{2em}"]
@@ -309,12 +324,12 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None, p
                 r"\begin{document}", r"\maketitle", code_line(publication),
                 r"\begin{abstract}" + inline(draft["abstract"], "abstract") + r"\end{abstract}"])
     if visuals:
-        tex.append(r"\par\noindent\hbox{\pwoGraphic{opening}"
+        tex.append(r"\par\noindent\hbox{\pwoGraphic{opening}" + displays.marker("opening") +
                    r"\write16{PWO-OPENING-PAGE:\thepage}}\par")
 
     def display(item):
         kind, key = item["type"], item["id"]
-        tex.append(r"\begin{" + kind + r"}[!htbp]\centering")
+        tex.append(displays.begin(key,item) + displays.spacing(item) + r"\def\pwodisplayid{" + key + "}")
         content = (inline(item["caption"], key + " caption") if "pdf_sha256" in item
                    else escape(item["caption"]))
         caption = (r"\caption{" + content + r"}\label{" + key + "}")
@@ -324,7 +339,7 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None, p
         elif "pdf_sha256" in item:
             tex.extend([r"\pwoGraphic{" + key + "}", caption])
         else:
-            tex.extend([r"\sbox{\displaybox}{\displaytype\sffamily%", plot(metrics, item["keys"]),
+            tex.extend([r"\sbox{\displaybox}{\displaytype\sffamily%", plot(metrics, item["keys"],item),
                         r"}\fitdisplay", caption])
         tex.append(r"\end{" + kind + "}")
 
@@ -425,7 +440,7 @@ def compile_pdf(paper):
     tex = (paper / "main.tex").read_text(encoding="utf-8")
     if "PWO-CODE-PAGE:" in tex:
         check(re.findall(r"^PWO-CODE-PAGE:(\d+)", log, re.M) == ["1"], "Code link must fit on page one")
-    errors = []
+    errors = [f"Display too wide for the text block ({key})" for key in displays.oversized(log)]
     if r"\pwoGraphic{opening}" in tex and re.findall(r"^PWO-OPENING-PAGE:(\d+)", log, re.M) != ["1"]:
         errors.append("Graphical abstract must fit on page one")
     pages = main_pages(log)
@@ -434,6 +449,8 @@ def compile_pdf(paper):
     markers = lengths.pages(log)
     end = markers.pop("supp-end", None)
     write(paper / "layout.json", {"main_pages": pages, "main_min": MIN_PAGES, "main_limit": MAX_PAGES,
+                                  "displays": displays.pages(log),
+                                  "oversized": displays.oversized(log),
                                   "section_pages": {k:v for k,v in markers.items() if k in (*lengths.ML_KEYS,"outlook")},
                                   "starts": dict(abstract=1, **markers), "errors": errors, "supp_end": end,
                                   "main_figures": tex.partition(r"\appendix")[0].count(r"\begin{figure}"),
@@ -465,10 +482,13 @@ def verify_inputs(snapshot, config):
     plan = display_plan(metrics, config.get("chart"), config.get("tables"), supplement(snapshot))
     if (snapshot / "visuals/index.json").exists():
         plan = arrange(plan, read(snapshot / "visuals/index.json")["records"])
+    settings = snapshot/"paper/display-settings.json"
+    if settings.is_file():
+        styled(plan,read(settings))
     tables = re.findall(r"\\begin\{tabular\}.*?\\end\{tabular\}", tex, re.DOTALL)
     expected = [tabular(metrics, d) for d in plan if d["type"] == "table"]
     if config.get("chart"):
-        chart = plot(metrics, config["chart"]["keys"])
+        chart = plot(metrics, config["chart"]["keys"], next(d for d in plan if d["id"]=="figure"))
         check(tex.count(chart) == 1, "Plot drift")
         tables.remove(chart)
     check(tables == expected, "Table does not match the ledger")
