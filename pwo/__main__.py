@@ -113,6 +113,10 @@ def main():
     imported.add_argument("--allow-agy", action="store_true", help="Confirm mixed-provider review")
     imported.add_argument("--codex-only", action="store_true", help="Reduced advisory review")
     imported.add_argument("--resume", action="store_true", help="Reuse unchanged review inputs")
+    imported.add_argument("--rounds", type=int, choices=range(1, 25), default=3, metavar="1..24")
+    imported.add_argument("--local-runners", action="store_true",
+                          help="Trust registered studies in OUTPUT/research-workspace on a scientific pivot")
+    imported.add_argument("--stop-after-review", action="store_true", help="Skip pivot experiments")
     imported.add_argument("--story-only", action="store_true",
                           help="Stop after storyline, blind first reading and comparison")
     init = commands.add_parser("init")
@@ -156,6 +160,7 @@ def main():
     review.add_argument("--codex-only", action="store_true")
     review.add_argument("--allow-agy", action="store_true")
     execute = commands.add_parser("run")
+    execute.add_argument("--stop-after-review", action="store_true", help="Skip pivot experiments")
     execute.add_argument("--until-final",action="store_true",
                          help="Supervise a live CMP or ATMP paper until reviewed completion or sustained stagnation")
     execute.add_argument("--auto-research", action="store_true",
@@ -242,9 +247,12 @@ def main():
         return 0
     if args.command == "review-tex":
         from . import review_tex
+        check(not args.local_runners or (args.live and not args.story_only and not args.stop_after_review),
+              "Local runners require a live scientific review with research enabled")
         pub = provenance.choose(read(args.config).get("publication", {}), args)
         review_tex.run(args.config, args.output, live=args.live, resume=args.resume,
-                       story_only=args.story_only, codex_only=args.codex_only, allow_agy=args.allow_agy)
+                       story_only=args.story_only, codex_only=args.codex_only, allow_agy=args.allow_agy,
+                       local_runners=args.local_runners, rounds=args.rounds, stop_after_review=args.stop_after_review)
         provenance.polish(args.output, pub, "review-tex")
         return 0
     if args.command == "doctor":
@@ -317,6 +325,7 @@ def main():
         try:
             from . import research
             opts = options.copy()
+            stop = opts.pop("stop_after_review", False)
             if args.command == "run":
                 provenance.configure(path, args)
             if opts.pop("until_final",False):
@@ -342,13 +351,18 @@ def main():
             auto = opts.pop("auto_research", False)
             local = opts.pop("local_runners", False)
             autonomous = opts.pop("autonomous", False)
+            check(not (auto and stop), "Choose --auto-research or --stop-after-review")
             check(not auto or (local != autonomous and opts.get("live")),
                   "Use --live and exactly one of --local-runners or --autonomous with --auto-research")
             check(not (local or autonomous) or auto or args.command == "iterate", "Choose iterate or --auto-research")
             if auto and autonomous:
                 opts["pilot"] = True
+            if (args.command == "run" and not auto and not stop and opts.get("live")
+                    and not opts.get("codex_only") and not opts.get("review_only")):
+                auto = autonomous = True
             result = None if args.command == "iterate" else run(path, **opts)
-            if result is None or (auto and result["verdict"] == "PIVOT_TO_RESEARCH" and result.get("cycle")):
+            if result is None or (auto and result["verdict"] == "PIVOT_TO_RESEARCH"
+                                  and result.get("cycle") and result.get("open")):
                 settings = {k: opts[k] for k in ("rounds", "live", "retry", "codex_only", "allow_agy")}
                 if autonomous:
                     from . import automatic

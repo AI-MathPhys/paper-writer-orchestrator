@@ -4,8 +4,8 @@ import subprocess
 
 from . import agents, editorial, formal, manuscript, narrative, opportunity, policy, team
 from .common import check, clean_env, digest, manifest, read, write
-from .decision import audit, decide
-from .cycle import report
+from .decision import PIVOT, audit, decide
+from .cycle import exclusive, report
 
 
 def freeze(config, root):
@@ -34,7 +34,79 @@ def verify(config, root):
         check(digest(Path(filename)) == expected, "Source changed. Start a new review.")
 
 
-def run(config, root, *, live=False, resume=False, story_only=False, codex_only=False, allow_agy=False):
+def _binding(config, root):
+    return dict(config=str(config), files={name: digest(root / name) for name in
+                ("decision.json", "inputs.json", "review-mode.json", "story-hash.json")},
+                reviews=manifest(root / "reviews"))
+
+
+def imported_parent(work):
+    """Rebuild the scientific decision, including legacy imports without a research link."""
+    root = work.parent
+    binding = read(work / "import.json")
+    config = Path(binding["config"])
+    verify(config, root)
+    check(_binding(config, root) == binding, "Imported review changed")
+    snap = root / "snapshot"
+    check(digest(snap / "narrative/storyline.json") == read(root / "story-hash.json")["sha256"],
+          "Storyline changed")
+    original = read(root / "decision.json")
+    mode = read(root / "review-mode.json")["mode"]
+    reports = root / "reviews"
+    rebuilt = decide({r: read(reports / (r + ".json")) for r in agents.PANEL},
+                     read(reports / "chair.json"), {}, manifest(snap), "import", mode, {},
+                     prospect=read(reports / "oral-opportunity.json"))
+    check(all(original[k] == rebuilt[k] for k in
+              ("cycle", "mode", "verdict", "hashes", "open", "tasks", "votes", "opportunity")),
+          "Imported decision differs from the saved reviews")
+    return policy.previous_work(original)
+
+
+def continue_research(config, root, *, local_runners, rounds, codex_only, allow_agy):
+    from . import automatic, research
+    work = root / "research-workspace"
+    check(work.resolve() == work, "Expected a separate local research workspace")
+    with exclusive(root):
+        work.mkdir(exist_ok=True)
+        pin = work / "import.json"
+        if not pin.exists():
+            write(pin, _binding(config, root))
+        check(read(pin)["config"] == str(config), "Resume with the original configuration")
+        parent = imported_parent(work)
+        check(research._imported(work) and parent["mode"] == ("codex-only" if codex_only else "live"),
+              "Resume with the original review profile and a dedicated research directory")
+        settings = read(config)
+        project = dict(brief=settings.get("author_intent") or settings.get("scope") or
+                       "Test the scientific objections in the manuscript review.",
+                       metrics=read(root / "snapshot/evidence/metrics.json"))
+        if (work / "project.json").exists():
+            check(read(work / "project.json") == project, "Unexpected research project configuration")
+        else:
+            write(work / "project.json", project)
+        print("Reopening exploration from the verified manuscript review", flush=True)
+        opts = dict(live=True, rounds=rounds, codex_only=codex_only, allow_agy=allow_agy)
+        record = root / "continuation.json"
+        link = dict(parent=digest(root / "decision.json"),
+                    backend="registered" if local_runners else "automatic")
+        write(record, dict(link, verdict="EXPLORING"))
+        try:
+            if local_runners:
+                status = research.iterate(work, local_runners=True, **opts)
+            else:
+                status = automatic.iterate(work, **opts)
+        except (Exception, KeyboardInterrupt):
+            write(record, dict(link, verdict="INTERRUPTED", reason="Resume the verified research run."))
+            raise
+        folder = work / ("research" if local_runners else "research/automatic")
+        path = folder / "report.md"
+        write(record, dict(link, verdict=status["verdict"], reason=status["reason"],
+                           campaign=status.get("campaign"), report=path.relative_to(root).as_posix()))
+        print(status["verdict"], status["reason"], path, flush=True)
+        return status
+
+
+def run(config, root, *, live=False, resume=False, story_only=False, codex_only=False, allow_agy=False,
+        local_runners=False, rounds=3, stop_after_review=False):
     config, root = config.resolve(), root.resolve()
     check(resume or not root.exists(), "Use a new output directory or --resume")
     if not resume:
@@ -47,33 +119,48 @@ def run(config, root, *, live=False, resume=False, story_only=False, codex_only=
     if not live:
         if (root / "decision.json").exists():
             print("Verified review inputs.", read(root / "decision.json")["verdict"])
+            if (root / "continuation.json").exists():
+                status = read(root / "continuation.json")
+                check(status["parent"] == digest(root / "decision.json"), "Imported decision changed")
+                print("Research", status["verdict"], status.get("report", ""))
         else:
             print("Prepared inputs only. Inspect the opening and evidence before --resume --live.")
         return
+    follow = not (story_only or stop_after_review) and (local_runners or not codex_only)
+    if (root / "decision.json").exists():
+        check(resume and follow and (allow_agy or codex_only)
+              and read(root / "decision.json")["verdict"] == PIVOT, "This review is complete")
+    else:
+        with exclusive(root):
+            _live(config, root, snap, resume, story_only, codex_only, allow_agy)
+    if follow and read(root / "decision.json")["verdict"] == PIVOT:
+        if not read(root / "decision.json")["open"]:
+            print("No scientific objection to test. Resolve the review guards.")
+            return
+        return continue_research(config, root, local_runners=local_runners, rounds=rounds,
+                                 codex_only=codex_only, allow_agy=allow_agy)
+
+
+def _live(config, root, snap, resume, story_only, codex_only, allow_agy):
     check(not (root / "decision.json").exists(), "This review is complete")
-    lock = root / ".running"
-    lock.touch(exist_ok=False)
-    try:
-        routes = team.schedule(codex_only)
-        mode = "codex-only" if codex_only else "live"
-        profile = root / "review-mode.json"
-        if profile.exists():
-            check(read(profile)["mode"] == mode, "Resume with the original review profile")
-        elif (root / "story-hash.json").exists():
-            check(codex_only, "Older reviews require explicit --codex-only")
-        if codex_only:
-            agents.auth("astra")
-        elif story_only:
-            agents.auth("astra")
-            agents.auth("fable")
-        else:
-            check(allow_agy, "Mixed review sends evidence to three providers. Include --allow-agy or --codex-only")
-            for model in team.TRIO:
-                agents.auth(model)
-        write(profile, dict(mode=mode, routes=routes))
-        review(config, root, snap, resume, story_only, routes, mode)
-    finally:
-        lock.unlink(missing_ok=True)
+    routes = team.schedule(codex_only)
+    mode = "codex-only" if codex_only else "live"
+    profile = root / "review-mode.json"
+    if profile.exists():
+        check(read(profile)["mode"] == mode, "Resume with the original review profile")
+    elif (root / "story-hash.json").exists():
+        check(codex_only, "Older reviews require explicit --codex-only")
+    if codex_only:
+        agents.auth("astra")
+    elif story_only:
+        agents.auth("astra")
+        agents.auth("fable")
+    else:
+        check(allow_agy, "Mixed review sends evidence to three providers. Include --allow-agy or --codex-only")
+        for model in team.TRIO:
+            agents.auth(model)
+    write(profile, dict(mode=mode, routes=routes))
+    review(config, root, snap, resume, story_only, routes, mode)
 
 
 def review(config, root, snap, resume, story_only, routes, mode):

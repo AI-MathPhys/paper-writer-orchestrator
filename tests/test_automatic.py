@@ -279,6 +279,21 @@ class Automatic(unittest.TestCase):
         self.assertTrue((self.root/"research/automatic/report.md").is_file())
         self.assertFalse((self.root/"research.json").exists())
 
+    def test_live_ml_cli_reopens_scientific_pivots_by_default(self):
+        from pwo import __main__ as cli
+        argv = ["pwo", "run", str(self.root), "--live", "--allow-agy"]
+        status = dict(tag="automatic", verdict="EXPLORE", mode="live", reason="Round limit")
+        for flags, changes, expected in [
+            ([], {}, True), (["--stop-after-review"], {}, False), (["--review-only"], {}, False),
+            ([], dict(open={}), False), ([], dict(verdict=decision.REVISE), False),
+        ]:
+            with self.subTest(flags=flags, changes=changes), patch("sys.argv", argv + flags), \
+                    patch.object(cli, "run", return_value=dict(self.parent, tag="paper", **changes)), \
+                    patch("pwo.automatic.iterate", return_value=status) as iterate, \
+                    patch("pwo.research.iterate", side_effect=AssertionError):
+                self.assertEqual(cli.main(), 0)
+                self.assertEqual(iterate.called, expected)
+
     def test_no_scientific_pivot(self):
         with patch("pwo.research._parent",return_value=dict(self.parent,verdict=decision.REVISE)):
             with self.assertRaisesRegex(Stop,"scientific"):

@@ -45,7 +45,21 @@ The first command only prepares inputs and images. Inspect `snapshot/narrative/o
 
 If every section receives the maximum number of corrections, the report flags the pattern so an editor can check for reviewer bias. Supporting figures are reviewed for their individual scientific purpose. Only the first figure reviewer receives the proposed lead visual.
 
-The full mixed run adds one call for each focused review. Astra, Neon and Fable each review novelty, theory, empirical evidence and reviewer risks, then give independent final recommendations. The main-text panel has selected evidence. Theory reviewers also get recognized proof appendices and empirical reviewers receive rendered main pages. Appendix sections get individual text reviews. Supplementary figure captions may be read in those sections, but only primary figures receive separate images. The host checks citation and proof report coverage for the specified keys. It cannot independently establish source support, solve proof obligations or rerun experiments. Imported reviews are always advisory.
+The full mixed run adds one call for each focused review. Astra, Neon and Fable each review novelty, theory, empirical evidence and reviewer risks, then give independent final recommendations. The main-text panel has selected evidence. Theory reviewers also get recognized proof appendices and empirical reviewers receive rendered main pages. Appendix sections get individual text reviews. Supplementary figure captions may be read in those sections, but only primary figures receive separate images. The host checks citation and proof report coverage for the specified keys. Imported reviews remain advisory.
+
+## Following a scientific pivot
+
+A full live mixed review automatically reopens a scientific pivot with open objections. This can incur further provider calls. The default [numerical loop](autonomous-experiments.md) runs up to three new studies. Use `--rounds 1` for one or `--stop-after-review` for none. A story check, offline verification, editorial changes alone and missing citation checks alone never trigger experiments. For a comparison requiring real observations, supply a pinned numeric table in `local/inspection/research-workspace/` or use a [trusted study catalogue](review-driven-research.md). An unavailable archive produces an evidence request.
+
+To reopen a saved pivot, repeat the third command with `--resume`. The host checks source hashes, the snapshot, the storyline and the model profile, then reconstructs the scientific decision from the reviews. It preserves the original verdict. Read `continuation.json` for the research outcome and report path. No paper files are changed. New measurements need confirmation before manuscript claims change.
+
+To run trusted local studies, place `research.json` and `studies/` in `local/inspection/research-workspace/` after preparation and use the following command. Only use this option for programs you have approved to run locally.
+
+```sh
+python -m pwo review-tex local/review.json local/inspection --resume --live --allow-agy --local-runners --rounds 3
+```
+
+Registered runs resume verified receipts. Extend the catalogue with follow-up studies when the panel requests further evidence. The same command resumes interrupted research without repeating completed manuscript reviews.
 
 ## Reading the outputs
 

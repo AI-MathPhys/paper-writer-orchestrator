@@ -10,14 +10,26 @@ import sys
 
 from . import agents, decision, evidence, exploration, opportunity, policy, team
 from .common import check, clean_env, digest, git, manifest, nonempty, read, slug, strings, write
-from .cycle import lock
+from .cycle import exclusive, lock as project_lock
 
 ROLES = ("research-plan", "research-review", "research-panel")
 OUTCOMES = ("SUPPORTED", "REFUTED", "INCONCLUSIVE")
 COMPARE = {"lt": operator.lt, "le": operator.le, "gt": operator.gt, "ge": operator.ge}
 
 
+def _imported(root):
+    return (root.name == "research-workspace" and (root / "import.json").is_file()
+            and not (root / ".git").exists() and not (root / "state.json").exists())
+
+
+def lock(root):
+    return exclusive(root) if _imported(root) else project_lock(root)
+
+
 def _parent(root):
+    if _imported(root):
+        from .review_tex import imported_parent
+        return imported_parent(root)
     last = read(root / "state.json")["last"]
     cycle = last["cycle"]
     check(cycle.isdecimal(), "Invalid paper cycle")
@@ -379,7 +391,7 @@ def iterate(root, *, live, local_runners, codex_only=False, allow_agy=False, rou
             if not codex_only:
                 advice = _cached(folder / "consultation.json",
                     [packet, team.TRIO, digest(agents.SKILLS / "paper-experiment-plan/SKILL.md")],
-                    lambda: team.consult("experiment-plan", campaign, packet, folder, retry),
+                    lambda: team.consult("experiment-plan", campaign, packet, folder, retry, resume=True),
                     lambda x: check(nonempty(x["plan"]) and strings(x["gaps"]), "Invalid consultation"))
                 packet["consultation"] = advice
             plan = ask(folder / "plan.json", "research-plan", planner, packet, lambda p: _plan(p, offered))

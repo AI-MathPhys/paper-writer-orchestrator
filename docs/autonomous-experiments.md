@@ -6,7 +6,7 @@ Early pilots stay under `exploration/pilots/`. Each selected test gets a frozen 
 
 ## Start a campaign
 
-Install the dependencies in the same Python environment used for the paper. For a fresh live manuscript cycle with the mixed team, enable automatic re-entry into research on a scientific rejection.
+Install the dependencies in the same Python environment used for the paper. Mixed live ML cycles and imported manuscript reviews automatically dispatch scientific pivots to bounded numerical research. Use `--stop-after-review` to stop before research. Reduced advisory reviews and `run --review-only` preserve their original scope by default. The explicit flags below also enable pre-draft pilots.
 
 ```sh
 python -m pip install -r requirements.txt

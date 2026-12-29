@@ -32,6 +32,12 @@ def initialize_git(root, *additional):
 def lock(root):
     check((root / ".git").is_dir() and (root / "project.json").is_file(),
           "Expected a dedicated, initialized workspace")
+    with exclusive(root):
+        yield
+
+
+@contextmanager
+def exclusive(root):
     path = root / ".running"
     try:
         path.touch(exist_ok=False)

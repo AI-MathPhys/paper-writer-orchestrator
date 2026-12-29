@@ -184,8 +184,59 @@ class Narrative(unittest.TestCase):
 
     def test_mixed_import_sends_pages_to_all_three_reviewers(self):
         self.import_then_review(reduced=False)
+        status = read(self.root / "continuation.json")
+        self.assertEqual(status["verdict"], "NEEDS_EVIDENCE")
+        self.assertTrue((self.root / status["report"]).is_file())
 
-    def import_then_review(self, reduced):
+    def test_resume_pivot_runs_local_study_and_preserves_the_panel(self):
+        self.import_then_review(reduced=False, stop=True)
+        self.assertFalse((self.root / "continuation.json").exists())
+        config = self.root / "review.json"
+        before = digest(self.root / "decision.json")
+        work = self.root / "research-workspace"
+        write(work / "studies/probe.py", """
+import json, sys
+from pathlib import Path
+assert json.loads(Path(sys.argv[1]).read_text())['study'] == 'probe'
+Path(sys.argv[2]).write_text(json.dumps(dict(metrics=dict(gain=2), details=dict(n=5))))
+""")
+        write(work / "research.json", dict(question="Does it transfer?", studies=dict(
+            probe=dict(addresses=["import-oral-1"], runner="studies/probe.py",
+                       protocol="Test transfer", metrics=dict(gain="Mean difference")))))
+
+        def ask(role, folder, packet, provider, *args):
+            if role == "experiment-plan":
+                return dict(plan="Compare.", gaps=[])
+            if role == "research-plan":
+                return dict(study="probe", why="Gap", prediction="Higher", rival="Null", falsifier="Lower")
+            self.assertIn(role, ("research-review", "research-panel"))
+            self.assertIn("gain", str(packet))
+            return dict(anchors=["gain"], outcome="SUPPORTED", recommendation="EXPLORE", oral_case=False,
+                        limitation="Small", finding="Higher", next_test="Scale up")
+
+        def resume():
+            return review_tex.run(config, self.root, live=True, resume=True, allow_agy=True,
+                                  local_runners=True, rounds=1)
+
+        with patch("pwo.research.iterate", side_effect=Stop("interrupted")):
+            with self.assertRaisesRegex(Stop, "interrupted"):
+                resume()
+        self.assertEqual(read(self.root / "continuation.json")["verdict"], "INTERRUPTED")
+        with self.assertRaisesRegex(Stop, "profile"):
+            review_tex.run(config, self.root, live=True, resume=True, codex_only=True, local_runners=True)
+        with patch("pwo.agents.auth"), patch("pwo.agents.ask", side_effect=ask):
+            result = resume()
+        self.assertEqual(result["rounds"][0]["result"]["metrics"], {"gain": 2})
+        self.assertEqual(len(result["panel"]), 3)
+        self.assertEqual(digest(self.root / "decision.json"), before)
+        with patch("pwo.agents.auth"), patch("pwo.agents.ask", side_effect=AssertionError), \
+                patch("pwo.research.subprocess.run", side_effect=AssertionError):
+            self.assertEqual(resume(), result)
+            write(self.root / "decision.json", dict(read(self.root / "decision.json"), tasks=["Other"]))
+            with self.assertRaisesRegex(Stop, "Imported review changed"):
+                resume()
+
+    def import_then_review(self, reduced, stop=False):
         config = self.root / "review.json"
         write(config, {"author_intent": "AUTHOR_ONLY", "scope": "sample"})
         write(self.snap / "sources.json", {"config": read(config), "sha256": {},
@@ -227,7 +278,8 @@ class Narrative(unittest.TestCase):
             review_tex.run(config, self.root, live=True, resume=True, story_only=True, codex_only=reduced)
             self.assertEqual(roles, ["storyline", "reader", "alignment"])
             self.assertFalse((self.root / "decision.json").exists())
-            review_tex.run(config, self.root, live=True, resume=True, codex_only=reduced, allow_agy=not reduced)
+            review_tex.run(config, self.root, live=True, resume=True, codex_only=reduced,
+                           allow_agy=not reduced, stop_after_review=stop)
             for role in (*agents.PANEL, "chair"):
                 self.assertEqual(roles.count(role), 1 if reduced else 3)
             self.assertEqual(roles.count("risk"), 0 if reduced else 3)

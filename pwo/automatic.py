@@ -6,7 +6,6 @@ import secrets
 
 from . import agents, applications, decision, evidence, exploration, opportunity, research, team
 from .common import Stop, check, digest, manifest, nonempty, read, slug, strings, write
-from .cycle import lock
 
 
 FULL_STUDIES = 8
@@ -367,7 +366,7 @@ def replay(root, index):
     """Re-execute an archived numerical study without invoking any model or host study."""
     from . import numerics
     root = root.resolve()
-    with lock(root):
+    with research.lock(root):
         parent = research._parent(root)
         mode = parent["mode"]
         path, _, table = _settings(root, parent, mode, research.registered_handoff(root, parent, mode))
@@ -393,7 +392,7 @@ def iterate(root, *, live, codex_only=False, allow_agy=False, rounds=3, retry=Fa
     check(codex_only or allow_agy, "Use --allow-agy for mixed research")
     root = root.resolve()
     mode = "codex-only" if codex_only else "live"
-    with lock(root):
+    with research.lock(root):
         parent = research._parent(root)
         check(parent["verdict"] == decision.PIVOT and parent["mode"] == mode and parent["open"],
               "Expected a scientific pivot in the same profile with open objections")
