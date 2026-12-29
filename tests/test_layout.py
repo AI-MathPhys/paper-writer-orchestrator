@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from pwo import agents, cycle, demo, figures, layout, narrative, nature
 from pwo.common import Stop, digest, read, write
-from pwo.mathphys import engine, example, research, writing
+from pwo.mathphys import engine, example, research, supervise, writing
 from pwo.nature import example as ring
 
 
@@ -18,6 +18,14 @@ def issue(page, section, action="tighten"):
 
 
 class Layout(unittest.TestCase):
+    def test_supervised_rewrite_can_keep_a_reference_to_an_earlier_proof(self):
+        unit = dict(kind="conclusion", claims=[], paragraphs=["The implication of [[step]] is local."])
+        target = dict(section=unit, claims={}, references={})
+        task = writing.layout_task(target, research.graph(example.CLAIMS), {})
+        self.assertEqual(task["claims"], {"step":{"kind":"lemma"}})
+        self.assertEqual(target["claims"], {})
+        supervise.validate_answer("conclusion", task, {"paragraphs":["This follows locally from [[step]]."]})
+
     def test_validate_pages_and_targets(self):
         task = dict(pages={3:["result-1"], 4:["result-1","result-2"]})
         for response in (dict(pages=[3],issues=[]), dict(pages=[3,4],issues=[issue(3,"result-2")]),

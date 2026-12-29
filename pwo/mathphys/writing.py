@@ -141,6 +141,17 @@ def assignments(plan, thesis):
     return specs
 
 
+def layout_task(target, claims, feedback):
+    previous = target["section"]
+    assigned = {k:v for k,v in previous.items() if k != "paragraphs"}
+    # A discussion may cite an earlier result without owning its proof. The supervised
+    # writer validates these references against its task before returning the edit.
+    cited = {match[4] for p in previous["paragraphs"] for match in render.TOKENS.finditer(p) if match[4]}
+    linked = {k:dict(kind=claims[k]["kind"]) for k in sorted(cited)}
+    return dict(target, assigned=assigned, previous=previous, layout_feedback=feedback,
+                claims={**linked, **target["claims"]})
+
+
 def build(session, packet, thesis, claims, folder, feedback):
     context = dict(packet, thesis=thesis, claims=claims, feedback=feedback)
     task = context.copy()
@@ -265,9 +276,8 @@ def build(session, packet, thesis, claims, folder, feedback):
 
     def revise(state, key, feedback, pages):
         candidate, local, checks = state
-        previous = local[key]["section"]
-        assigned = {k:v for k,v in previous.items() if k != "paragraphs"}
-        task = dict(local[key], assigned=assigned, previous=previous, layout_feedback=feedback)
+        task = layout_task(local[key], claims, feedback)
+        previous, assigned = task["previous"], task["assigned"]
         reply = session.ask(assigned["kind"], task, model="neon", image=pages)
         unit = dict(assigned, paragraphs=reply["paragraphs"])
         layout.validate_edit(validate_unit, unit)
