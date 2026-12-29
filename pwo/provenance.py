@@ -270,10 +270,13 @@ def save(folder, record, reports=None):
                  "This report covers the scientific content before disclosure typesetting.",
                  "", "Review overlap — " + review["model_overlap"], ""]
         for label, item in reports.items():
-            lines += ["## " + label, "", item.get("verdict", ""), "", item.get("findings") or item.get("why")
-                      or item.get("assessment") or item.get("reason") or "", ""]
-            for claim, finding in item.get("claims", {}).items():
+            lines += ["## " + label, "", item.get("verdict", ""), "", str(item.get("findings") or item.get("why")
+                      or item.get("assessment") or item.get("reason") or ""), ""]
+            claims = item.get("claims", {})
+            entries = ((c["claim"], c["evidence"]) for c in claims) if isinstance(claims, list) else claims.items()
+            for claim, finding in entries:
                 lines.append("- " + claim + " — " + str(finding))
+            lines.extend("- Challenge — " + str(t) for t in item.get("challenges", []))
             lines.extend("- " + str(t) for t in item.get("tasks",item.get("blockers",[])))
         lines += ["", "## Outstanding issues", "", *["- " + str(t) for t in review["open_issues"]]]
         write(folder/"review/report.md", "\n".join(lines) + "\n")

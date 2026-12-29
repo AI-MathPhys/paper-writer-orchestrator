@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from pwo import __main__ as cli, mathphys, paper, policy, provenance as p
+from pwo import __main__ as cli, demo, mathphys, paper, policy, provenance as p
 from pwo.common import Stop, digest, read, write
 from pwo.mathphys import engine, example, render
 
@@ -113,6 +113,17 @@ class Disclosure(unittest.TestCase):
                 self.assertEqual(overlap,"same-model")
                 self.assertEqual([m["configured_id"] for m in models],["gpt-6.3-astra"])
             self.assertEqual(invoke.call_count,2)
+
+    def test_ml_panel_claim_trace_and_objections(self):
+        reports = {role:demo.reply(role) for role in ("theory","novelty","empirical")}
+        calls = [p.contribution(role,"astra",{},role) for role in (*reports,"writer")]
+        record = p.build(self.pub,"ML article",calls,profile="machine-learning",mode="codex-only",reports=reports)
+        p.save(self.root,record,reports)
+        report = (self.root/"review/report.md").read_text(encoding="utf8")
+        for response in reports.values():
+            self.assertIn(response["claims"][0]["evidence"],report)
+            self.assertIn(response["challenges"][0],report)
+        self.assertIn("same-model", report)
 
     @unittest.skipUnless(os.getenv("PWO_TEX_TEST"),"Requires TeX")
     def test_reviewed_record_matches_selected_cycle(self):
