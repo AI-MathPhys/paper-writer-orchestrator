@@ -59,6 +59,15 @@ def pages(log):
     return {name: int(page) for name, page in re.findall(r"^PWO-SECTION:([a-z0-9-]+):(\d+)", log, re.M)}
 
 
+def ml_key(location):
+    group, position = location.split()
+    index, _, child = position.partition(".")
+    key = ML_KEYS[int(index)-1] if group == "main" else "appendix-" + index
+    if not child:
+        return key
+    return ("finding" if key == "experiments" else key) + "-" + child
+
+
 def ml_counts(draft):
     def total(block):
         prose = [*block["paragraphs"], block.get("contribution", "")]

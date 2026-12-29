@@ -39,6 +39,8 @@ Every role follows the [shared research and review scope](skills/paper-scope.md)
 
 The [section budgets](docs/section-budgets.md) explain how each track allocates space. Inspect `section-budget.json` beside the snapshot PDF for measured lengths and editorial guidance. The ML track plans around rendered pages, Nature uses journal-specific word counts, and CMP and ATMP protect the central proofs.
 
+Live writing runs [review rendered pages](docs/section-budgets.md#review-the-rendered-pages) before freezing the paper. An independent visual reviewer sees batches of page images. Writers revise individual passages and the host recompiles and checks the result. See `layout-review.json` one level above the paper directory for page coverage, section assignments, changes, rejected edits and outstanding issues.
+
 A generated ML paper needs only `main.tex` and `neurips_2026.sty`. The [writing workflow](docs/writing-workflow.md#manuscript-format) covers the 9–10 page target, embedded figures and numeric citations. See [publication statements](docs/publication-statements.md) for the first-page code link, Nature archive and licence fields, and the AI use text shared by all tracks.
 
 ## Start with what you have

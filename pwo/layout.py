@@ -1,0 +1,249 @@
+"""Bounded, pre-freeze visual review of the typeset manuscript."""
+from copy import deepcopy
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+
+from .common import Stop, check, clean_env, digest, nonempty, strings, write
+from . import lengths
+
+BATCH = 5
+MAX_PASSES = 2
+MAX_WRITERS = 6
+REVISION = (
+    "Return revised paragraphs for this section alone. Use layout_feedback and the rendered pages. "
+    "Prefer local cuts or paragraph reflow. Preserve meaning, limitations, all numbers, citations, "
+    "math, claim IDs and display markers in order. Never add evidence, padding, formatting commands "
+    "or references to the editing process. Return the original text if a safe fix is impossible."
+)
+PROTECTED = re.compile(r"\$\$[^$]*\$\$|\$[^$]*\$|\{\{[^{}]*\}\}|\[\[.*?\]\]|\[@[^]]+\]|\[fig:\d+\]|"
+                       r"\\[a-zA-Z]+|[-+−]?\d+(?:[.,]\d+)*%?")
+
+
+def preserve(before, after):
+    check(strings(after) and after, "Missing revised paragraphs")
+    check(PROTECTED.findall(" ".join(before)) == PROTECTED.findall(" ".join(after)),
+          "Layout edit changed protected scientific content")
+
+
+def journal_judge(session):
+    if session.mode != "example":
+        return lambda task, pages: session.ask("layout", task, model="astra", image=pages)
+
+
+def ml_overflow(record, budget):
+    """Never strand a compiled ML draft at the hard gate without a targeted repair attempt."""
+    issues = record["issues"]
+    if any("Graphical abstract" in error for error in record["errors"]) and not any(
+            i["section"] == "abstract" and i["action"] == "tighten" for i in issues):
+        issues.insert(0, dict(page=1, section="abstract", action="tighten",
+            reason="The graphical abstract shifted off the title page.",
+            instruction="Recover a few lines in the abstract. Preserve the novelty, scope and consequence."))
+    count = budget["main_pages"]
+    if count <= budget["target_pages"][1] or any(
+            i["action"] == "tighten" and i["section"] not in ("abstract","outlook")
+            and not i["section"].startswith("appendix-") for i in issues):
+        return
+    choices = [k for k in budget["sections"] if k in record["spans"] and
+               (k in ("introduction","methods") or k.startswith("finding-"))]
+    for key in sorted(choices, key=lambda k:budget["sections"][k]["words"], reverse=True)[:2]:
+        if budget["sections"][key]["words"] >= 150:
+            issues.append(dict(page=record["spans"][key][0], section=key, action="tighten",
+                reason=f"The main text occupies {count} pages including displays.",
+                instruction="Look for repeated setup or interpretation. Cut up to a fifth only if redundant. "
+                            "Keep every essential comparison and qualification."))
+
+
+def ranges(starts, last, main_end=None, supplement=()):
+    """Adjacent sections may share a page. Do not assign the intervening bibliography."""
+    ordered = sorted(starts, key=starts.get)
+    spans = {}
+    for i, key in enumerate(ordered):
+        end = starts[ordered[i+1]] if i+1 < len(ordered) else last
+        if main_end and key not in supplement:
+            end = min(end, main_end)
+        spans[key] = [starts[key], min(end, last)]
+    return spans
+
+
+def validate(reply, task):
+    check(isinstance(reply, dict) and reply.get("pages") == list(task["pages"]), "Layout reviewer missed pages")
+    issues = reply.get("issues")
+    check(isinstance(issues, list) and len(issues) <= 6, "Invalid layout review")
+    for issue in issues:
+        check(isinstance(issue, dict) and type(issue.get("page")) is int
+              and issue.get("section") in task["pages"].get(issue["page"], [])
+              and issue.get("action") in ("tighten", "clarify", "reflow", "manual")
+              and all(nonempty(issue.get(k)) and len(issue[k]) <= 750 for k in ("reason", "instruction")),
+              "Layout finding needs a supplied page number, one of its section IDs and a local correction")
+    return issues
+
+
+def inspect(folder, view, judge, temp):
+    pdf = folder/"main.pdf"
+    check(shutil.which("pdftoppm"), "Install Poppler pdftoppm for rendered page review")
+    subprocess.run(["pdftoppm", "-png", "-scale-to", "1150", str(pdf.resolve()), str(temp/"page")],
+                   check=True, capture_output=True, timeout=300, env=clean_env())
+    images = {int(p.stem.split("-")[-1]): p for p in temp.glob("page-*.png")}
+    check(images and set(images) == set(range(1, len(images)+1)), "Incomplete PDF rasterization")
+    spans = ranges(view["starts"], view.get("end") or len(images), view.get("main_end"),
+                   view.get("supplement", ()))
+    check(spans and all(1 <= a <= b <= len(images) for a,b in spans.values()), "Invalid PDF section map")
+    owners = {i:[key for key,(a,b) in spans.items() if a <= i <= b] for i in sorted(images)}
+    pages = [i for i in owners if owners[i]]
+    record = dict(pdf_sha256=digest(pdf), page_count=len(images), spans=spans,
+                  page_sha256={i:digest(images[i]) for i in pages}, reviewed_pages=[],
+                  issues=[], errors=view.get("errors", []), warnings=view.get("warnings", [])[:8])
+    budget = view["budget"]
+    record.update({k:budget[k] for k in ("main_pages","body_words","counted_words") if k in budget})
+    if budget["track"] == "machine-learning":
+        low, high = budget["target_pages"]
+        record["page_distance"] = max(0, low-budget["main_pages"], budget["main_pages"]-high)
+    if judge:
+        for i in range(0, len(pages), BATCH):
+            chunk = pages[i:i+BATCH]
+            task = dict(pages={n:owners[n] for n in chunk}, budget=budget,
+                        warnings=record["warnings"], errors=record["errors"])
+            batch = tuple(images[n] for n in chunk)
+            reply = judge(task, batch)
+            try:
+                issues = validate(reply, task)
+            except Stop as error:
+                issues = validate(judge(dict(task, correction=str(error)), batch), task)
+            record["issues"].extend(issues)
+            record["reviewed_pages"].extend(chunk)
+        if record["errors"] and budget["track"] == "machine-learning":
+            ml_overflow(record,budget)
+    return record, images
+
+
+def score(record):
+    return (len(record["errors"]), record.get("page_distance",0),
+            sum(issue["action"] == "manual" for issue in record["issues"]), len(record["issues"]),
+            len(record["warnings"]))
+
+
+def refine(folder, state, preview, judge, revise):
+    """Compile, inspect, locally revise, recompile and compare. Commit only the selected text."""
+    report = folder.parent/"layout-review.json"
+    history, seen = [], set()
+    best = None
+    for attempt in range(MAX_PASSES + 1):
+        try:
+            view = preview(state)
+        except Stop as error:
+            if best is None:
+                raise
+            history[-1]["compile_failure"] = str(error)[:400]
+            status = "invalid-revision"
+            break
+        if not view:  # No typeset output in a text-only pipeline.
+            return state, []
+        with tempfile.TemporaryDirectory() as tmp:
+            record, images = inspect(folder, view, judge, Path(tmp))
+            history.append(record)
+            current = len(history)-1
+            print(f"[layout] pass {attempt+1}, {len(record['issues'])} issues, "
+                  f"{len(record.get('reviewed_pages', []))} pages visually reviewed", flush=True)
+            visual = tuple(record["page_sha256"].values())
+            if best is None or (visual not in seen and score(record) < score(history[best])):
+                best, selected = current, state
+            write(report, dict(status="in-progress", passes=history, selected=best))
+            if not judge:
+                status = "measured-only"
+                break
+            if visual in seen or score(record) > score(history[best]):
+                status = "stalled"
+                break
+            if not record["issues"] and not record["errors"]:
+                status = "clear"
+                break
+            if not revise:
+                status = "review-only"
+                break
+            if attempt == MAX_PASSES:
+                status = "pass-limit"
+                break
+            seen.add(visual)
+            jobs = {}
+            for issue in record["issues"]:
+                if issue["action"] != "manual":
+                    jobs.setdefault(issue["section"], []).append(issue)
+            if not jobs:
+                status = "editorial-review"
+                break
+            changed = []
+            record.update(changed=changed, rejected={})
+            trial = deepcopy(state)
+            for key, issues in list(jobs.items())[:MAX_WRITERS]:
+                relevant = sorted({issue["page"] for issue in issues})[:BATCH]
+                feedback = dict(instructions=REVISION, pages=relevant, issues=issues, pass_number=attempt+1)
+                print(f"[layout] revising {key} on pages {relevant}", flush=True)
+                try:
+                    if revise(trial, key, feedback, tuple(images[n] for n in relevant)):
+                        changed.append(key)
+                except (KeyError, ValueError, TypeError) as error:
+                    record["rejected"][key] = type(error).__name__
+                except UnsafeEdit as error:
+                    record["rejected"][key] = str(error)
+            if not changed:
+                status = "no-safe-change"
+                break
+            state = trial
+    chosen = history[best]
+    if state is not selected:
+        # Restore all derived files as well as the accepted source. TeX PDF timestamps can differ.
+        view = preview(selected)
+        with tempfile.TemporaryDirectory() as tmp:
+            restored, _ = inspect(folder, view, None, Path(tmp))
+        check(restored["page_sha256"] == chosen["page_sha256"], "Restored layout changed")
+        chosen["pdf_sha256"] = restored["pdf_sha256"]
+    outstanding = [f"Page {v['page']} ({v['section']}) — {v['reason']} {v['instruction']}"
+                   for v in chosen["issues"]]
+    write(report, dict(status=status, selected=best, passes=history, outstanding=outstanding))
+    check(not chosen["errors"], " ".join(chosen["errors"]))
+    return selected, outstanding
+
+
+class UnsafeEdit(Stop):
+    """Reject one unsafe revision without swallowing provider or transport failures."""
+
+
+def validate_edit(checker, *args):
+    try:
+        return checker(*args)
+    except Stop as error:
+        raise UnsafeEdit(str(error)) from error
+
+
+def ml_edit(draft, key, feedback, request):
+    """Expose only editable prose, never display definitions or a modifiable claim ledger."""
+    from .editorial import validate as validate_draft
+    slots = {"abstract": (draft, "abstract"), "outlook": (draft["sections"][3], "outlook"),
+             "contribution": (draft["sections"][0], "contribution")}
+    for group, nodes in (("main", draft["sections"]), ("appendix", draft["appendix"])):
+        for i, block in enumerate(nodes, 1):
+            location = f"{group} {i}"
+            slots[lengths.ml_key(location)] = (block, "paragraphs")
+            for j, child in enumerate(block.get("subsections", []), 1):
+                slots[lengths.ml_key(f"{location}.{j}")] = (child, "paragraphs")
+    node, field = slots[key]
+    original = node[field]
+    previous = [original] if isinstance(original, str) else original
+    reply = request(dict(section=key, previous=previous, layout_feedback=feedback,
+                         heading=node.get("heading", key), guidance=lengths.ML_GUIDE))
+    after = reply["paragraphs"]
+    validate_edit(preserve, previous, after)
+    if after == previous:
+        return False
+    if isinstance(original, str) and len(after) != 1:
+        raise UnsafeEdit("Expected one paragraph")
+    node[field] = after[0] if isinstance(original, str) else after
+    try:
+        validate_edit(validate_draft, draft)
+    except Exception:
+        node[field] = original
+        raise
+    return True
