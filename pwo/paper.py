@@ -4,7 +4,7 @@ import re
 import subprocess
 import shutil
 
-from . import benchmarks, embedded
+from . import benchmarks, embedded, provenance
 from .common import check, clean_env, digest, nonempty, read, slug, strings, write
 from .evidence import extract
 from .editorial import WRITING, validate
@@ -45,7 +45,13 @@ def publication_url(publication, key):
     return r"\url{" + value + "}"
 
 
-def ai_use_statement(publication):
+def ai_use_statement(publication, record=None):
+    if provenance.enabled(publication):
+        if record is None:
+            return r"\section*{AI generation and scientific provenance}" + "\n" + (
+                "Grand Tensor AI generated this provisional draft. Automated review is pending. "
+                "No human manuscript review has been declared.")
+        return provenance.disclosure(record)
     return r"\section*{AI use statement}" + "\n" + publication_text(publication, "ai_use", AI_USE)
 
 
@@ -224,7 +230,7 @@ def bibliography(order, refs):
     return "\n".join([*lines, r"\end{thebibliography}"])
 
 
-def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None, publication=None):
+def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None, publication=None, record=None):
     publication = {} if publication is None else publication
     validate(draft)
     check(not (chart and visuals), "Use one figure planner")
@@ -293,7 +299,13 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None, p
             src = paper.parent / "visuals" / (key + ".pdf")
             check(digest(src) == row["pdf_sha256"], "Reviewed figure changed")
             tex.append(embedded.definition(key, src))
-    tex.extend([r"\title{" + inline(draft["title"], "title") + "}", r"\author{Anonymous authors}",
+    auto = provenance.enabled(publication)
+    title = inline(draft["title"], "title")
+    if auto:
+        tex += [r"\usepackage{booktabs,tabularx}",
+                r"\hypersetup{pdftitle={" + title + r"},pdfauthor={},pdfcreator={Paper Writer Orchestrator}}"]
+    author = provenance.byline(record) if auto else "Anonymous authors"
+    tex.extend([r"\title{" + title + "}", r"\author{" + author + "}",
                 r"\begin{document}", r"\maketitle", code_line(publication),
                 r"\begin{abstract}" + inline(draft["abstract"], "abstract") + r"\end{abstract}"])
     if visuals:
@@ -373,7 +385,9 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None, p
                 tex.append(inline(text, "supplementary figure") + r"\par")
             display(item)
     tex.insert(reference_position, bibliography(cited, refs))
-    tex.append(ai_use_statement(publication))
+    if auto:
+        tex.append(r"\clearpage")
+    tex.append(ai_use_statement(publication, record))
     tex.append(r"\end{document}")
     write(paper / "main.tex", "\n".join(tex) + "\n")
     write(paper / "bindings.json", bindings)
@@ -429,7 +443,8 @@ def verify_inputs(snapshot, config):
     check(bibliography(order, config["references"]) in tex, "Reference order or metadata drift")
     publication = config.get("publication", {})
     headings = re.findall(r"\\(?:sub)*section\*?\{([^{}]*)\}", tex)
-    check([s for s in headings if reserved_heading(s)] == ["AI use statement"]
+    expected = "AI generation and scientific provenance" if provenance.enabled(publication) else "AI use statement"
+    check([s for s in headings if reserved_heading(s)] == [expected]
           and tex.endswith(ai_use_statement(publication) + "\n" + r"\end{document}" + "\n")
           and tex.count("PWO-CODE-PAGE:") == 1
           and code_line(publication) in tex.partition(r"\begin{abstract}")[0], "Publication statement drift")

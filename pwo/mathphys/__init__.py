@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import uuid
 
-from .. import cycle, evidence, ingest, prior as background
+from .. import cycle, evidence, ingest, prior as background, provenance
 from ..common import check, git, manifest, nonempty, read, write
 from ..formal import fingerprint
 from .engine import PROFILE, VENUES, Session
@@ -39,7 +39,10 @@ def initialize(args):
     else:
         check(args.command == "intake" and not (args.profile == "machine-learning" or args.venue
               or args.source or args.idea or args.formalization or args.example), "Reuse with intake and no new sources")
+    pub = provenance.configure(root, args)
     print("Initialized", root)
+    if not args.live and args.goal in ("polish", "finalize"):
+        provenance.polish(root/"intake", pub, "local")
     if args.live:
         result = run(root, "intake", live=True, codex_only=args.codex_only, allow_agy=args.allow_agy,
                      share_notes=getattr(args,"share_notes",False),
@@ -76,6 +79,8 @@ def run(root, command="run", **opts):
     from . import research, writing, lean
     root = root.resolve()
     config = read(root / "project.json")
+    pub = config.get("publication", {})
+    auto = provenance.enabled(pub)
     check(config["profile"] == PROFILE and config["venue"] in VENUES
           and config["formalization"] in ("full", "off"), "Invalid mathematical physics profile")
     check(command in ("intake", "explore", "consolidate", "run", "iterate"), "Use explore for mathematical investigations")
@@ -117,7 +122,9 @@ def run(root, command="run", **opts):
             if opts.get("goal") in ("explore", "consolidate"):
                 command = opts["goal"]
         if opts.get("review_only") or opts.get("goal") in ("polish", "finalize"):
-            return writing.review_existing(session, packet)
+            result = writing.review_existing(session, packet)
+            provenance.polish(root/"intake", pub, session.mode, session.contributions)
+            return result
         if command == "iterate":
             check(prior and opts.get("autonomous"), "Use iterate --autonomous with a prior journal cycle")
         folder = root / "cycles" / code
@@ -147,10 +154,13 @@ def run(root, command="run", **opts):
         verdict = "EXPLORE"
         for idx in range(1, rounds + 1):
             rnd = snap / f"round-{idx}"
+            session.contributions.clear()
             if opts.get("supervised"):
                 session.tracker.round = idx
             repeat = idx == 1 and last and prior["verdict"] in ("CONSOLIDATED", "REVISE", "LEAN_PENDING", "SCREENED")
             if repeat and command in ("run", "consolidate"):
+                if auto:
+                    session.contributions.extend(provenance.carried(root, prior))
                 claims = research.graph(last["claims"])
                 write(rnd / "synthesis.json", last)
                 write(rnd / "graph.json", claims)
@@ -164,6 +174,8 @@ def run(root, command="run", **opts):
                     challenge(session,packet,last,feedback,history,rnd)
                 history = (history + [dict(thesis=last["thesis"], selection=last["selection"],
                                            deferred=last["deferred"], next=last["next"])])[-24:]
+            if auto:
+                write(rnd/"research-calls.json", session.contributions)
             pending = []
             if config["formalization"] == "full" and claims:
                 coverage = lean.verify(session, claims, rnd / "lean")
@@ -190,18 +202,30 @@ def run(root, command="run", **opts):
                 session.tracker.event("draft",title=article["title"],edits=edits)
             final = research.audit(session, scientific, claims, output, article)
             feedback = edits + [task for r in final.values() for task in r["tasks"]]
+            if auto:
+                record = provenance.build(pub, article["title"], session.contributions, profile=config["venue"],
+                    mode=session.mode, cycle=code, round_id=idx, reports=final, tasks=feedback,
+                    coverage=provenance.lean_record(rnd/"lean/coverage.json"), source=output/"article.json",
+                    diagnostics=last.get("diagnostics", {}))
+                writing.render.compile_paper(output/"paper", dict(article, publication=pub, provenance=record,
+                    byline=config.get("byline", {})), claims, packet["references"])
+                provenance.save(output, record, final)
             if any(r["verdict"] == "RESEARCH" for r in final.values()):
                 verdict = "EXPLORE"
                 continue
             if (session.mode == "mixed" or opts.get("supervised")) and not read(output / "paper/citations.json"):
                 feedback.append("Register, verify and cite the relevant literature.")
             elif session.mode == "mixed" and not opts.get("refresh"):
-                feedback.append("Refresh the reference metadata before the final author review.")
+                feedback.append("Refresh the reference metadata before finalizing the manuscript.")
             if read(output / "paper/layout.json")["overfull"]:
                 feedback.append("Resolve overfull material in the rendered article.")
             verdict = ("REVISE" if feedback else "READY_FOR_AUTHOR_REVIEW" if session.mode == "mixed"
                        else "EXAMPLE" if session.mode == "example" else "ADVISORY_ONLY")
+            if auto and verdict == "READY_FOR_AUTHOR_REVIEW":
+                verdict = "AUTOMATED_REVIEW_COMPLETE"
             break
+        if auto and (rnd/"manuscript/provenance.json").is_file():
+            provenance.decision(rnd/"manuscript", verdict, feedback)
         check(signature() == stamp, "Project inputs changed during the cycle")
         last_run = dict(cycle=code, signature=stamp, verdict=verdict, round=idx, history=history,
                         tasks=feedback, synthesis=last, mode=session.mode, formalization=config["formalization"])

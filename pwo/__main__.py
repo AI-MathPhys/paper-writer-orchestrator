@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import sys
 
-from . import agents, editorial, intake
+from . import agents, editorial, intake, provenance
 from .agents import auth
 from .common import Stop, check, git, manifest, read
 from .cycle import initialize, run
@@ -121,6 +121,7 @@ def main():
     notes.add_argument("query")
     entry = commands.add_parser("intake", help="Assess and route a new project or resume a local import")
     for parser_ in (init, entry):
+        provenance.options(parser_)
         parser_.add_argument("root", type=Path)
         parser_.add_argument("--profile", choices=("machine-learning", "mathematical-physics", "nature-portfolio", "nature"))
         parser_.add_argument("--venue", type=str.upper, choices=("ATMP", "CMP"))
@@ -182,6 +183,8 @@ def main():
     for cmd in (execute, explore):
         cmd.add_argument("--rounds", type=int, choices=range(1, 25), default=3, metavar="1..24")
     execute.add_argument("projects", type=Path, nargs="+")
+    provenance.options(execute)
+    provenance.options(imported)
     execute.add_argument("--jobs", type=int, default=1, choices=range(1, 5))
     for flag, description in {
         "live": "Use signed-in CLIs. Without this flag only the canned example runs.",
@@ -239,8 +242,10 @@ def main():
         return 0
     if args.command == "review-tex":
         from . import review_tex
+        pub = provenance.choose(read(args.config).get("publication", {}), args)
         review_tex.run(args.config, args.output, live=args.live, resume=args.resume,
                        story_only=args.story_only, codex_only=args.codex_only, allow_agy=args.allow_agy)
+        provenance.polish(args.output, pub, "review-tex")
         return 0
     if args.command == "doctor":
         from . import team
@@ -275,11 +280,13 @@ def main():
         if args.command == "init" and not any((args.idea, args.source, args.goal, args.live, args.codex_only,
                                                 args.allow_agy, args.assess_only)):
             initialize(args.root)
+            provenance.configure(args.root, args)
             print("Initialized", args.root.resolve())
             return 0
         result = intake.start(args.root, sources=args.source, idea=args.idea, goal=args.goal, live=args.live,
                               background=args.background,share_notes=args.share_notes,
-                              codex_only=args.codex_only, allow_agy=args.allow_agy, assess_only=args.assess_only)
+                              codex_only=args.codex_only, allow_agy=args.allow_agy, assess_only=args.assess_only,
+                              publication_args=args)
         print(result["stage"], "->", result["route"], result["mode"])
         print("Completed", ", ".join(result["actions"]))
         print(args.root.resolve() / "intake/report.md")
@@ -300,11 +307,19 @@ def main():
         options.pop(key)
     projects = [path.resolve() for path in args.projects]
     check(len(set(projects)) == len(projects), "Repeated workspace")
+    if args.command == "run":
+        for key in ("publication_mode", "manuscript_id", "manuscript_version"):
+            options.pop(key)
+        check(len(projects) == 1 or not args.manuscript_id, "Set each paper ID in its own project")
+        check(not args.resume or not any((args.publication_mode, args.manuscript_id, args.manuscript_version)),
+              "Resume the frozen publication settings. Change them in a new cycle.")
 
     def one(path):
         try:
             from . import research
             opts = options.copy()
+            if args.command == "run":
+                provenance.configure(path, args)
             if opts.pop("until_final",False):
                 from .mathphys.supervise import supervise
                 check(opts.get("live") and not any(opts.get(k) for k in

@@ -5,7 +5,7 @@ import re
 import tempfile
 import uuid
 
-from .. import cycle, evidence, ingest, mathphys
+from .. import cycle, evidence, ingest, mathphys, provenance
 from ..common import check, git, manifest, nonempty, read, strings, write
 from ..formal import fingerprint
 from ..mathphys import engine
@@ -70,7 +70,10 @@ def initialize(args):
             git(stage,"add",".")
             git(stage,"commit","-m","Initialize Nature Portfolio project")
             stage.rename(root)
+    pub = provenance.configure(root, args)
     print("Initialized",root)
+    if not args.live and args.goal in ("polish","finalize"):
+        provenance.polish(root/"intake", pub, "local")
     if args.live:
         result = run(root,"intake",live=True,codex_only=args.codex_only,allow_agy=args.allow_agy,
                      share_notes=getattr(args,"share_notes",False),
@@ -174,6 +177,8 @@ def run(root, command="run", **opts):
     with cycle.lock(root):
         check(not git(root,"diff","--cached","--name-only"),"Existing staged files")
         config = read(root/"project.json")
+        pub = config.get("publication", {})
+        auto = provenance.enabled(pub)
         state = root/"state.json"
         last = read(state)["last"] if state.exists() else {}
         check(last or not git(root,"tag","--list","cycle-*-rc1"),"Missing prior cycle decision")
@@ -208,6 +213,8 @@ def run(root, command="run", **opts):
             command = opts["goal"]
         for idx in range(1,rounds+1):
             folder = snap/f"round-{idx}"
+            session.contributions[:] = [r for r in session.contributions if r["role"] in
+                                        ("experiment","direction","reconcile")]
             context = dict(packet,objections=tasks,research_history=history[-4:],
                            previous_assessments=decision.get("votes",{}))
             decision = selection.evaluate(session,context,decision,anchors,folder)
@@ -218,6 +225,7 @@ def run(root, command="run", **opts):
                 break
             if opts.get("review_only") or opts.get("goal") in ("polish","finalize"):
                 style.review_existing(session,context)
+                provenance.polish(root/"intake", pub, session.mode, session.contributions)
                 write(folder/"section-reviews.json",read(root/"intake/section-reviews.json"))
                 verdict = "REVIEWED"
                 break
@@ -238,6 +246,15 @@ def run(root, command="run", **opts):
                 if article:
                     final = audit(session,context,folder,article)
                     tasks = edits + final["tasks"]
+                    if auto:
+                        out = folder/"manuscript"
+                        reports = {"Scientific audit": final}
+                        record = provenance.build(pub, article["title"], session.contributions,
+                            profile=PROFILE, mode=session.mode, cycle=code, round_id=idx,
+                            reports=reports, tasks=tasks, source=out/"article.json",
+                            diagnostics=[f"Pilot {j}" for j,h in enumerate(history,1) if "diagnostic" in h])
+                        tasks.extend(writing.render(out/"paper",article,context,config.get("author",""),pub,record))
+                        provenance.save(out,record,reports)
                     if final["verdict"]!="RESEARCH":
                         if session.mode=="mixed" and (not opts.get("refresh") or
                                 not read(folder/"manuscript/paper/citations.json")):
@@ -251,6 +268,10 @@ def run(root, command="run", **opts):
             tasks = list(dict.fromkeys(tasks+[entry["plan"]["priority"]]))
             if "diagnostic" not in entry:
                 break
+        if auto and (folder/"manuscript/provenance.json").is_file():
+            if verdict == "READY_FOR_AUTHOR_REVIEW":
+                verdict = "AUTOMATED_REVIEW_COMPLETE"
+            provenance.decision(folder/"manuscript",verdict,tasks)
         check(signature()==stamp,"Project inputs changed during review")
         result = dict(cycle=code,round=idx,mode=session.mode,verdict=verdict,target=target,signature=stamp,
                       selection=decision,tasks=tasks,history=history)

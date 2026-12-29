@@ -2,6 +2,56 @@
 
 The renderer owns these passages. Writers and scientific reviewers work on the evidence, including access restrictions that affect the analysis, preprocessing, quality control and implementation details.
 
+## Choose the review route
+
+Choose `--publication-mode ai-only` for a fully AI-written Grand Tensor manuscript whose current version has had no human manuscript review or independent human verification of the conclusions. Choose `--publication-mode human-reviewed` when a human will review and take responsibility for the manuscript. Research questions, source material, authorship, manuscript review and formal proof coverage are separate facts. Preserve the actual authors of prior or imported manuscripts.
+
+The choice is available on init, intake, run, the standalone math supervisor and review-tex. Interactive live or polishing commands ask if a single project has no saved choice. Unattended launches print the mode and retain the human review route by default. A workspace saves explicit choices in project.json. The review-tex command reads a choice from its review configuration or flags without changing the source. A new public version needs an explicit version update. A cycle or polishing pass never increments that number.
+
+~~~sh
+python -m pwo init local/gtt --profile mathematical-physics --venue CMP --example --formalization off --publication-mode ai-only --manuscript-id GTT-001 --manuscript-version v1
+python -m pwo run local/gtt
+python -m pwo verify local/gtt
+~~~
+
+This offline test credits no providers. GTT-001 illustrates the identifier convention. Assign the proposal's stable ID to each real project. For an existing live project, use the normal provider and research options alongside the publication flags.
+
+~~~sh
+python -m pwo run local/paper --live --allow-agy --until-final --publication-mode ai-only --manuscript-id GTT-001 --manuscript-version v2
+python -m pwo intake local/import --profile mathematical-physics --venue ATMP --source paper.tex --goal polish --publication-mode ai-only --manuscript-id GTT-001 --manuscript-version v2
+~~~
+
+## Grand Tensor AI
+
+The [programme guide](https://github.com/AI-MathPhys/grand-tensor-theory/blob/main/PUBLICATION_GUIDE.md) sets the attribution convention. The title page credits **Grand Tensor AI**, names AI-MathPhys and Grand Tensor Theory, and states the review status. PDF author metadata stays empty. The disclosure credits Aurélien Pélissier as maintainer and contact. A paper with a human byline or any human review needs a truthful separate attribution. Do not switch such a paper into the unreviewed category.
+
+Set the following fields inside `publication` in project.json. Replace the illustrative links with public, version-specific HTTPS links or omit them to print pending links. Replace the source sentence with precise prior contributions, especially when earlier human work supplied a proof or question.
+
+~~~json
+{
+  "mode": "ai-only",
+  "manuscript_id": "GTT-001",
+  "version": "v1",
+  "prior_contributions": "The research question and prior mathematical framework came from the Grand Tensor Theory programme.",
+  "report_url": "https://example.org/GTT-001/v1/review/report.pdf",
+  "verification_url": "https://example.org/GTT-001/v1/verification/",
+  "archive_url": "https://example.org/GTT-001/v1/"
+}
+~~~
+
+The autonomous statement replaces the ordinary AI use paragraph, including any custom human-review text. The **Research and verification record** follows immediately. Each row groups recorded roles by configured model version. Reports distinguish a shared model from different models and overlapping teams. Provider builds remain unknown when the CLI does not return them. A separate agent session does not establish independence. An advisory verdict remains advisory. No route publishes the manuscript.
+
+### Inspect a version
+
+- For CMP, ATMP and Nature, open `cycles/NNNN/snapshot/round-N/manuscript/`. The mathematical disclosure follows the appendices and precedes references. Nature retains its data and code statements before references.
+- For ML, the candidate in `snapshot/` is frozen before the panel runs. Open `cycles/NNNN/publication/paper/main.pdf` for the separately typeset post-review copy. The code link stays on page one.
+- In the output directory, inspect `provenance.json`, `attribution.tex`, `disclosure.tex`, `verification/README.md` and, when a final scientific review is recorded, `review/report.md`. The record distinguishes the reviewed content hash from the post-review file hashes. For journal articles the review input is the structured article. ML uses the frozen source. These records are local, may contain unpublished findings, and need checking before sharing.
+- A polish or finalize import produces separate files in `intake/ai-disclosure/`. A review-tex import uses `ai-disclosure/` under the review output. These files identify the limited scope of the assessment. They do not attribute the original investigation to the editors. Preserve the source byline and reconcile original records separately.
+
+Treat model IDs as evidence of the configured calls in this workflow. Missing historical receipts, external work and human contributions cannot be inferred. Untraced assignments remain unconfirmed. The programme ID and version remain unassigned for drafts until provided. Before release, reconcile these records, review dispositions, verification materials and actual public URLs. No release tag or external upload is created.
+
+## Standard author-reviewed route
+
 | Track | What the reader sees |
 | --- | --- |
 | NeurIPS, ICLR, ICML | A code link under the author line on page one. The AI use statement follows the supplement. Scientific details appear under Data and experimental details. |
@@ -43,6 +93,6 @@ The renderer places the archive link after `data_intro` and appends `data_detail
 
 Only set `publication.lean_verified` to `true` when **all** mathematical results in the paper and supplement have been formalized and checked in Lean 4, and the repository's `lean/` directory includes verification instructions and the correspondence between results and proofs. This author-supplied flag enables the full verification paragraph. It does not run Lean or establish coverage. The renderer cites the registered `demoura2021lean4` entry by default. Use `publication.lean_reference` for a different registered key. A missing entry blocks that paragraph's build. Partial coverage and running the formalization workflow alone do not enable the statement.
 
-### AI use in every track
+### Author-reviewed AI use in every track
 
 The default text is the author's [shared declaration](../pwo/policy.py). It names GPT-6 Astra and Gemini 4 Carbon and describes the author's verification and responsibility. This is template text, including in offline examples. Check the models, tasks, author count and verification against the actual work before submission. Set `publication.ai_use` to the complete corrected paragraph in plain text when they differ. The renderer supplies the unnumbered heading.

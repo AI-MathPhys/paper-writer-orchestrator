@@ -4,7 +4,7 @@ import shutil
 import subprocess
 from string import ascii_lowercase
 
-from .. import paper
+from .. import paper, provenance
 from ..common import Stop, clean_env, check, nonempty, strings, write
 from ..mathphys.engine import parallel
 from ..mathphys.render import text
@@ -90,7 +90,7 @@ def statements(publication, packet, order):
     return dict(DATA=data, CODE=code, AI=paper.ai_use_statement(publication))
 
 
-def compose(article, packet, author, publication=None):
+def compose(article, packet, author, publication=None, record=None):
     order = []
     def paragraphs(key):
         return "\n\n".join((r"\paragraph*{"+paper.escape(lead.rstrip("."))+".} " if lead else "")
@@ -111,15 +111,22 @@ def compose(article, packet, author, publication=None):
     fields = dict(TITLE=paper.escape(article["title"]), AUTHOR=paper.escape(author) if author else "",
                   ABSTRACT=paragraphs("abstract"), INTRODUCTION=paragraphs("introduction"),
                   RESULTS=group("results"), DISCUSSION=paragraphs("discussion"), METHODS=group("methods"))
-    fields.update(statements({} if publication is None else publication, packet, order))
+    publication = {} if publication is None else publication
+    fields.update(statements(publication, packet, order))
+    fields.update(BYLINE=r"\authorstyle{" + fields["AUTHOR"] + "}", PDFAUTHOR=fields["AUTHOR"], CREATOR="")
+    if provenance.enabled(publication):
+        check(not author or author == "Offline demonstration", "Resolve human authorship before using AI-only mode")
+        fields.update(AUTHOR="Grand Tensor AI", BYLINE=provenance.byline(record),
+                      PDFAUTHOR="", CREATOR=",pdfcreator={Paper Writer Orchestrator}",
+                      AI=r"\clearpage" + "\n" + paper.ai_use_statement(publication, record))
     fields.update(GUIDE=paragraphs("supplementary"), SUPPLEMENT=group("supplements"))
     fields["REFERENCES"] = paper.bibliography(order,{k:packet["references"][k] for k in order}) if order else ""
     template = (style.PROFILE/"main.tex.in").read_text(encoding="utf8")
     return re.sub(r"@@([A-Z]+)@@",lambda m: fields[m[1]],template), order
 
 
-def render(folder, article, packet, author, publication=None):
-    tex, order = compose(article,packet,author,publication)
+def render(folder, article, packet, author, publication=None, record=None):
+    tex, order = compose(article,packet,author,publication,record)
     shutil.copyfile(style.PROFILE/"structure.tex",folder/"structure.tex")
     write(folder/"main.tex",tex)
     write(folder/"citations.json",order)

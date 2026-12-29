@@ -56,7 +56,8 @@ def split_existing(source):
     source = source.replace(r"\appendix", "\nSupplementary information\n")
     pattern = re.compile(r"(?im)^[ \t]*(?:#{1,3}\s+([^\n]{1,160})|(?:\d+\.?\s+)?"
                          r"(abstract|introduction|results|discussion|outlook|methods|references|"
-                         r"data availability|code availability|ai use statement|supplementary (?:information|materials?)))"
+                         r"data availability|code availability|ai use statement|ai generation and scientific provenance|"
+                         r"research and verification record|supplementary (?:information|materials?)))"
                          r"[ \t]*\r?$")
     found = list(pattern.finditer(source))
     group = "introduction"
@@ -68,7 +69,7 @@ def split_existing(source):
             group = "supplementary"
         elif title in ("abstract","introduction","results","discussion","outlook","methods","supplementary information"):
             group = titles.get(title,title)
-        elif title in ("references","data availability","code availability","ai use statement"):
+        elif title == "references" or reserved_heading(title):
             group = None
         body = source[match.end():found[i+1].start() if i+1<len(found) else None].strip()
         if not body or not group:

@@ -292,6 +292,8 @@ def ask(role, source, context, provider, retry=False, *, images=()):
         if family(provider) == "agy":
             after.pop("REQUEST.txt", None)
         check(before == after, f"{role} modified its input")
+        from .provenance import log_ml
+        log_ml(source, role, provider, context, result)
         if role in (*PANEL, "chair", "risk", "intake", "reader"):
             return policy.filter_report(result)
         return result

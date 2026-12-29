@@ -3,7 +3,7 @@ import math
 import re
 import subprocess
 
-from .. import paper
+from .. import paper, provenance
 from ..common import check, clean_env, nonempty, write
 from .engine import GUIDES
 from .research import RIGOROUS
@@ -129,7 +129,14 @@ def article(article, claims, refs):
     order = []
     def prose(s):
         return text(s, claims, refs, order, journal=True)
-    author, pdfauthor = byline(article.get("byline", {}))
+    publication = article.get("publication", {})
+    auto = provenance.enabled(publication)
+    record = article.get("provenance")
+    if auto:
+        check(not article.get("byline", {}).get("author"), "Resolve human authorship before using AI-only mode")
+        author, pdfauthor = provenance.byline(record), ""
+    else:
+        author, pdfauthor = byline(article.get("byline", {}))
     title = prose(article["title"])
     fields = dict(GRAPHICS=r"\usepackage{tikz}" if article["figures"] else "",
                   TITLE=title, PDFTITLE=escape(article["title"].replace("$", "")),
@@ -174,7 +181,11 @@ def article(article, claims, refs):
                     out.append(prose(fig["scene"]["lead"]).rstrip(".") + r" (Figure~\ref{mpfig" + str(i) + "}).")
                     out.append(diagram(fig["scene"], i, prose))
     check(seen == claims.keys(), "Omitted mathematical claim")
-    out.insert(appendix if appendix is not None else len(out), paper.ai_use_statement(article.get("publication", {})))
+    if auto:
+        fields["GRAPHICS"] += "\n" + r"\hypersetup{pdfcreator={Paper Writer Orchestrator}}"
+        out.extend([r"\clearpage", paper.ai_use_statement(publication, record)])
+    else:
+        out.insert(appendix if appendix is not None else len(out), paper.ai_use_statement(publication))
     if order:
         out.append(r"\clearpage")
         out.append(paper.bibliography(order, {k: refs[k] for k in order}))

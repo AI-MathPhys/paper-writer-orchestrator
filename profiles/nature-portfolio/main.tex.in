@@ -38,9 +38,9 @@
 \newtheorem{remark}[theorem]{Remark}
 
 \title{@@TITLE@@}
-\author{\authorstyle{@@AUTHOR@@}}
+\author{@@BYLINE@@}
 \date{\vspace{-5ex}}
-\hypersetup{pdftitle={@@TITLE@@},pdfauthor={@@AUTHOR@@}}
+\hypersetup{pdftitle={@@TITLE@@},pdfauthor={@@PDFAUTHOR@@}@@CREATOR@@}
 
 \begin{document}
 \maketitle

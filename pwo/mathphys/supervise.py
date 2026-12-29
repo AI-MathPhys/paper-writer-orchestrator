@@ -120,7 +120,7 @@ def supervise(root,*,codex_only,allow_agy,stagnation=3,refresh=False):
             result = run(root,"run",rounds=1,supervised=True,autonomous=True,refresh=refresh or allow_agy,**settings)
             verdict = result["verdict"]
             print(result["cycle"],verdict,result["output"],flush=True)
-            if verdict in ("READY_FOR_AUTHOR_REVIEW","ADVISORY_ONLY"):
+            if verdict in ("READY_FOR_AUTHOR_REVIEW","AUTOMATED_REVIEW_COMPLETE","ADVISORY_ONLY"):
                 tracker.event("end",verdict=verdict,reason=result["output"])
                 telemetry.report(root)
                 return verdict
@@ -145,14 +145,17 @@ def supervise(root,*,codex_only,allow_agy,stagnation=3,refresh=False):
 
 
 def main():
+    from .. import provenance
     parser = argparse.ArgumentParser(description=__doc__)
+    provenance.options(parser)
     parser.add_argument("root",type=Path)
     parser.add_argument("--status",action="store_true")
     parser.add_argument("--codex-only",action="store_true")
     parser.add_argument("--allow-agy",action="store_true")
     parser.add_argument("--refresh",action="store_true")
     parser.add_argument("--stagnation",type=int,default=3)
-    opts = vars(parser.parse_args())
+    args = parser.parse_args()
+    opts = vars(args).copy()
     if opts.pop("status"):
         if not (opts["root"]/"work/monitor/events.jsonl").exists():
             print("No monitored calls recorded")
@@ -160,6 +163,10 @@ def main():
         state = telemetry.report(opts["root"])
         print(json.dumps({k:state[k] for k in ("elapsed","counts","active","last")},indent=2))
     else:
+        args.live = True
+        provenance.configure(opts["root"], args)
+        for key in ("publication_mode", "manuscript_id", "manuscript_version"):
+            opts.pop(key)
         print(supervise(**opts))
 
 

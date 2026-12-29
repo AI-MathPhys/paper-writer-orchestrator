@@ -42,7 +42,8 @@ def split_existing(content):
     content = re.split(r"(?im)^[ \t]*(?:\\begin\{thebibliography\}|\\bibliography\{|(?:#+ +)?references\s*$)", content)[0]
     parts = re.split(r"(?im)^[ \t]*(?:#{1,2} +|(?:\d{1,2}|[A-Z])\. +(?=[A-Z]))"
                      r"([^\n]{1,118})[ \t]*$|^[ \t]*(abstract|introduction|conclusions?|outlook|"
-                     r"(?:interpretation and )?discussion|ai use statement|data availability|code availability)[. ]*$",
+                     r"(?:interpretation and )?discussion|ai use statement|data availability|code availability|"
+                     r"ai generation and scientific provenance|research and verification record)[. ]*$",
                      content)
     result = []
     appendix = False
