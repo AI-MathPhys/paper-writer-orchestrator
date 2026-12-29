@@ -42,3 +42,35 @@ An optional `research-update.json` in the same project or research workspace can
 ```
 
 A new study pins its update at planning time. Subsequent edits apply at the next decision. These summaries provide planning context only. The host does not fetch listed sources or treat them as verified measurements. Repeated use of evaluation data is exploratory and still needs independent confirmation.
+
+## Applications outside the original table
+
+Continuous mixed ML runs call the creative application agent and an independent application reviewer after two generated studies. With an application registry the search starts after the first study. It refreshes after three more studies, using the previous proposals and the latest measured finding. Explicitly capped runs keep their study budget. The registry belongs in the project directory, or in `OUTPUT/research-workspace` for `review-tex`. No manuscript or primary table needs to change.
+
+Each key in `application-branches.json` names a table below `applications/KEY/`. Prepare `study-data.json` and `python-study.json` there using the [split-table format](python-research.md). Use one stable domain ID for each underlying decision. Do not split a task into different IDs by benchmark, model family, budget, sensor setting or seed. The runner checks repeated identifiers and repeated tables. Checking the meaning of the decision and whether the paid input is observable in time still requires a scientific review.
+
+```json
+{
+  "primary_domain": "image_classification",
+  "branches": {
+    "electricity": {
+      "domain": "energy_forecasting",
+      "source": "UCI household power, DOI 10.24432/C58K54",
+      "decision": "Forecast load with a limited number of recent meter queries."
+    },
+    "wearable": {
+      "domain": "wearable_sensing",
+      "source": "UCI smartphone activity, DOI 10.24432/C54S4K",
+      "decision": "Request a gyroscope bit to resolve ambiguous walking activities."
+    }
+  }
+}
+```
+
+To retrieve an already prepared split table automatically, add a top-level `public_tables` object keyed by branch ID. Each value has a `dataset` entry in the public download catalogue format (description, direct HTTPS url, citation, terms, sha256) and a `table` entry with schema, brief and the matching data_sha256. The shared 100 GB ledger, allowed hosts and 32 MB numeric table limit apply. A proposed raw dataset still needs source verification and conversion. The runner can download approved catalogue entries and records unprepared leads in `proposals.json`. It cannot use a model-supplied URL, credentials or a host preprocessing command.
+
+By default the application reviewer selects a primary and at most one complementary comparison. Matching prepared entries receive separate experiment designs and offline fits. A project can instead register a common protocol in `shared_design` with a shared `schema` and a Python experiment `plan` addressing `real_application`. This evaluates every registered table, including controls, using one Neon program audited by Fable. A common protocol requires compatible schemas. Every dataset gets a fresh fit. The workers complete all the fits before any branch scores the evaluation rows. The host checks deterministic replay. Up to three branches run simultaneously. The first completed comparison set is cached per registry, inputs and primary campaign.
+
+Astra, Neon and Fable assess the combined outcomes independently. Their assessments, including negative results, go back into the next continuation decision. A Python follow-up can choose a prepared table directly. After two primary-table rounds the scheduler prefers a fresh transfer rated at least four out of five and within one point of the strongest alternative. It can still choose a stronger primary experiment or stop for a scientific reason. The chosen input is recorded in the study and verified for handoff and replay. Proposals, downloads and repeated tests never establish application coverage or oral readiness.
+
+The live overview is `research/applications/latest.json`. Within its search directory, look for `survey-N/proposals.json`, `runs/KEY/`, `results.json`, `panel/` and `report.md`. These exploratory observations inform the research team. Use independent confirmation before making manuscript claims.

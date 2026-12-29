@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from pwo import continuation, decision, python_research as py, research
+from pwo import applications, continuation, decision, python_research as py, research
 from pwo.common import Stop, digest, read, write
 
 
@@ -33,6 +33,8 @@ class PythonResearch(unittest.TestCase):
 
     def ask(self, role, folder, packet, provider, *args):
         self.calls.append(role)
+        if role in ("applications","application-review"):
+            return applications.fixture(role,packet)
         if role == "research-continuation":
             n = packet["completed"]
             if n >= getattr(self,"stop_at",5) or provider != "neon":
@@ -120,6 +122,11 @@ class PythonResearch(unittest.TestCase):
         self.assertEqual(len(status["rounds"]),5)
         self.assertEqual(self.eval_calls,10)
         self.assertEqual(self.calls.count("research-continuation"),12)
+        self.assertEqual(self.calls.count("applications"),2)
+        self.assertEqual(self.calls.count("application-review"),2)
+        survey = read(self.root / "research/applications/latest.json")
+        self.assertEqual(survey["measured_domains"],[])
+        self.assertTrue(survey["suggestions"])
         self.assertEqual(status["rounds"][-1]["direction"]["model"],"neon")
         self.assertEqual(read(self.root/"research/progress.json")["completed"],5)
         saved = list(self.calls)

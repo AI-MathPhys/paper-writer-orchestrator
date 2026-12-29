@@ -144,6 +144,29 @@ def _round(folder, context, splits, log, previous, retry):
     return study, research.scientific_panel(False, judge)
 
 
+def _route(root, folder, packet, primary):
+    """Resolve an elected table by its pinned identifier, never by a model-provided path."""
+    name = (packet.get("direction") or {}).get("application","primary")
+    if name == "primary":
+        return packet, primary
+    from . import domains
+    tables = packet["research_update"]["tables"]
+    check(slug(name) in tables, "No such prepared application")
+    selected = tables[name]
+    splits = domains._table(root,name,selected)
+    automatic._frozen(folder/"application.json",dict(name=name,table=selected))
+    return dict(packet,schema=selected["schema"],objectives=selected["brief"],
+                selected_application=name), splits
+
+
+def _bound_splits(root, folder, primary):
+    if not (folder/"application.json").exists():
+        return primary
+    from . import domains
+    link = read(folder/"application.json")
+    return domains._table(root,slug(link["name"]),link["table"])
+
+
 def iterate(root, *, live, allow_agy, rounds=None, retry=False, codex_only=False):
     check(live and allow_agy and not codex_only and (rounds is None or 1 <= rounds <= 24),
           "Python research requires the live mixed team and an optional limit of 1–24 rounds")
@@ -173,7 +196,9 @@ def iterate(root, *, live, allow_agy, rounds=None, retry=False, codex_only=False
             packet, stop = continuation.before(root,path,context,previous,rounds is None,retry)
             if stop:
                 return stop
-            study, panel = _round(folder, packet, splits, log, previous, retry)
+            packet, active = _route(root,folder,packet,splits)
+            study, panel = _round(folder, packet, active, log, previous, retry)
+            _bound_splits(root,folder,splits)
             if "direction" in packet:
                 study["direction"] = packet["direction"]
             check(parent == research._parent(root) and path == _settings(root, parent, "live")[0],
@@ -181,6 +206,10 @@ def iterate(root, *, live, allow_agy, rounds=None, retry=False, codex_only=False
             log.append(study)
             files.append(manifest(folder))
             ready = all(r["recommendation"] == "CONSOLIDATE" and r["oral_case"] for r in panel.values())
+            if (rounds is None and (root/"application-branches.json").exists()
+                    and not packet.get("research_update",{}).get("tables")):
+                # Never close a fresh campaign over a pending application comparison.
+                ready = False
             previous = dict(cycle=parent["cycle"], tag="python", mode="live", campaign=path.name,
                             question=context["question"], rounds=list(log), panel=panel, files=list(files),
                             oral_signal=ready, tasks=[r["next_test"] for r in panel.values()],
@@ -211,9 +240,15 @@ def handoff(root, parent, mode, base):
         key = f"py{i}"
         check(key not in numbers, "Repeated Python study ID")
         freeze = read(path / f"{i:03d}/freeze.json")
+        branch = path / f"{i:03d}" / "application.json"
+        if branch.exists():
+            check(freeze["data_hash"] == exploration._hash(_bound_splits(root,branch.parent,None)),
+                  "Application measurements no longer match the archived table")
         numbers[key] = dict(study=record["plan"]["study"], protocol=record["protocol"],
                             source_hash=freeze["source_hash"], data_hash=freeze["data_hash"],
                             seed=freeze["seed"], **record["result"])
+        if branch.exists():
+            numbers[key]["application"] = read(branch)["name"]
         for metric, label in record["labels"].items():
             name = key + "_" + metric
             check(name not in specs and name not in registered, "Repeated Python measurement")
@@ -242,8 +277,33 @@ def _pilot(source, plan, training, simulated):
 
 
 def _code(row):
-    check(nonempty(row.get("source")) and len(row["source"].encode()) <= 48000 and nonempty(row.get("notes")),
-          "Expected complete Python source and notes")
+    check(isinstance(row,dict) and nonempty(row.get("source")) and nonempty(row.get("notes")),
+          "Return the complete Python module in source and a nonempty notes string")
+    size = len(row["source"].encode())
+    check(size <= 48000, f"Source was {size} UTF-8 bytes. Factor out repeated logic and stay under 48000.")
+
+
+def _author(folder, attempt, spec, retry):
+    name = f"code-{attempt}"
+    # Legacy receipts predate the explicit size reminder. Preserve their input hashes.
+    marker = folder / f"format-{attempt}.json"
+    if not marker.exists() and (folder / (name+".json")).exists():
+        return automatic._ask(folder, name, "python-code", "neon", spec, _code, retry)
+    contract = "Return source and notes. Aim for 24000 UTF-8 bytes of source, maximum 48000. Use compact helpers."
+    automatic._frozen(marker, dict(response_contract=contract))
+    packet = dict(spec, response_contract=contract)
+    def produce():
+        row = agents.ask("python-code", folder, packet, "neon", retry)
+        try:
+            _code(row)
+        except Stop as exc:
+            return dict(format_error=str(exc))
+        return dict(source=row["source"], notes=row["notes"])
+    def validate(row):
+        if not (isinstance(row,dict) and set(row)=={"format_error"} and nonempty(row["format_error"])):
+            _code(row)
+    key = ["python-code", "neon", digest(agents.SKILLS / "paper-python-code/SKILL.md"), packet]
+    return research._cached(folder / (name+".json"), key, produce, validate)
 
 
 def _prepare(folder, plan, packet, splits, retry):
@@ -251,7 +311,11 @@ def _prepare(folder, plan, packet, splits, retry):
     for attempt in range(1, 5):
         print(f"[python {folder.name}] Neon implementation {attempt}", flush=True)
         spec = dict(design=plan, schema=packet["schema"], runtime=CONTRACT, revision=previous)
-        code = automatic._ask(folder, f"code-{attempt}", "python-code", "neon", spec, _code, retry)
+        code = _author(folder, attempt, spec, retry)
+        if "format_error" in code:
+            previous = dict(format_error=code["format_error"], revision=previous)
+            print(f"[python] rejected author response: {code['format_error']}", flush=True)
+            continue
         source = code["source"]
         check_key = [source, plan, exploration._hash(splits[0]), python_guest.engine()]
         def try_pilot():
@@ -292,6 +356,11 @@ def _prepare(folder, plan, packet, splits, retry):
 
 def _measure(folder, plan, packet, splits, retry):
     attempt, code, audit, fit = _prepare(folder, plan, packet, splits, retry)
+    return _evaluate(folder, plan, splits, attempt, code, audit, fit)
+
+
+def _evaluate(folder, plan, splits, attempt, code, audit, fit):
+    check(audit["pass"] and fit["ok"], "Require approved source and development fit")
     source = code["source"]
     program = folder / "experiment.py"
     if not program.exists():
@@ -326,6 +395,7 @@ def replay(root, number):
         status = automatic._resume(path, parent, parent["mode"])
         check(status and 1 <= number <= len(status["rounds"]), "Choose an existing Python study")
         folder = path / f"{number:03d}"
+        splits = _bound_splits(root,folder,splits)
         freeze = read(folder / "freeze.json")
         attempt = freeze["attempt"]
         source = (folder / "experiment.py").read_text(encoding="utf8")

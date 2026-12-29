@@ -206,6 +206,7 @@ def fixture(role, task):
                     prediction="Shared destinations could reduce the number of evaluations.",
                     replay="Replay held-out tasks, hiding outcomes until selected.", baseline=b,
                     metric="Success at equal evaluation cost.", failure="No savings on matched routes.",
-                    anchors=["joint", "leaf"], data=dict(kind="REUSE", source=source,
+                    anchors=list(task["results"])[:2] if task.get("results") else ["joint", "leaf"],
+                    data=dict(kind="REUSE", source=source,
                     use="Check whether alternative plans share a destination.", id=""))
             for k, (s, d, source, b) in zip(IDEAS, settings)}

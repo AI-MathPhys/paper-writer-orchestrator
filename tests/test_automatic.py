@@ -117,6 +117,9 @@ class Automatic(unittest.TestCase):
         parent = dict(self.parent,mode="live")
         calls = []
         def ask(role,folder,packet,provider,retry):
+            if role in ("applications","application-review"):
+                from pwo import applications
+                return applications.fixture(role,packet)
             if role=="research-continuation":
                 n=packet["completed"]
                 return dict(action="CONTINUE",direction=f"lead_{n}",value=5,test=f"Study {n+1}",

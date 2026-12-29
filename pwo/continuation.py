@@ -22,7 +22,7 @@ def _norm(s):
     return re.sub(r"[\W_]+", "", s.casefold())
 
 
-def select(votes, history):
+def select(votes, history, *, prefer_transfer=False):
     """Retain dissent. A single viable, novel direction can warrant another experiment."""
     spent = {_norm(x["direction"]) for x in history}
     tests = {_norm(x["test"]) for x in history}
@@ -33,6 +33,13 @@ def select(votes, history):
                 and _norm(row["test"]) not in tests):
             candidates.append(dict(row, model=model))
     if candidates:
+        # Keep the best decisive primary test, but give a comparably valuable
+        # transfer a turn when primary-table work has dominated the recent history.
+        if prefer_transfer:
+            threshold = max(4, max(x["value"] for x in candidates)-1)
+            alternatives = [x for x in candidates if x.get("application","primary") != "primary"
+                            and x["value"] >= threshold]
+            candidates = alternatives or candidates
         return max(candidates, key=lambda x: (x["value"], sum(
             _norm(x["direction"]) == _norm(y["direction"]) for y in candidates)))
     needs = any(r["action"] == "NEEDS_EVIDENCE" for r in votes.values())
@@ -68,6 +75,7 @@ def _history(log):
         p = item["plan"]
         lead = item.get("direction", {})
         out.append(dict(direction=lead.get("direction", p["study"]),
+                        application=lead.get("application","primary"),
                         test=lead.get("test", p["question"]), study=p["study"],
                         finding=item["review"]["finding"], outcome=item["review"]["outcome"]))
     return out
@@ -85,13 +93,26 @@ def _decide(path, ctx, previous, additions, retry):
                   recent=[dict(question=s["plan"]["question"], metrics=s["result"]["metrics"],
                                limitation=s["review"]["limitation"]) for s in log[-3:]],
                   panel=previous["panel"], update=additions)
+    alternatives = (additions or {}).get("tables",{}) if path.parent.name == "python" else {}
+    diversify = bool(alternatives) and all(x["application"] == "primary" for x in history[-2:])
+    if alternatives:
+        packet["alternate_tables"] = alternatives
+        packet["seek_transfer"] = diversify
     key = exploration._hash([packet, agents.MODELS, digest(agents.SKILLS/f"paper-{ROLE}/SKILL.md")])
     directory = path / f"next-{len(log)}-{key[:12]}"
     def assess(model):
-        return automatic._ask(directory,model,ROLE,model,packet,_proposal,retry)
+        def validate(row):
+            _proposal(row)
+            if row["action"] == "CONTINUE":
+                check(row.get("application","primary") in ("primary", *alternatives),
+                      "Choose a prepared application table")
+        request = packet
+        if diversify and model in ("astra","neon"):
+            request = dict(packet,assignment="Find the strongest outside-domain test or explain why none is viable.")
+        return automatic._ask(directory,model,ROLE,model,request,validate,retry)
     with ThreadPoolExecutor(max_workers=3) as pool:
         votes = dict(zip(team.TRIO, pool.map(assess, team.TRIO)))
-    lead = select(votes,history)
+    lead = select(votes,history,prefer_transfer=diversify)
     decision = dict(input=key, votes=votes, selected=lead, update=additions)
     automatic._frozen(directory/"decision.json",decision)
     return decision
@@ -118,6 +139,13 @@ def before(root, path, ctx, previous, continuous, retry):
     else:
         additions = update(root)
         if previous:
+            # Pinned tables cannot change under a running experiment. Search for
+            # complementary decisions between studies, outside its sealed ledger.
+            if n >= 2 or (root / "application-branches.json").is_file():
+                from . import domains
+                additions = domains.expand(root, path, ctx, previous, additions, retry)
+                if (root/"research/PAUSE").exists():
+                    return packet, stop(root,path,ctx,previous,"PAUSED","Paused after application review.")
             progress(root,path,n,"ASSESSING","Checking the panel's next tests for feasibility and novelty.")
             record = _decide(path,ctx,previous,additions,retry)
             if record["selected"]["action"] != "CONTINUE":
