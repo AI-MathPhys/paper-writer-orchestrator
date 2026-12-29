@@ -45,7 +45,7 @@ The first command only prepares inputs and images. Inspect `snapshot/narrative/o
 
 If every section receives the maximum number of corrections, the report flags the pattern so an editor can check for reviewer bias. Supporting figures are reviewed for their individual scientific purpose. Only the first figure reviewer receives the proposed lead visual.
 
-The full run adds one call for each focused review, a three-model novelty consultation, theory and empirical reviews, a final risk assessment and a chair. The main-text panel has selected evidence, the theory reviewer also gets recognized proof appendices, and the empirical reviewer receives rendered main pages. Appendix sections get individual text reviews. Supplementary figure captions may be read in those sections, but only primary figures receive separate images. The host checks citation and proof report coverage for the specified keys. It cannot independently establish source support, solve proof obligations or rerun experiments. Imported reviews are always advisory.
+The full mixed run adds one call for each focused review. Astra, Neon and Fable each review novelty, theory, empirical evidence and reviewer risks, then give independent final recommendations. The main-text panel has selected evidence. Theory reviewers also get recognized proof appendices and empirical reviewers receive rendered main pages. Appendix sections get individual text reviews. Supplementary figure captions may be read in those sections, but only primary figures receive separate images. The host checks citation and proof report coverage for the specified keys. It cannot independently establish source support, solve proof obligations or rerun experiments. Imported reviews are always advisory.
 
 ## Reading the outputs
 

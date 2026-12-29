@@ -179,8 +179,10 @@ class FigureWorkflow(unittest.TestCase):
         with patch("pwo.agents.auth"), patch("pwo.agents.ask", side_effect=respond), \
                 patch("pwo.paper.compile_pdf", side_effect=compile_pdf):
             decision = run(project, live=True, allow_agy=True, full=True)
-        for r in ("engineer", "literature", "novelty"):
-            self.assertEqual({m for role, m in calls if role == r}, set(team.TRIO))
+        for r in ("engineer", "literature", *agents.PANEL, "risk", "chair"):
+            self.assertCountEqual([m for role, m in calls if role == r], team.TRIO)
+            for model in team.TRIO:
+                self.assertTrue((project / "cycles/0001/consultations" / r / (model + ".json")).is_file())
         self.assertEqual([m for role, m in calls if role == "writer"], ["neon", "astra"])
         for pair in (("formalizer", "fable"), ("math", "astra-math"), ("risk", "fable"),
                      ("chair", "fable"), ("figure-maker", "astra-max")):

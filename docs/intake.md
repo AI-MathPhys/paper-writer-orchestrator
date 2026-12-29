@@ -37,7 +37,7 @@ The first command asks Astra high for an assessment. The second reuses that asse
 | Initial measurements | PILOT | **explore** starts [one research round](exploration-and-lean.md), with creative questions, competing explanations and practical transfers. |
 | A developed study | STUDY | **consolidate** starts [confirmation planning](consolidation.md), including matched comparisons, ablations, replication and code review. No earlier exploration history is required. |
 | A working manuscript | DRAFT | **polish** reviews the existing sections and proposes edits for those marked for revision. |
-| A substantially complete article | FINAL | **finalize** reviews the argument and sections, checks the 9–10 main-page target when measurable and requests Claude’s desk and reviewer risk assessment. |
+| A substantially complete article | FINAL | **finalize** reviews the argument and sections, checks the 9–10 main-page target when measurable and requests independent desk and reviewer risk assessments from Astra, Neon and Fable. |
 
 With `--goal`, the author can ask for a different action. For example, a complete article can enter consolidation directly. When the only input is an idea and the goal is final review, the host records `NEEDS_MANUSCRIPT` and stops. Evidence-based exploration without usable observations goes to planning. A mature draft can seed a confirmation plan from its claims, with missing measurements flagged. Intake never authorizes a benchmark run, release or submission.
 

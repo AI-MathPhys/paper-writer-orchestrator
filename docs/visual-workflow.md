@@ -55,20 +55,23 @@ The [routing table](../pwo/team.py) and [CLI adapter](../pwo/agents.py) pin the 
 | Analytical attempts and final challenge to stopping | GPT-6.3 Astra xhigh |
 | Research plan, experiment plan, literature, novelty | Independent GPT-6.3 Astra high, Gemini Neon high and Claude Fable 5.2 high |
 | Consolidation protocol, implementation and code cleanup | Gemini Neon high reconciles the three experiment plans and supplies reviewable files |
-| Confirmation review | Claude Fable 5.2 high checks the complete matched study and reproduction report |
+| Confirmation review | Astra, Neon and Fable independently assess the matched study and reproduction report |
 | Experiment implementation and job selection | Gemini Neon high |
 | Mathematical exploration and theorem development | GPT-6.3 Astra xhigh |
 | Lean proposals | Claude Fable 5.2 high |
 | Storyline, outline, blind reader | GPT-6.3 Astra high |
-| Draft and section revision | Gemini Neon high drafts, GPT-6.3 Astra high revises the same sections |
+| Manuscript drafting | Gemini Neon high and GPT-6.3 Astra high each write a complete pass |
 | Figure director and captions | GPT-6.3 Astra high |
 | Each graphical abstract and numbered figure | GPT-6.3 Astra max |
 | Individual figure review | Fresh GPT-6.3 Astra high |
-| Alignment, section reviews, theory and empirical panel, desk and reviewer risks, chair | Claude Fable 5.2 high |
+| Alignment and focused section reviews | Claude Fable 5.2 high |
+| Scientific review, desk and reviewer risks, final recommendations | GPT-6.3 Astra high, Gemini Neon high and Claude Fable 5.2 high |
 
-Consultation outputs are retained by role and model in `consultations/`. Planning and literature preserve the three contributions. Novelty counts as one discipline with the lowest score, most conservative verdict and combined concerns. The risk report is in `reviews/risk.json`. The chair sees it separately from quantitative and theoretical checks. These are workflow decisions, not calibrated predictions of publication.
+In ML, Neon writes the initial article and Astra coauthors the complete second pass using the draft and the same evidence. Fable supplies an additional scientific perspective independent of both writers. Each scientific review starts in a fresh session without other votes or the planning discussion.
 
-Full live runs use `--live --allow-agy` after checking all three accounts, permission to share research, and billing. `--codex-only` explicitly requests a reduced advisory exercise. It skips the mixed consultations, independent Claude risk assessment and Lean generation, and cannot execute experiments or recommend acceptance. The figure maker stays at max. Standalone live formalization uses Claude. Story-only import uses Astra and Claude unless explicitly reduced. Older Codex-only imports require `--codex-only` on resume.
+Inspect `consultations/<role>/<model>.json` for individual responses. Each of novelty, theory and empirical evidence contributes one score out of ten. The host keeps the lowest score, the most cautious verdict and every blocker in that discipline. All three empirical reviewers receive the rendered pages. Each chair sees the combined reviews and `reviews/risk.json` and returns an independent recommendation. A single research objection can reopen exploration. The next plan includes up to three tasks, taking one from each dissenting chair before any second choices. See `decision.md` for the votes. The host also checks evidence, citations, editorial issues and formalization. These recommendations do not predict publication probabilities.
+
+Full live runs use `--live --allow-agy` after checking all three accounts, permission to share research, and billing. `--codex-only` explicitly requests a reduced advisory exercise. It skips mixed consultations, risk assessment and Lean generation and cannot recommend acceptance. The figure maker stays at max. Standalone live formalization uses Claude. Story-only import uses Astra and Claude unless explicitly reduced. Older Codex-only imports require `--codex-only` on resume.
 
 When `--experiments` is requested, register an argument vector per experiment in `experiment_commands` and a matching non-secret description in `experiment_descriptions`. The planning group evaluates the question. Gemini proposes implementation text and selects existing experiment indices. Only registered commands run, under the local host, before the evidence screen. Unregistered source stays in `experiment-work/implementation.json` for inspection. The ordinary drafting phase never authorizes shell commands through a model reply.
 

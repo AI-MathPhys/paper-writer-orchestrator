@@ -6,8 +6,8 @@ import re
 import shutil
 import tempfile
 
-from .. import agents, lengths, provenance
-from ..common import Stop, check, digest, read, write
+from .. import agents, lengths, provenance, team
+from ..common import Stop, check, digest, nonempty, read, strings, write
 from ..formal import fingerprint
 
 GUIDES = Path(__file__).resolve().parents[2] / "profiles/mathematical-physics"
@@ -32,6 +32,40 @@ def packet_text(role, task):
 def parallel(keys, job):
     with ThreadPoolExecutor(max_workers=3) as pool:
         return dict(zip(keys, pool.map(job, keys)))
+
+
+def coauthor(session, role, task, lead="neon"):
+    draft = session.ask(role, task, model=lead)
+    if session.mode != "mixed":
+        return draft
+    second = next(model for model in team.WRITERS if model != lead)
+    return session.ask(role, dict(task, draft_to_revise=draft), model=second)
+
+
+def scientific_audit(session, task, *, claims=None):
+    """Evaluate each evidence or final-manuscript packet independently."""
+    rigor = task.get("lens") == "rigor"
+    summary = "findings" if claims is not None else "why"
+    models = team.TRIO if session.mode == "mixed" else (("astra",) if rigor else ("fable",))
+    votes = {}
+    for model in models:
+        provider = "astra-math" if rigor and model == "astra" else model
+        row = session.ask("audit", task, model=provider)
+        check(row["verdict"] in ("PASS", "REVISE", "RESEARCH") and nonempty(row[summary])
+              and strings(row["tasks"]) and bool(row["tasks"]) == (row["verdict"] != "PASS"),
+              "Inconsistent scientific review")
+        if claims is not None:
+            check(isinstance(row["claims"], dict) and row["claims"].keys() == claims.keys()
+                  and all(nonempty(v) for v in row["claims"].values()), "Incomplete specialist audit")
+        votes[provider] = row
+    if len(votes) == 1:
+        return row
+    result = dict(verdict=max((r["verdict"] for r in votes.values()), key=("PASS", "REVISE", "RESEARCH").index),
+                  tasks=list(dict.fromkeys(t for r in votes.values() for t in r["tasks"])), votes=votes)
+    result[summary] = "\n".join(f"{m} · {r[summary]}" for m, r in votes.items())
+    if claims is not None:
+        result["claims"] = {k: "\n".join(f"{m} · {r['claims'][k]}" for m, r in votes.items()) for k in claims}
+    return result
 
 
 def guidelines(venue, role, target=None):
@@ -104,6 +138,11 @@ class Session:
                  if role in ("layout","display-director","display-maker","display-reviewer")
                  else self.instructions(role, task))
         rules += agents.manuscript_tone(role) + agents.prior_guidance(task)
+        if "draft_to_revise" in task:
+            rules += ("\nCoauthor the entire assigned passage. Treat draft_to_revise as a candidate. "
+                      "Check the argument against the evidence, rewrite unclear reasoning and transitions, "
+                      "preserve supported claims, identifiers and source bindings. Return the complete "
+                      "passage in the original schema, without commentary on the drafting process.")
         if "layout_feedback" in task:
             rules += "\n" + task["layout_feedback"]["instructions"]
         if "previous_invalid_answer" in task:

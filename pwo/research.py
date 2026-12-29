@@ -163,6 +163,28 @@ def _review(row, metrics, panel):
         check(row.get("outcome") in OUTCOMES, "Invalid experiment outcome")
 
 
+def scientific_panel(reduced, ask):
+    """Preserve each vote and receipt. A single dissent keeps the research open."""
+    def assess(lens):
+        if reduced:
+            return ask(lens, "astra", lens)
+        rows = {m: ask(lens, m, f"{lens}-{m}") for m in team.TRIO}
+        def combine(field):
+            return "\n".join(dict.fromkeys(r[field] for r in rows.values()))
+        ready = all(r["recommendation"] == "CONSOLIDATE" for r in rows.values())
+        result = dict(recommendation="CONSOLIDATE" if ready else "EXPLORE",
+                      oral_case=all(r["oral_case"] for r in rows.values()),
+                      finding=combine("finding"), limitation=combine("limitation"),
+                      next_test=combine("next_test"),
+                      anchors=list(dict.fromkeys(a for r in rows.values() for a in r["anchors"])),
+                      votes={m: [r["recommendation"], r["oral_case"]] for m, r in rows.items()})
+        if all(nonempty(r.get("breadth_limit")) for r in rows.values()):
+            result["breadth_limit"] = combine("breadth_limit")
+        return result
+    with ThreadPoolExecutor(max_workers=3) as group:
+        return dict(zip(agents.PANEL, group.map(assess, agents.PANEL)))
+
+
 def _plan(row, offered):
     check(row.get("study") in offered and all(nonempty(row.get(k)) for k in
           ("why", "prediction", "rival", "falsifier")), "Choose an available study and a falsifiable prediction")
@@ -380,13 +402,12 @@ def iterate(root, *, live, local_runners, codex_only=False, allow_agy=False, rou
                        | {"study": item["plan"]["study"], "prediction": item["plan"]["prediction"],
                           "falsifier": item["plan"]["falsifier"]} for item in log]
 
-        def judge(lens):
-            return ask(campaign / f"panel-{len(log)}" / (lens + ".json"), "research-panel", routes[lens],
+        def judge(lens, model, name):
+            return ask(campaign / f"panel-{len(log)}" / (name + ".json"), "research-panel", model,
                        dict(context, lens=lens, experiments=experiments),
                        lambda r: _review(r, metrics, True))
 
-        with ThreadPoolExecutor(max_workers=3) as pool:
-            panel = dict(zip(agents.PANEL, pool.map(judge, agents.PANEL)))
+        panel = scientific_panel(codex_only, judge)
         check(parent == _parent(root) and registry == read(registry_path)
               and entries == _catalog(root, parent, registry), "Study inputs changed during review")
         ready = all(r["recommendation"] == "CONSOLIDATE" and r["oral_case"] for r in panel.values())

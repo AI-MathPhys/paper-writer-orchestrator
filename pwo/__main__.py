@@ -251,9 +251,8 @@ def main():
         from . import team
         for name, model in agents.MODELS.items():
             print(name, *model)
-        print("Planning, literature and novelty", *team.TRIO)
         for role, model in team.ROUTES.items():
-            print(role, model)
+            print(role, " + ".join(model) if isinstance(model, tuple) else model)
         for binary in ["git", "pdflatex", "pdftoppm", "pdftotext"]:
             print(binary, "available" if shutil.which(binary) else "missing")
         for name in ("codex", "claude", "agy"):

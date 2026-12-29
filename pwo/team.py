@@ -1,57 +1,142 @@
 """Explicit role contracts for the mixed-model paper workflow."""
 from concurrent.futures import ThreadPoolExecutor
+from itertools import zip_longest
 
 from . import agents, embedded, policy
-from .common import check, nonempty, read, strings, write
-from .decision import audit
+from .common import Stop, check, nonempty, read, strings, write
+from .decision import ACCEPT, PIVOT, audit, validate_proposal
+from .formal import fingerprint
 
 TRIO = ("astra", "neon", "fable")
-ROUTES = dict(engineer="astra", outline="astra", literature="astra", writer="neon",
-              novelty="fable", theory="fable", empirical="fable", chair="fable",
+WRITERS = ("neon", "astra")
+CONSULTATIONS = ("engineer", "experiment-plan", "literature", "confirmation-review", *agents.PANEL, "risk", "chair")
+ROUTES = dict.fromkeys(CONSULTATIONS, TRIO)
+ROUTES.update(outline="astra", writer=WRITERS,
               section="fable", storyline="astra", reader="astra", alignment="fable",
-              math="astra-math", experimenter="neon", formalizer="fable", risk="fable",
-              explorer="astra", triage="fable", revision="astra", intake="astra", polish="neon", **{
+              math="astra-math", experimenter="neon", formalizer="fable",
+              explorer="astra", triage="fable", intake="astra", polish="neon", **{
                   "figure-director": "astra", "figure-maker": "astra-max", "figure-reviewer": "astra",
-                  "benchmark-code": "neon", "confirmation-review": "fable"})
+                  "benchmark-code": "neon"})
 
 
 def schedule(reduced=False):
     if not reduced:
-        return ROUTES.copy()
-    # Explicit advisory mode leaves the four non-substitutable assignments intact.
+        return {k: list(v) if isinstance(v, tuple) else v for k, v in ROUTES.items()}
+    # Explicit advisory mode leaves non-substitutable assignments intact.
     return {k: v if k in ("math", "figure-maker", "formalizer", "experimenter", "benchmark-code") else "astra"
             for k, v in ROUTES.items()}
 
 
-def consult(role, snap, context, folder, retry=False, *, refs=None, proofs=None):
-    """All three see the same original packet independently. Keep dissent visible."""
-    check(role in ("engineer", "experiment-plan", "literature", "novelty"), "Unsupported consultation")
+def _union(rows, field):
+    return list(dict.fromkeys(item for r in rows for item in r[field]))
 
-    def one(model):
-        row = agents.ask(role, snap, context, model, retry)
-        if role == "novelty":
-            row = audit(role, row, refs, proofs)
+
+def review_panel(mode, review):
+    # Mixed consultations already run three processes in parallel per discipline.
+    if mode == "live":
+        return {role: review(role) for role in agents.PANEL}
+    with ThreadPoolExecutor(max_workers=3) as group:
+        return dict(zip(agents.PANEL, group.map(review, agents.PANEL)))
+
+
+def _priorities(lists):
+    # Give each contributor a first choice before taking second choices.
+    return list(dict.fromkeys(t for batch in zip_longest(*lists) for t in batch if t))[:3]
+
+
+def _chair(rows):
+    dissent = [r for r in rows if r["verdict"] == PIVOT]
+    resolved = {}
+    for key, proof in rows[0]["resolved"].items():
+        if all(r["resolved"].get(key, {}).get("path") == proof["path"] for r in rows):
+            resolved[key] = dict(path=proof["path"], why=" ".join(dict.fromkeys(
+                r["resolved"][key]["why"] for r in rows)))
+    return dict(verdict=PIVOT if dissent else ACCEPT,
+                votes={m: r["verdict"] for m, r in zip(TRIO, rows)},
+                reason="\n".join(f"{m} · {r['reason']}" for m, r in zip(TRIO, rows)),
+                tasks=_priorities([r["tasks"] for r in dissent]), resolved=resolved,
+                coherence=dict(takeaway=" ".join(dict.fromkeys(r["coherence"]["takeaway"] for r in rows)),
+                               edits=_priorities([r["coherence"]["edits"] for r in rows])))
+
+
+def _panel(role, rows):
+    result = dict(min(rows, key=lambda r: r["score"]))
+    result["verdict"] = max((r["verdict"] for r in rows), key=("PASS", "BORDERLINE", "REJECT").index)
+    result["votes"] = {m: r["verdict"] for m, r in zip(TRIO, rows)}
+    for field in ("blockers", "challenges"):
+        result[field] = _union(rows, field)
+    result["claims"] = [claim for r in rows for claim in r["claims"]]
+    if role == "empirical":
+        result["pdf_checked"] = all(r.get("pdf_checked") is True for r in rows)
+        result["visual"] = "\n".join(f"{m} · {r['visual']}" for m, r in zip(TRIO, rows))
+        result["pages"] = {m: r.get("pages") for m, r in zip(TRIO, rows)}
+    else:
+        field, good = ("citations", "supported") if role == "novelty" else ("proofs", "valid")
+        result[field] = {key: next((r[field][key] for r in rows if r[field][key]["status"] != good),
+                                   record) for key, record in result[field].items()}
+    return result
+
+
+def consult(role, snap, context, folder, retry=False, *, refs=None, proofs=None, images=(), resume=False):
+    """All three see the same original packet independently. Keep dissent visible."""
+    check(role in CONSULTATIONS, "Unsupported consultation")
+
+    def validate(row):
+        if role in agents.PANEL:
+            return audit(role, row, refs, proofs)
+        if role == "chair":
+            row = validate_proposal(row, context["previous"])
+            coherence = row["coherence"]
+            check(nonempty(coherence["takeaway"]) and strings(coherence["edits"])
+                  and len(coherence["edits"]) <= 3, "Missing coherence check")
+        elif role == "confirmation-review":
+            check(row.get("verdict") in ("SUPPORT", "REPAIR", "REOPEN")
+                  and nonempty(row.get("reason")) and strings(row.get("tasks"))
+                  and (row["verdict"] == "SUPPORT" or row["tasks"]), "Invalid confirmation review")
+        elif role == "risk":
+            row = policy.filter_report(row)
+            check(all(strings(row.get(k)) for k in ("desk", "reviewer", "blockers"))
+                  and nonempty(row.get("assessment")), "Missing final risk assessment")
         elif role == "literature":
             check(set(row["sources"]) == set(refs) and strings(row["gaps"]), "Source omitted")
         else:
             check(nonempty(row["plan"]) and strings(row["gaps"]), "Invalid planning response")
-        write(folder / "consultations" / role / (model + ".json"), row)
+        return row
+
+    def one(model):
+        path = folder / "consultations" / role / (model + ".json")
+        stamp = path.with_suffix(".sha256")
+        # Callers verify the frozen input snapshot before resuming. Never reuse a
+        # legacy single-provider aggregate as an individual vote.
+        def key(row):
+            return fingerprint([role, agents.MODELS[model], context, row])
+        if resume and path.is_file() and stamp.is_file():
+            try:
+                row = read(path)
+                if stamp.read_text(encoding="ascii").strip() == key(row):
+                    return validate(row)
+            except (Stop, KeyError, TypeError, ValueError):
+                pass
+        options = {"images": images} if images else {}
+        row = validate(agents.ask(role, snap, context, model, retry, **options))
+        write(path, row)
+        write(stamp, key(row))
         return row
 
     with ThreadPoolExecutor(max_workers=3) as group:
         rows = list(group.map(one, TRIO))
-    if role == "novelty":
-        # One conservative vote in the original three-discipline panel.
-        result = dict(min(rows, key=lambda r: r["score"]))
-        result["verdict"] = max((r["verdict"] for r in rows),
-                                key=("PASS", "BORDERLINE", "REJECT").index)
-        for field in ("blockers", "challenges"):
-            result[field] = list(dict.fromkeys(item for r in rows for item in r[field]))
-        result["citations"] = {key: next((r["citations"][key] for r in rows
-                               if r["citations"][key]["status"] != "supported"),
-                               result["citations"][key]) for key in refs}
-        result["claims"] = [claim for r in rows for claim in r["claims"]]
-        return result
+    if role in agents.PANEL:
+        return _panel(role, rows)
+    if role == "chair":
+        return _chair(rows)
+    if role == "confirmation-review":
+        votes = {m: r["verdict"] for m, r in zip(TRIO, rows)}
+        return dict(verdict=max(votes.values(), key=("SUPPORT", "REOPEN", "REPAIR").index),
+                    votes=votes, tasks=_union(rows, "tasks"),
+                    reason="\n".join(f"{m} · {r['reason']}" for m, r in zip(TRIO, rows)))
+    if role == "risk":
+        return dict(assessment="\n".join(dict.fromkeys(r["assessment"] for r in rows)),
+                    **{k: _union(rows, k) for k in ("desk", "reviewer", "blockers")})
     gaps = list(dict.fromkeys(g for r in rows for g in r["gaps"]))
     if role == "literature":
         return dict(sources={key: [r["sources"][key] for r in rows] for key in refs}, gaps=gaps)
@@ -60,16 +145,10 @@ def consult(role, snap, context, folder, retry=False, *, refs=None, proofs=None)
 
 def risk(snap, folder, retry=False, resume=False):
     path = folder / "reviews/risk.json"
-    if resume and path.exists():
-        row = read(path)
-    else:
-        article = (snap / "paper/main.tex").read_text(encoding="utf-8")
-        context = dict(manuscript=policy.review_text(embedded.prose(article)), layout=read(snap / "paper/layout.json")
-                       if (snap / "paper/layout.json").exists() else read(snap / "sources.json")["layout"])
-        row = agents.ask("risk", snap, context, ROUTES["risk"], retry)
-    row = policy.filter_report(row)
-    check(all(strings(row.get(k)) for k in ("desk", "reviewer", "blockers"))
-          and nonempty(row.get("assessment")), "Missing final risk assessment")
+    article = (snap / "paper/main.tex").read_text(encoding="utf-8")
+    context = dict(manuscript=policy.review_text(embedded.prose(article)), layout=read(snap / "paper/layout.json")
+                   if (snap / "paper/layout.json").exists() else read(snap / "sources.json")["layout"])
+    row = consult("risk", snap, context, folder, retry, resume=resume)
     write(path, row)
     return row
 

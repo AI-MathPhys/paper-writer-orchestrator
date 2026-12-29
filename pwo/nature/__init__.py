@@ -151,10 +151,7 @@ def audit(session, packet, folder, article=None):
     phase = "final" if article else "evidence"
     reports = []
     for task in audit_packets(packet,article):
-        review = session.ask("audit",task,model="fable")
-        check(review["verdict"] in ("PASS","RESEARCH","REVISE") and nonempty(review["why"])
-              and strings(review["tasks"]) and bool(review["tasks"])==(review["verdict"]!="PASS"),
-              "Inconsistent scientific review")
+        review = engine.scientific_audit(session, task)
         reports.append(review)
     if len(reports)>1:
         verdict = max((r["verdict"] for r in reports),key=("PASS","REVISE","RESEARCH").index)

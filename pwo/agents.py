@@ -67,6 +67,12 @@ def prior_guidance(task):
 def executable(provider):
     check(provider in ("codex", "claude", "agy"), f"Unsupported CLI {provider}")
     path = shutil.which(provider)
+    if not path and provider == "agy" and os.name == "nt":
+        # Codex or a terminal opened before installation may have an older PATH.
+        local = Path(os.environ.get("LOCALAPPDATA", ""))
+        binary = local / "agy/bin/agy.exe"
+        if local.is_absolute() and binary.is_file():
+            path = str(binary)
     if path and provider == "claude" and os.name == "nt":
         native = Path(path).parent / "node_modules/@anthropic-ai/claude-code/bin/claude.exe"
         if native.exists():
@@ -78,27 +84,33 @@ def executable(provider):
 def auth(provider):
     provider = family(provider)
     path = executable(provider)
-    if provider == "agy":
-        # This CLI has no portable, machine-readable consumer-plan preflight.
-        return "installed, verify account manually"
-    args = ["login", "status"] if provider == "codex" else ["auth", "status"]
+    args = {"codex": ["login", "status"], "claude": ["auth", "status"],
+            "agy": ["login", "--status"]}[provider]
     result = subprocess.run([path, *args], capture_output=True, timeout=18,
                             stdin=subprocess.DEVNULL, env=clean_env())
     if provider == "codex":
         ok = b"logged in using chatgpt" in (result.stdout + result.stderr).lower()
+    elif provider == "agy":
+        # Rely on the command's exit status. Its output can include account details.
+        check(result.returncode in (0, 1), "Cannot check Antigravity login. Check agy login --status")
+        ok = result.returncode == 0
     else:
-        status = json.loads(result.stdout or b"{}")
-        ok = status.get("loggedIn") is True and status.get("authMethod") == "claude.ai"
-    check(result.returncode == 0 and ok, f"Subscription login not confirmed for {provider}")
+        status = json.loads(result.stdout or b"{}") if result.returncode == 0 else {}
+        ok = isinstance(status, dict) and status.get("loggedIn") is True and status.get("authMethod") == "claude.ai"
+    login = "claude auth login" if provider == "claude" else f"{provider} login"
+    check(result.returncode == 0 and ok, f"Login not confirmed for {provider}. Run {login}")
     return "account login detected"
 
 
 def preflight(routes, allow_agy):
-    for provider in sorted(set(map(family, routes.values()))):
+    def families(models):
+        return {family(m) for m in ([models] if isinstance(models, str) else models)}
+
+    for provider in sorted(set().union(*(families(v) for v in routes.values()))):
         check(provider != "agy" or allow_agy, "Confirm your Antigravity account with --allow-agy")
         auth(provider)
-    check(any(family(routes["writer"]) != family(routes[r]) for r in PANEL),
-          "Use a different reviewer family")
+    check(all(families(routes[r]) - families(routes["writer"]) for r in PANEL),
+          "Each panel needs a reviewer outside the drafting team")
 
 
 CALL_TIMEOUT = 3600
@@ -238,8 +250,6 @@ def ask(role, source, context, provider, retry=False, *, images=()):
         check(provider == "astra-max", "Production requires GPT-6.3 Astra at max")
     if role == "benchmark-code":
         check(provider == "neon", "Benchmark implementation requires Gemini Neon")
-    if role == "confirmation-review":
-        check(provider == "fable", "Independent confirmation review requires Claude Fable")
     if role == "figure-reviewer":
         check(len(images) == 1, "One rendered figure per review")
     skill = (SKILLS / f"paper-{role}" / "SKILL.md").read_text(encoding="utf-8")

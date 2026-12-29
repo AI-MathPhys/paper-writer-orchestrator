@@ -4,7 +4,7 @@ from .. import displays, layout, lengths
 from ..common import Stop, check, nonempty, strings, write, read
 from ..policy import reserved_heading
 from . import render
-from .engine import parallel
+from .engine import coauthor, parallel
 from .research import RIGOROUS
 
 
@@ -179,7 +179,7 @@ def build(session, packet, thesis, claims, folder, feedback):
         if full:
             task["completed"] = full
         for attempt in range(2):
-            result = session.ask(kind, task, model="neon" if not attempt else "astra")
+            result = coauthor(session, kind, task, lead="neon" if not attempt else "astra")
             unit = dict(spec, paragraphs=result["paragraphs"])
             try:
                 validate_unit(unit)

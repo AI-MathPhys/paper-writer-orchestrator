@@ -228,8 +228,7 @@ def _dispatch(root, folder, row, packet, mode):
     if row["route"] in ("POLISH", "FINALIZE"):
         if mode == "live":
             agents.auth("fable")
-            if row["route"] == "POLISH":
-                agents.auth("neon")
+            agents.auth("neon")
         return intake_review.review(root, folder, row, packet, mode)
     if row["route"] == "PLAN" or (row["route"] == "CONSOLIDATE" and mode == "codex-only"):
         if mode == "live":

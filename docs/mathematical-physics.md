@@ -24,7 +24,9 @@ python -m pwo feedback local/example --section math-1
 
 For an offline test with substantive quantum-channel calculations, see the [causal stopping example](../examples/quantum-stopping/README.md). It includes independent Kraus-word and interval checks, a private-memory witness and a project brief suitable for CMP exploration.
 
-A live run transmits selected material to the signed-in providers. Check account access and usage before starting. The mixed workflow uses Astra for mathematical research, the outline and direction, Neon for first prose and computational proposals, Astra at max for figures and Fable for formalization and independent reviews. The Codex-only route uses Astra calls and ends with an advisory assessment. No workflow submits or pushes a paper.
+A live run transmits selected material to the signed-in providers. Check account access and usage before starting. Astra leads the mathematics and outline, Neon proposes computations, Astra at max produces figures and Fable handles formalization when enabled. Neon and Astra coauthor each section in sequence. The Codex-only route uses Astra calls and ends with an advisory assessment. No workflow submits or pushes a paper.
+
+At the evidence and final manuscript stages, Astra, Neon and Fable independently assess every assigned scientific question. Astra uses extra-high effort for rigor. Each report in `referees.json` includes the individual votes and claim assessments. A request for research reopens exploration. A revision request prevents final approval. Focused editorial feedback remains separate.
 
 ```sh
 python -m pwo intake local/geometry --live --codex-only --assess-only

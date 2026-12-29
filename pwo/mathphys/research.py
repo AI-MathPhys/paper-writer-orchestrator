@@ -2,7 +2,7 @@
 import re
 from ..common import Stop, check, nonempty, strings, write
 from ..formal import fingerprint
-from .engine import parallel
+from .engine import parallel, scientific_audit
 
 LENSES = ("conjecture", "stronger theorem and sharpness", "generalization", "counterexample",
           "alternative proof", "unexpected mathematical connection", "physical interpretation",
@@ -102,12 +102,7 @@ def audit(session, packet, claims, folder, article=None):
         data = dict(packet, lens=lens, claims=claims)
         if article:
             data.update(article=article)
-        r = session.ask("audit", data, model="fable" if lens != "rigor" else "astra-math")
-        check(r["verdict"] in ("PASS", "REVISE", "RESEARCH") and nonempty(r["findings"])
-              and strings(r["tasks"]) and bool(r["tasks"]) == (r["verdict"] != "PASS")
-              and isinstance(r["claims"], dict) and r["claims"].keys() == claims.keys()
-              and all(nonempty(v) for v in r["claims"].values()), "Incomplete specialist audit")
-        return r
+        return scientific_audit(session, data, claims=claims)
     roles = ["rigor", "physics", "novelty"] + (["exposition"] if article else [])
     reports = parallel(roles, referee)
     write(folder / "referees.json", reports)

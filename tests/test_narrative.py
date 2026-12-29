@@ -180,6 +180,12 @@ class Narrative(unittest.TestCase):
         self.assertFalse(editorial.review_warning(rows))
 
     def test_three_call_import_then_full_review(self):
+        self.import_then_review(reduced=True)
+
+    def test_mixed_import_sends_pages_to_all_three_reviewers(self):
+        self.import_then_review(reduced=False)
+
+    def import_then_review(self, reduced):
         config = self.root / "review.json"
         write(config, {"author_intent": "AUTHOR_ONLY", "scope": "sample"})
         write(self.snap / "sources.json", {"config": read(config), "sha256": {},
@@ -189,6 +195,8 @@ class Narrative(unittest.TestCase):
         write(self.snap / "evidence/metrics.json", {"joint": 1, "leaf": 2, "dag": 3})
         write(self.snap / "evidence/references.json", {"dag": "Source"})
         write(self.snap / "paper/obligations.json", [])
+        page = self.snap / "pages/page-01.png"
+        write(page, "Rendered page")
         (self.snap / "narrative/storyline.json").unlink()
         write(self.root / "inputs.json", {"config": digest(config), "snapshot": manifest(self.snap)})
         roles = []
@@ -209,13 +217,23 @@ class Narrative(unittest.TestCase):
                             flow=dict(assessment="Clear.", improvement="Keep the transition."))
             if role in agents.PANEL:
                 self.assertIsNone(context)
+            if role == "empirical":
+                self.assertEqual(kwargs["images"], [page])
+            if role == "risk":
+                return dict(assessment="Bounded claims.", desk=[], reviewer=[], blockers=[])
             return demo.reply(role)
 
         with patch("pwo.agents.auth"), patch("pwo.agents.ask", side_effect=ask):
-            review_tex.run(config, self.root, live=True, resume=True, story_only=True, codex_only=True)
+            review_tex.run(config, self.root, live=True, resume=True, story_only=True, codex_only=reduced)
             self.assertEqual(roles, ["storyline", "reader", "alignment"])
             self.assertFalse((self.root / "decision.json").exists())
-            review_tex.run(config, self.root, live=True, resume=True, codex_only=True)
+            review_tex.run(config, self.root, live=True, resume=True, codex_only=reduced, allow_agy=not reduced)
+            for role in (*agents.PANEL, "chair"):
+                self.assertEqual(roles.count(role), 1 if reduced else 3)
+            self.assertEqual(roles.count("risk"), 0 if reduced else 3)
+            if not reduced:
+                votes = read(self.root / "decision.json")["votes"]
+                self.assertEqual(set(votes["chair"]), {"astra", "neon", "fable"})
             self.assertEqual(roles.count("reader"), 1)
             self.assertEqual(roles.count("storyline"), 1)
             self.assertEqual(roles[-1], "chair")

@@ -310,7 +310,7 @@ The figure.
         self.assertIn(("polish", "neon"), self.calls)
         self.assertNotIn(("risk", "fable"), self.calls)
         self.live(goal="finalize")
-        self.assertIn(("risk", "fable"), self.calls)
+        self.assertCountEqual([m for role, m in self.calls if role == "risk"], ["astra", "neon", "fable"])
         self.assertIn(("reader", "astra"), self.calls)
         self.assertEqual(Path(path).read_text(encoding="utf8"), DRAFT)
         self.assertFalse((self.root / "exploration").exists())

@@ -1,5 +1,4 @@
 """Review-guided design, coding, blind implementation audit and numerical execution."""
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import math
 import re
@@ -268,9 +267,9 @@ def _judge(folder, context, rounds, reduced, retry):
             study.update(labels=labels, metrics=values, uncertainty=details,
                          uncertainty_keys="Omit " + prefix + " for interval lookup.")
         experiments.append(study)
-    print(f"[autonomous {folder.name}] three independent scientific assessments", flush=True)
+    print(f"[autonomous {folder.name}] scientific review", flush=True)
 
-    def assess(lens):
+    def assess(lens, model, name):
         packet = dict(question=context["question"], objections=context["objections"], lens=lens,
                       prior=context["preceding_studies"], experiments=experiments,
                       anchors="Cite only keys prefixed auto and the study number, e.g. auto1_name.")
@@ -280,11 +279,10 @@ def _judge(folder, context, rounds, reduced, retry):
             scope = rounds[-1]["result"]["details"]
             packet.update(columns=["label", "mean", "Monte Carlo SE", "binary upper 95% or null"],
                           uncertainty_scope=scope["scope"], binary_scope=scope["binary_scope"])
-        return _ask(folder, lens, "research-panel", "astra" if reduced else "fable", packet,
+        return _ask(folder, name, "research-panel", model, packet,
                     lambda r: research._review(r, metrics, True), retry)
 
-    with ThreadPoolExecutor(max_workers=3) as group:
-        return dict(zip(agents.PANEL, group.map(assess, agents.PANEL)))
+    return research.scientific_panel(reduced, assess)
 
 
 def _resume(path, parent, mode):
@@ -384,7 +382,7 @@ def iterate(root, *, live, codex_only=False, allow_agy=False, rounds=3, retry=Fa
                 ready = False
             verdict = "ADVISORY_ONLY" if ready and codex_only else "PLAN_CONFIRMATION" if ready else "EXPLORE"
             reason = {"ADVISORY_ONLY": "Independent mixed-provider assessment is required.",
-                      "PLAN_CONFIRMATION": "All three readers recommend independent confirmation.",
+                      "PLAN_CONFIRMATION": "All scientific reviewers recommend independent confirmation.",
                       "EXPLORE": "The oral case remains open. The next round will use this panel's feedback."}[verdict]
             if needs_breadth:
                 reason = "The panel sees promise but has not justified stopping the search for new systems."

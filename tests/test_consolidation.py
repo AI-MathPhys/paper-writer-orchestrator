@@ -165,7 +165,8 @@ class Study(unittest.TestCase):
             self.assertEqual(self.call(consolidate_only=True, experiments=True), final)
             self.assertEqual(jobs.call_count, 62)  # two independent replay jobs
         self.assertEqual(self.calls.count(("benchmark-code", "neon")), 1)
-        self.assertEqual(self.calls.count(("confirmation-review", "fable")), 1)
+        self.assertCountEqual([m for role, m in self.calls if role == "confirmation-review"],
+                              ["astra", "neon", "fable"])
         self.assertCountEqual([model for role, model in self.calls if role == "experiment-plan"],
                               ["astra", "neon", "fable"])
         path = self.folder(final) / "jobs/job-00001.json"

@@ -1,5 +1,4 @@
 """Read-only review of an existing paper. All generated files live in a separate directory."""
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import subprocess
 
@@ -106,19 +105,18 @@ def review(config, root, snap, resume, story_only, routes, mode):
 
     def panel(role):
         path = root / "reviews" / (role + ".json")
-        if resume and path.exists():
+        if resume and mode != "live" and path.exists():
             return audit(role, read(path), refs, proofs)
         print(role, flush=True)
         pages = sorted((snap / "pages").glob("page-*.png")) if role == "empirical" else ()
-        row = (team.consult(role, snap, None, root, refs=refs, proofs=proofs)
-               if role == "novelty" and mode == "live"
+        row = (team.consult(role, snap, None, root, refs=refs, proofs=proofs, images=pages, resume=resume)
+               if mode == "live"
                else agents.ask(role, snap, None, routes[role], images=pages))
         checked = audit(role, row, refs, proofs)
         write(path, checked)
         return checked
 
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        reviews = dict(zip(agents.PANEL, pool.map(panel, agents.PANEL)))
+    reviews = team.review_panel(mode, panel)
     print("chair", flush=True)
     # Full challenges, citation rows and proof traces stay in the individual reports.
     # Send the chair the claim traces and all blockers without repeating the same evidence.
@@ -131,7 +129,8 @@ def review(config, root, snap, resume, story_only, routes, mode):
                              for key, row in sections.items()}}
     if mode == "live":
         context["risk"] = team.risk(snap, root, resume=resume)
-    proposal = agents.ask("chair", snap, context, routes["chair"])
+    proposal = (team.consult("chair", snap, context, root, resume=resume) if mode == "live"
+                else agents.ask("chair", snap, context, routes["chair"]))
     write(root / "reviews/chair.json", proposal)
     edits = editorial.summarize(root, sections, proposal["coherence"], mode)
     if context.get("risk", {}).get("blockers"):

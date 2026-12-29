@@ -6,7 +6,7 @@ from string import ascii_lowercase
 
 from .. import displays, layout, lengths, paper, provenance
 from ..common import Stop, clean_env, check, nonempty, strings, write
-from ..mathphys.engine import parallel
+from ..mathphys.engine import coauthor, parallel
 from ..mathphys.render import text
 from ..mathphys.writing import reviewed
 from ..policy import reserved_heading
@@ -183,7 +183,7 @@ def build(session, packet, data, folder):
         base = dict(context, kind=key, focus=focus, allocation=lengths.nature_unit(budget, key, outline))
         task = dict(base, body=body)
         for attempt in range(3):
-            reply = session.ask("write",task,model="astra" if key in ("abstract","discussion") else "neon")
+            reply = coauthor(session, "write", task, lead="astra" if key in ("abstract","discussion") else "neon")
             try:
                 paras, headings = check_passage(key,reply,focus,packet)
             except Stop as error:

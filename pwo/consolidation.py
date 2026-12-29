@@ -323,8 +323,4 @@ def _review(mode, folder, screened, summary, plan, implementation, retry):
                     tasks=["Collect matched decision and discovery traces for the actual question."])
     task = dict(story=screened["synthesis"], headline=screened["results"], protocol=plan,
                 results=summary, code=implementation, replay=read(folder / "replay.json"))
-    row = agents.ask("confirmation-review", folder, task, team.ROUTES["confirmation-review"], retry)
-    check(row.get("verdict") in ("SUPPORT", "REPAIR", "REOPEN")
-          and nonempty(row.get("reason")) and strings(row.get("tasks"))
-          and (row["verdict"] == "SUPPORT" or row["tasks"]), "Invalid confirmation review")
-    return row
+    return team.consult("confirmation-review", folder, task, folder, retry, resume=True)

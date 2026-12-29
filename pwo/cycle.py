@@ -1,5 +1,4 @@
 """One bounded iteration per workspace. No pushes and no submission endpoint."""
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 import shutil
@@ -67,6 +66,11 @@ def report(decision):
     lines.extend(f"{i}. {s}" for i, s in enumerate(decision["tasks"], 1))
     lines += ["", "## Open findings", ""]
     lines.extend(f"- {k} · {v}" for k, v in decision["open"].items())
+    if decision.get("votes"):
+        lines += ["", "## Independent recommendations", "",
+                  "| Review | Astra | Neon | Fable |", "|---|---|---|---|"]
+        for role, votes in decision["votes"].items():
+            lines.append("| " + role + " | " + " | ".join(votes[m] for m in team.TRIO) + " |")
     if decision["editorial"]:
         lines += ["", "## Manuscript edits", ""]
         lines.extend(f"- {key}" for key in decision["editorial"])
@@ -192,6 +196,10 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
             (folder/"work/model-calls").mkdir(parents=True, exist_ok=True)
         if resume:
             original = read(folder / "run.json")
+            if mode == "codex-only" and original["routes"].get("revision") == "astra":
+                # Older advisory manifests listed the unused revision slot.
+                original["routes"].pop("revision")
+                original["routes"].setdefault("experiment-plan", "astra")
             check(original["mode"] == mode and original["routes"] == (routes if live else {}),
                   "Resume with the original providers and mode")
             check(not (discover or experiments or refresh or review_only),
@@ -219,10 +227,15 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                         context["previous_tasks"] = context["prior_work"]
                     context.update({k:config[k] for k in ("author_instructions","prior_work","notes_coverage")
                                     if k in config})
-                if live and not codex_only and role in ("engineer", "literature", "novelty"):
+                if mode == "live" and role in team.CONSULTATIONS:
                     data = team.consult(role, snapshot, context, folder, retry, refs=(
                         config["references"] if role == "literature" else refs if role == "novelty" else None),
-                        proofs=proofs if role == "novelty" else None)
+                        proofs=proofs if role == "theory" else None, resume=resume)
+                elif mode == "live" and role == "writer":
+                    first, second = routes["writer"]
+                    initial = agents.ask(role, snapshot, context, first, retry)
+                    write(folder / "work" / f"{first}-draft.json", initial)
+                    data = agents.ask(role, snapshot, dict(context, draft_to_revise=initial), second, retry)
                 elif live:
                     data = agents.ask(role, snapshot, context, routes[role], retry)
                 else:
@@ -299,13 +312,6 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                     draft = ask("writer", {**brief, "outline": outline, "literature": lit,
                                            "engineer": engineering, "displays": [d for d in displays if d["finding"]],
                                            "guide": rules, "section_feedback": edits})
-                    if live and not codex_only:
-                        write(folder / "work/neon-draft.json", draft)
-                        draft = agents.ask("writer", snapshot, {**brief, "outline": outline,
-                            "literature": lit, "engineer": engineering, "displays": displays,
-                            "guide": rules, "section_feedback": edits, "draft_to_revise": draft},
-                            routes["revision"], retry)
-                        write(folder / "work/writer.json", draft)
                 editorial.validate(draft)
                 visuals = None
                 if directed:
@@ -347,7 +353,8 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
 
                 def revise(candidate, key, feedback, images):
                     def request(payload):
-                        return agents.ask("layout-writer", snapshot, payload, routes["writer"], retry, images=images)
+                        lead = routes["writer"][0] if mode == "live" else routes["writer"]
+                        return agents.ask("layout-writer", snapshot, payload, lead, retry, images=images)
                     return page_review.ml_edit(candidate[0], key, feedback, request)
 
                 (draft, items), _ = page_review.refine(pdf_dir, (draft, assets.items), preview, judge if live else None,
@@ -396,7 +403,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 cached = folder / "work" / f"{role}.json"
                 if not cached.exists():
                     cached = folder / "reviews" / f"{role}.json"
-                if resume and cached.exists():
+                if resume and mode != "live" and cached.exists():
                     try:
                         result = audit(role, read(cached), refs, proofs)
                     except (Stop, KeyError, TypeError, ValueError):
@@ -406,8 +413,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 write(folder / "reviews" / f"{role}.json", result)
                 return result
 
-            with ThreadPoolExecutor(max_workers=3) as pool:
-                reviews = dict(zip(agents.PANEL, pool.map(review, agents.PANEL)))
+            reviews = team.review_panel(mode, review)
             write(folder / "proof-ledger.json", reviews["theory"]["proofs"])
             write(folder / "citation-audit.json", reviews["novelty"]["citations"])
             risk = team.risk(snapshot, folder, retry, resume) if mode == "live" else None

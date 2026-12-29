@@ -43,22 +43,30 @@ def audit(role, review, references, proofs):
                 verdict="REJECT" if blockers else review["verdict"])
 
 
-def decide(reviews, proposal, previous, current_hashes, cycle, mode, best, verified=False,
-           editorial=None):
+def validate_proposal(proposal, previous):
     proposal = policy.filter_report(proposal)
-    reviews = {key: policy.filter_report(review) for key, review in reviews.items()}
-    editorial = policy.previous_work({"editorial": editorial or {}})["editorial"]
-    check(set(reviews) == set(PANEL), "Missing panel member")
     check(proposal["verdict"] in {ACCEPT, PIVOT} and nonempty(proposal["reason"])
           and strings(proposal["tasks"]) and len(proposal["tasks"]) <= 3
           and isinstance(proposal["resolved"], dict), "Invalid chair response")
     check(proposal["verdict"] != PIVOT or proposal["tasks"], "A pivot needs a task")
     pending = policy.previous_work(previous).get("open", {})
+    for key, proof in proposal["resolved"].items():
+        check(key in pending and nonempty(proof["why"]) and nonempty(proof["path"]),
+              "Untraceable closure request")
+    return proposal
+
+
+def decide(reviews, proposal, previous, current_hashes, cycle, mode, best, verified=False,
+           editorial=None):
+    proposal = validate_proposal(proposal, previous)
+    reviews = {key: policy.filter_report(review) for key, review in reviews.items()}
+    editorial = policy.previous_work({"editorial": editorial or {}})["editorial"]
+    check(set(reviews) == set(PANEL), "Missing panel member")
+    pending = policy.previous_work(previous).get("open", {})
     changed = {p for p, digest in current_hashes.items() if p.startswith("evidence/raw/")
                and previous.get("hashes", {}).get(p) != digest}
     closed = {}
     for key, proof in proposal["resolved"].items():
-        check(key in pending and nonempty(proof["why"]), "Untraceable closure request")
         if proof["path"] in changed:
             closed[key] = proof
             del pending[key]
@@ -92,7 +100,10 @@ def decide(reviews, proposal, previous, current_hashes, cycle, mode, best, verif
         reasons.append("Revise manuscript sections · " + ", ".join(editorial))
         if verdict == ACCEPT:
             verdict = REVISE
+    votes = {role: row["votes"] for role, row in {**reviews, "chair": proposal}.items()
+             if mode == "live" and "votes" in row}
     return {"cycle": cycle, "mode": mode, "score": score, "regression": regression,
+            "votes": votes,
             "verdict": verdict, "reason": proposal["reason"],
             "guards": reasons, "tasks": tasks if reasons else [], "open": pending,
             "closed": closed, "hashes": current_hashes, "editorial": editorial or {}}

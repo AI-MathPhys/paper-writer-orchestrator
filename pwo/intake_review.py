@@ -2,7 +2,7 @@
 import re
 
 from . import agents, editorial, embedded, formal, narrative, policy, team
-from .common import Stop, check, nonempty, strings, write
+from .common import Stop, check, nonempty, write
 
 KINDS = {
     "abstract": "Abstract", "summary": "Abstract",
@@ -216,11 +216,9 @@ def review(root, output, row, packet, mode):
         if mode == "live":
             task = dict(manuscript=excerpt(text, 64000), layout=artifact["layout"] or {"status": "unknown"},
                         scope=scope)
-            risk = policy.filter_report(agents.ask("risk", snap, task, routes["risk"]))
-            check(nonempty(risk.get("assessment")) and all(strings(risk.get(k))
-                  for k in ("desk", "reviewer", "blockers")), "Invalid final risk review")
+            risk = team.consult("risk", snap, task, output)
             write(output / "risk.json", risk)
             performed.append("desk and reviewer risk")
         else:
-            row["guards"].append("Codex-only review omits the independent Claude desk and reviewer risk check.")
+            row["guards"].append("Codex-only review omits the three-model desk and reviewer risk check.")
     return performed

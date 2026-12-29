@@ -191,6 +191,18 @@ These commands list targets and read a saved review. For a fresh review of one p
 
 ## Use signed-in CLIs
 
+Run the orchestrator under the same user account you used to sign in. The CLIs retain their own credentials across terminal restarts. Keep the same home directory and Claude configuration directory. No login command belongs in a startup script. See [Claude authentication](https://code.claude.com/docs/en/authentication) and [Antigravity sign-in](https://antigravity.google/docs/install/?tab=cli).
+
+Run `python -m pwo doctor` from the checkout to check all three saved sessions without sending a paper. If one has expired or been revoked, sign in again for that service only.
+
+| Service | Check the session | Sign in when needed |
+|---|---|---|
+| Codex | `codex login status` | `codex login` |
+| Claude Code | `claude auth status` | `claude auth login` |
+| Antigravity | `agy login --status` | `agy login` |
+
+On Windows, reopen PowerShell after installing Antigravity so it reads the updated PATH. The orchestrator also checks `%LOCALAPPDATA%\agy\bin\agy.exe`. An older terminal can run `& "$env:LOCALAPPDATA\agy\bin\agy.exe" login --status` directly. A missing executable is an installation or PATH issue. Avoid copying tokens into a repository or shell profile.
+
 ```sh
 python -m pwo doctor
 python -m pwo init local/pilot
@@ -199,7 +211,7 @@ python -m pwo explore local/pilot --live --codex-only
 
 The reduced exercise uses signed-in Codex. It skips Claude formalization and final risk assessment, Gemini experiments and the three-model consultations. It cannot issue an acceptance recommendation. Start a fresh workspace for an independent mixed review.
 
-The default live profile uses the [assigned models and effort levels](docs/visual-workflow.md#assigned-models). Mixed research planning, experiment planning, literature and novelty check each use three independent calls. A fresh figure plan takes one call plus separate maker and reviewer calls per graphic. Corrections add calls for the affected figure alone. Check each account, confidentiality and subscription terms before enabling a live project.
+The [mixed workflow](docs/visual-workflow.md#assigned-models) uses **Astra and Neon** to draft the paper. **Astra, Neon and Fable** review the science independently and each weighs in on the final decision. All three must support advancement. Each track keeps its own scientific checks. In ML, novelty, theory and empirical evidence each receive three reviews, followed by three risk assessments and three final recommendations. A fresh figure plan takes one call plus separate maker and reviewer calls per graphic. Check confidentiality and subscription terms before enabling a live project.
 
 ```sh
 python -m pwo run local/pilot --live --allow-agy --refresh
@@ -209,7 +221,7 @@ python -m pwo run local/pilot --live --allow-agy --refresh
 - `--live` authorizes sending that workspace's research materials to the configured model services. Check each project's confidentiality constraints first. Inputs are copied locally and included in model context. The host does not push project data to a remote.
 - `--refresh` looks up declared identifiers with Crossref or arXiv and requires an exact metadata match. Without it, the host checks cached metadata and withholds acceptance. Network failure stops the cycle. `--discover` separately sends public search terms to Crossref. Results are leads, never automatically admitted citations.
 - `--allow-agy` enables Gemini Neon through Antigravity for mixed work. Verify your Antigravity account first. Google's migration for individual Gemini CLI accounts is covered in the [adapter notes](docs/research.md#cli-and-registry-references).
-- The host removes common model API keys and cloud overrides in child environments, checks Codex and Claude login modes and has no API fallback. It cannot enforce a provider's billing settings, paid overage preferences or account limits. Check those separately. The Claude and Antigravity adapters have not been exercised end to end.
+- The host removes common model API keys and cloud overrides in child environments and checks the saved CLI logins. There is no API fallback. A successful status check does not guarantee access to a specific model, quota or billing plan. Check those separately.
 - Agent calls have a one-hour deadline. A timeout triggers one medium-effort follow-up on the same provider, with up to another hour to finish the original task and report gaps. Codex saves local session history so the driver can resume the exact interrupted thread. Each assignment starts a fresh thread. Only context already saved by Codex can be recovered. With no usable thread ID, the driver supplies the original assignment and any available public partial answer. Claude and Gemini use this fallback. A second timeout or malformed answer fails the call. The supervisor may retry the checkpoint from validated receipts.
 - The mathematical physics monitor records medium-effort recoveries in `events.jsonl` and `calls.csv`. Each timing covers the initial attempt and its recovery. A returned response still needs to pass the usual checks. Session IDs stay out of the monitoring log.
 - `--retry` retries one quota-related CLI failure after a randomized 15–30 minute delay. Experiment and rendering timeouts are independent.
@@ -270,7 +282,7 @@ Each initialized project gets a research decision and at most one full cycle. Th
 | `cycles/0001/decision.md` | Chair rationale, unresolved issues and up to three next tasks. |
 | `state.md` | Latest outcome and link to the working draft. A score regression retains the previous draft. |
 
-The driver requires no outstanding editorial corrections, all panel members to pass, cross-family review, refreshed reference records, an explicit positive chair recommendation, no score regression and no outstanding blocker. A claim of resolution must point to a changed raw file with an explanation. The host checks the change. The chair still has to judge its relevance. `ACCEPT_FOR_SUBMISSION` is internal advice. The software never submits a paper.
+The driver requires all scientific reviews to pass, all three chairs to agree, refreshed reference records, no score regression and no outstanding blocker or editorial correction. Closing an earlier objection requires all three chairs to identify the same changed raw file and explain why it resolves the issue. The host checks the file change. `ACCEPT_FOR_SUBMISSION` is internal advice. The software never submits a paper.
 
 ### Boundaries of this version
 
