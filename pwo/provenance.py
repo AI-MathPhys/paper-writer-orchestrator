@@ -1,0 +1,360 @@
+"""Version-specific Grand Tensor AI disclosures. No model calls, publication or source edits."""
+from collections import defaultdict
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+from .common import check, digest, read, write
+
+REPO = "https://github.com/AI-MathPhys/paper-writer-orchestrator"
+CONTACT = "aurelien.pelissier.38@gmail.com"
+MAINTAINER = "Aurélien Pélissier"
+MODES = ("human-reviewed", "ai-only")
+LABELS = {"gpt-6.3-astra": "GPT-6.3 Astra", "gemini-4-neon": "Gemini 4 Neon",
+          "claude-fable-5-2": "Claude Fable 5.2"}
+GROUPS = {
+    "Mathematical investigation": "branch investigate synthesis challenge math",
+    "Literature analysis": "literature prior-work",
+    "Research planning": "direction reconcile selection ceiling engineer experiment-plan storyline",
+    "Computational proposals": "experiment experimenter benchmark-code",
+    "Manuscript preparation": "outline introduction mathematics conclusion abstract appendix write writer polish",
+    "Figure preparation": "director figure figure-director figure-maker",
+    "Scientific assessment": "evidence-audit",
+    "Automated scientific review": "audit theory empirical novelty chair risk",
+    "Editorial and visual review": "review alignment reader figure-review section figure-reviewer balance",
+    "Formalization assistance": "architect formalizer debugger equivalence",
+}
+ROLES = {role: group for group, names in GROUPS.items() for role in names.split()}
+
+
+def options(parser):
+    parser.add_argument("--publication-mode", choices=MODES,
+                        help="Intended human review or Grand Tensor AI with no human manuscript review")
+    parser.add_argument("--manuscript-id", help="Stable programme identifier, e.g. GTT-001")
+    parser.add_argument("--manuscript-version", help="Public version such as v1, separate from the cycle")
+
+
+def enabled(publication):
+    check(isinstance(publication, dict) and publication.get("mode", MODES[0]) in MODES,
+          "Choose human-reviewed or ai-only in publication.mode")
+    if publication.get("mode") != "ai-only":
+        return False
+    for key, pattern in (("manuscript_id", r"GTT-[0-9]{3,}"), ("version", r"v[1-9][0-9]*")):
+        if key in publication:
+            check(isinstance(publication[key], str) and re.fullmatch(pattern, publication[key]),
+                  f"Invalid publication.{key}. Use a stable GTT-001 style ID and a v1 style version.")
+    return True
+
+
+def choose(saved, args):
+    pub = dict(saved)
+    for arg, key in (("publication_mode","mode"), ("manuscript_id","manuscript_id"),
+                     ("manuscript_version","version")):
+        if getattr(args, arg, None):
+            pub[key] = getattr(args, arg)
+    if ("mode" not in pub and sys.stdin and sys.stdin.isatty() and sys.stdout.isatty()
+            and not getattr(args, "resume", False)
+            and (getattr(args, "live", False) or getattr(args, "goal", "") in ("polish", "finalize"))
+            and len(getattr(args, "projects", [])) <= 1):
+        try:
+            choice = input("Is human review intended, or is this a fully AI-written Grand Tensor manuscript "
+                           "with no human review? [human-reviewed/ai-only] ").strip()
+        except (EOFError, OSError):
+            pass  # A detached terminal has no operator. Retain the existing default.
+        else:
+            pub["mode"] = choice or "human-reviewed"
+    if enabled(pub):
+        print("Publication: Grand Tensor AI | no human manuscript review | provisional",
+              pub.get("manuscript_id", "ID pending"), pub.get("version", "version pending"), flush=True)
+    else:
+        print("Publication: human review intended | use --publication-mode ai-only for autonomous work", flush=True)
+    return pub
+
+
+def configure(root, args):
+    """Persist an explicit choice so later runs, unattended cycles and polishing agree."""
+    from .cycle import lock
+    with lock(root):
+        path = root / "project.json"
+        cfg = read(path)
+        pub = choose(cfg.get("publication", {}), args)
+        if pub != cfg.get("publication", {}):
+            check(not getattr(args, "resume", False), "Cannot change publication mode during resume")
+            write(path, dict(cfg, publication=pub))
+    return pub
+
+
+def contribution(role, model, task, key, reused=False):
+    from .agents import MODELS
+    harness, identifier, effort = MODELS[model]
+    duty = {"branch":"conjectures", "investigate":"investigations", "challenge":"challenges",
+            "director":"figure design", "figure":"figures", "review":"section review", "reader":"opening",
+            "figure-review":"figure review", "architect":"formal statements", "formalizer":"proofs",
+            "debugger":"repairs", "equivalence":"translation review"}.get(role,role)
+    if role == "audit":
+        if not task.get("article"):
+            role = "evidence-audit"
+        duty = task.get("lens") or ("manuscript audit" if role == "audit" else "evidence audit")
+    if role in ("branch", "investigate") and task.get("lens", "").startswith("closest prior"):
+        role, duty = "literature", "prior results"
+    if role == "branch" and task.get("lens", "").startswith("computational"):
+        role, duty = "experiment", "proposal"
+    if role in ("abstract", "introduction", "mathematics", "conclusion", "appendix", "write", "writer"):
+        duty = "revision" if any(k in task for k in ("previous","correction","draft_to_revise")) else "prose"
+    if role not in ROLES:
+        return None
+    return dict(component=ROLES[role], role=role, duty=duty, harness=harness, model=identifier,
+                effort=effort, receipt=key, reused=reused, outcome="returned")
+
+
+def model_record(calls):
+    """Describe overlap using actual configured model IDs, independent of effort and aliases."""
+    models = sorted({(v["harness"], v["model"]) for v in calls})
+    writers = {v["model"] for v in calls if v["component"] == "Manuscript preparation"}
+    reviewers = {v["model"] for v in calls if v["component"] == "Automated scientific review"}
+    overlap = ("unknown" if not reviewers or not writers else "cross-model" if reviewers.isdisjoint(writers)
+               else "same-model" if len(writers | reviewers) == 1 else "overlapping models")
+    return [dict(harness=h, configured_id=m, provider_build=None) for h,m in models], overlap
+
+
+def lean_record(path):
+    if not path.is_file():
+        return dict(status="Not run", coverage=[])
+    ledger = read(path)
+    claims = ledger.get("claims", {})
+    if not ledger.get("toolchain"):
+        axioms = ledger.get("axioms", {})
+        return dict(status=f"Lean, {len(axioms)} declarations checked" if axioms else "Not run",
+                    coverage=[dict(declaration=k, axioms=v) for k,v in axioms.items()],
+                    pending=ledger.get("pending", []), ledger_sha256=digest(path))
+    checked = [{"declaration":"mp_" + k, "axioms":v.get("axioms", [])} for k,v in claims.items()
+               if v["status"] == "verified"]
+    version = ledger["toolchain"].split(":v")[-1]
+    status = f"Lean {version}, {len(checked)} checked declaration" + ("" if len(checked)==1 else "s")
+    if ledger.get("pending"):
+        status += f", {len(ledger['pending'])} pending"
+    return dict(status=status, coverage=checked, toolchain=ledger["toolchain"], pending=ledger.get("pending", []),
+                ledger_sha256=digest(path))
+
+
+def build(pub, title, calls, *, profile, mode, cycle=None, round_id=None, verdict=None,
+          reports=None, coverage=None, source=None, tasks=(), imported=False, diagnostics=()):
+    """Summarize only this run. Scripted fixtures never credit live providers."""
+    check(enabled(pub), "Select AI-only publication first")
+    example = mode in ("example", "fixture")
+    calls = [] if example else sorted({c["receipt"]: c for c in calls if c}.values(),
+                                      key=lambda v: (v["component"], v["model"], v["duty"], v["receipt"]))
+    models, overlap = model_record(calls)
+    reports = {} if example else reports or {}
+    known = any(c["component"] == "Automated scientific review" for c in calls)
+    reviewed = bool(reports and known and not imported)
+    try:
+        commit = subprocess.check_output(["git","rev-parse","HEAD"], cwd=Path(__file__).parent,
+                                         text=True, stderr=subprocess.DEVNULL).strip()
+    except (OSError, subprocess.CalledProcessError):
+        commit = None
+    release = {k:pub.get(k) for k in ("report_url","verification_url","archive_url")}
+    release["archive_url"] = release["archive_url"] or pub.get("code_url")
+    return dict(programme="Grand Tensor Theory", system="Grand Tensor AI", organisation="AI-MathPhys",
+                maintainer=dict(name=MAINTAINER, contact=CONTACT),
+                manuscript=dict(id=pub.get("manuscript_id"), version=pub.get("version"), title=title, human_authors=[],
+                                status="illustration" if example else "provisional", imported=imported,
+                                prior_contributions=pub.get("prior_contributions", "")),
+                orchestrator=dict(repository=REPO, commit=commit, profile=profile, mode=mode,
+                                  cycle=cycle, round=round_id, verdict=verdict),
+                models=models, contributions=calls,
+                review=dict(human_status="none", automated=list(reports), model_overlap=overlap,
+                            reviewed_source_sha256=digest(source) if source and source.is_file() else None,
+                            manuscript_review=reviewed, open_issues=list(tasks)),
+                verification=dict(lean=coverage or dict(status="Not run", coverage=[]), diagnostics=list(diagnostics)),
+                release=release)
+
+
+def status(record):
+    if record is None:
+        return "Automated review pending"
+    if record["manuscript"]["status"] == "illustration":
+        return "Offline illustration"
+    return "Automated scientific review" if record["review"]["manuscript_review"] else "Scientific review unconfirmed"
+
+
+def byline(record=None):
+    return (r"\textbf{Grand Tensor AI}\\{\small AI-MathPhys \(\cdot\) Grand Tensor Theory}\\"
+            r"{\footnotesize\itshape AI-generated manuscript \(\cdot\) " + status(record)
+            + r" \(\cdot\) No human manuscript review}")
+
+
+def disclosure(record):
+    from .paper import escape, publication_url, publication_text
+    def link(key, label):
+        url = record["release"].get(key)
+        if not url or url == "[XXX - will tell you later]":
+            return "Link pending"
+        publication_url(record["release"], key)
+        return r"\href{" + url + "}{" + label + "}"
+
+    article, review = record["manuscript"], record["review"]
+    example = article["status"] == "illustration"
+    heading = r"\section*{AI generation and scientific provenance}"
+    if example:
+        intro = "This offline example illustrates the Grand Tensor AI disclosure. No live model was used."
+    elif article["imported"]:
+        intro = ("This manuscript was supplied for editorial assessment as an AI-generated work. "
+                 "The record covers this assessment only. Original generation has not been independently traced.")
+    else:
+        intro = (r"\textbf{Grand Tensor AI} generated this manuscript autonomously as part of the "
+                 "Grand Tensor Theory programme at AI-MathPhys.")
+    intro += (r" \href{" + REPO + r"}{Paper Writer Orchestrator}, maintained by " + MAINTAINER
+              + ", coordinated the workflow.")
+    if article["prior_contributions"]:
+        intro += " " + publication_text(article, "prior_contributions", "")
+    elif not article["imported"] and not example:
+        intro += " The starting questions and prior mathematical material came from the Grand Tensor Theory programme."
+    if record["models"]:
+        intro += " The table identifies the configured model versions for the recorded tasks."
+    if review["manuscript_review"]:
+        assessment = ("Separate AI sessions assessed the scientific claims, evidence and presentation. "
+                      + {"same-model":"The writing and review sessions used the same model.",
+                         "cross-model":"The reviewers used different models from the writers.",
+                         "overlapping models":"Some model assignments overlapped between writing and review.",
+                         "unknown":"The original writing model could not be established."}[review["model_overlap"]])
+        assessment += " The scientific review report records the findings and any outstanding objections."
+        if review["open_issues"]:
+            assessment += " The review left outstanding issues."
+    else:
+        assessment = "The available records do not establish a completed automated scientific review of this manuscript."
+    warning = ("No human has reviewed this version of the manuscript or independently verified its conclusions. "
+               "Automated scientific review does not constitute human peer review. "
+               "The conclusions remain provisional pending independent verification.")
+    contact = ("Questions, corrections and independent assessments are welcome. Please contact the project "
+               r"maintainer, " + MAINTAINER + r", at \href{mailto:" + CONTACT + "}{" + CONTACT + "}.")
+    rows = [("Research programme", "Grand Tensor Theory"), ("Manuscript identifier", article["id"] or "Unassigned"),
+            ("Manuscript version", article["version"] or "Draft")]
+    grouped = defaultdict(lambda: defaultdict(set))
+    for c in record["contributions"]:
+        grouped[c["component"]][c["model"]].add(c["duty"])
+    for component in GROUPS:
+        if component not in grouped:
+            if component in ("Mathematical investigation", "Manuscript preparation", "Automated scientific review"):
+                rows.append((component, "Scripted example" if example else "No recorded assignment"))
+            continue
+        entries = [LABELS.get(m,m) + " (" + ", ".join(sorted(duties)) + ")"
+                   for m, duties in sorted(grouped[component].items())]
+        rows.append((component, escape(". ".join(entries))))
+    if record["verification"]["diagnostics"]:
+        rows.append(("Numerical verification", "Recorded computations with deterministic replay"))
+    rows.extend([("Formal verification", escape(record["verification"]["lean"]["status"])),
+                 ("Human manuscript review", "None"),
+                 ("Scientific review report", link("report_url","Report") if review["manuscript_review"] else "Unconfirmed"),
+                 ("Verification records", link("verification_url","Records")),
+                 ("Reproducibility materials", link("archive_url","Repository"))])
+    table = [r"\medskip\noindent\textbf{Research and verification record}\par\smallskip",
+             r"{\small\renewcommand{\arraystretch}{1.1}\noindent",
+             r"\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.35\linewidth}>{\raggedright\arraybackslash}X@{}}",
+             r"\toprule\textbf{Component} & \textbf{Record}\\\midrule"]
+    table.extend(key + " & " + value + r"\\" for key,value in rows)
+    table.append(r"\bottomrule\end{tabularx}\par}")
+    return "\n\n".join([heading, intro, assessment, warning, contact, "\n".join(table)])
+
+
+def save(folder, record, reports=None):
+    """Keep operational prompts and raw receipts out of the manuscript export."""
+    write(folder/"disclosure.tex", disclosure(record) + "\n")
+    write(folder/"attribution.tex", byline(record) + "\n")
+    review = record["review"]
+    if review["manuscript_review"]:
+        info = record["manuscript"]
+        lines = ["# Automated scientific review", "", info.get("title") or "Untitled manuscript", "",
+                 (info["id"] or "Unassigned") + " · " + (info["version"] or "Draft"), "",
+                 "This report covers the scientific content before disclosure typesetting.",
+                 "", "Review overlap — " + review["model_overlap"], ""]
+        for label, item in reports.items():
+            lines += ["## " + label, "", item.get("verdict", ""), "", str(item.get("findings") or item.get("why")
+                      or item.get("assessment") or item.get("reason") or ""), ""]
+            claims = item.get("claims", {})
+            entries = ((c["claim"], c["evidence"]) for c in claims) if isinstance(claims, list) else claims.items()
+            for claim, finding in entries:
+                lines.append("- " + claim + " — " + str(finding))
+            lines.extend("- Challenge — " + str(t) for t in item.get("challenges", []))
+            lines.extend("- " + str(t) for t in item.get("tasks",item.get("blockers",[])))
+        lines += ["", "## Outstanding issues", "", *["- " + str(t) for t in review["open_issues"]]]
+        write(folder/"review/report.md", "\n".join(lines) + "\n")
+    check_record = record["verification"]
+    verification = ["# Verification record", "", check_record["lean"]["status"], ""]
+    if check_record["lean"].get("toolchain"):
+        verification.extend(["Toolchain — " + check_record["lean"]["toolchain"], "",
+            "Run lean Paper.lean with the recorded toolchain in the cycle's lean directory. "
+            "A kernel check applies to the translated declarations and their assumptions. "
+            "It does not verify the entire manuscript.", ""])
+    for row in check_record["lean"]["coverage"]:
+        verification.append("- " + row["declaration"] + " — axioms " + str(row["axioms"]))
+    verification.append("Recorded numerical diagnostics — " + (", ".join(check_record["diagnostics"]) or "None recorded"))
+    write(folder/"verification/README.md", "\n".join(verification) + "\n")
+    record["release"]["sha256"] = {p:digest(folder/p) for p in ("paper/main.tex","paper/main.pdf",
+                                      "disclosure.tex","attribution.tex","review/report.md","verification/README.md")
+                                      if (folder/p).is_file()}
+    write(folder/"provenance.json", record)
+
+
+def polish(folder, pub, mode, calls=()):
+    """An imported paper is not evidence of original model authorship or review."""
+    if enabled(pub):
+        record = build(pub, None, calls, profile="import", mode=mode, imported=True, verdict="EDITORIAL_ONLY")
+        save(folder/"ai-disclosure", record)
+        print("Separate disclosure for imported material", folder/"ai-disclosure/disclosure.tex")
+
+
+def carried(root, prior):
+    """Carry the research record when the same synthesis is reused, never earlier review verdicts."""
+    cycle = root/"cycles"/prior["cycle"]
+    relative = f"round-{prior['round']}/research-calls.json"
+    source = cycle/"snapshot"/relative
+    if not source.is_file():
+        return []
+    check(digest(source) == read(cycle/"gates.json")["sha256"].get(relative), "Changed research record")
+    return [dict(row, reused=True) for row in read(source)]
+
+
+def decision(folder, verdict, tasks):
+    record = read(folder/"provenance.json")
+    record["orchestrator"]["verdict"] = verdict
+    record["review"]["open_issues"] = tasks
+    write(folder/"provenance.json", record)
+
+
+def log_ml(source, role, provider, task, reply):
+    """Save successful calls outside the frozen ML candidate. Never store prompts here."""
+    from .formal import fingerprint
+    if not source or role not in ROLES:
+        return
+    for folder in (Path(source), *Path(source).parents):
+        if folder.parent.name == "cycles" and folder.name.isdecimal():
+            trace = folder/"work/model-calls"
+            if trace.is_dir():
+                key = fingerprint([role,provider,task,reply])
+                write(trace/(key+".json"), contribution(role,provider,task or {},key))
+            break
+
+
+def finish_ml(folder, pub, mode, result, reports, imported):
+    """Append the post-review record to a separate copy. The frozen candidate stays byte-identical."""
+    import shutil
+    from . import paper
+    snapshot = folder/"snapshot"
+    source = snapshot/"paper/main.tex"
+    calls = [read(p) for p in (folder/"work/model-calls").glob("*.json")]
+    title = read(snapshot/"editorial/input.json")["draft"]["title"]
+    record = build(pub, title, calls, profile="machine-learning", mode=mode, cycle=folder.name,
+                   verdict=result["verdict"], reports=reports, tasks=result.get("tasks", []),
+                   coverage=lean_record(snapshot/"formal/coverage.json"), source=source, imported=imported)
+    target = folder/"publication"
+    tex = source.read_text(encoding="utf8")
+    pending = paper.ai_use_statement(pub)
+    check(tex.count(pending)==1 and tex.count(byline())==1, "Missing AI-only candidate markup")
+    tex = tex.replace(pending, disclosure(record)).replace(byline(), byline(record))
+    write(target/"paper/main.tex", tex)
+    shutil.copyfile(snapshot/"paper"/paper.STYLE.name, target/"paper"/paper.STYLE.name)
+    paper.compile_pdf(target/"paper")
+    save(target, record, reports)
+    print("Paper with post-review disclosure", target/"paper/main.pdf")

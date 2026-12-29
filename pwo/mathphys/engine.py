@@ -6,7 +6,7 @@ import re
 import shutil
 import tempfile
 
-from .. import agents
+from .. import agents, provenance
 from ..common import Stop, check, digest, read, write
 from ..formal import fingerprint
 
@@ -44,6 +44,7 @@ class Session:
         self.root, self.work, self.cfg = root, work, config
         self.mode = ("codex-only" if codex_only else "mixed") if live else "example"
         self.retry = retry
+        self.contributions = []
         check(self.mode != "mixed" or allow_agy, "Mixed runs require --allow-agy")
         check(live or config.get("example"), "Use --live for your own project. Offline examples use --example.")
         check(not (live and config.get("example")), "Keep the scripted example offline")
@@ -52,15 +53,20 @@ class Session:
                 agents.auth(provider)
 
     def ask(self, role, task, *, model=None, image=None):
-        if not getattr(self,"tracker",None):
-            return self._ask(role,task,model=model,image=image)
         from .supervise import validate_answer
         for attempt in range(3):
-            reply = self._ask(role,task,model=model,image=image)
+            reply, provider, key, cached = self._ask(role,task,model=model,image=image)
             try:
-                validate_answer(role,task,reply)
+                if getattr(self,"tracker",None):
+                    validate_answer(role,task,reply)
+                if self.mode != "example" and provenance.enabled(self.cfg.get("publication", {})):
+                    row = provenance.contribution(role, provider, task, key, cached)
+                    if row:
+                        self.contributions.append(row)
                 return reply
             except (KeyError,TypeError,ValueError,Stop) as error:
+                if not getattr(self,"tracker",None):
+                    raise
                 self.tracker.event("invalid",role=role,error=str(error)[:300])
                 if attempt==2:
                     raise
@@ -84,7 +90,7 @@ class Session:
             check(fingerprint(receipt["reply"]) == receipt["sha256"], "Changed model receipt")
             if getattr(self,"tracker",None):
                 self.tracker.event("cache",role=role,model=model,key=key)
-            return receipt["reply"]
+            return receipt["reply"], model, key, True
         if self.mode == "example":
             reply = self.scripted(role, task)
         else:
@@ -103,4 +109,4 @@ class Session:
                 else:
                     reply = invoke()
         write(path, dict(role=role, provider=model, mode=self.mode, reply=reply, sha256=fingerprint(reply)))
-        return reply
+        return reply, model, key, False

@@ -8,6 +8,7 @@ import subprocess
 from . import agents, consolidation, demo, editorial, evidence, exploration, figures, formal, narrative, paper, policy, team
 from .common import Stop, check, clean_env, git, manifest, nonempty, read, strings, write
 from .decision import audit, decide
+from . import provenance
 
 SAMPLE = Path(__file__).resolve().parents[1] / "examples/commuting"
 
@@ -79,6 +80,8 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
     root = root.resolve()
     with lock(root):
         config = read(root / "project.json")
+        pub = config.get("publication", {})
+        auto = provenance.enabled(pub)
         state = read(root / "state.json") if (root / "state.json").exists() else {}
         previous = policy.previous_work(state.get("last", {}))
         best = state.get("best", {})
@@ -86,7 +89,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
         check(mode != "fixture" or not (experiments or refresh or discover or codex_only),
               "Use --live for external actions")
         if not live:
-            check(config == read(SAMPLE / "project.json") and
+            check({k:v for k,v in config.items() if k != "publication"} == read(SAMPLE / "project.json") and
                   manifest(root / "inputs") == manifest(SAMPLE / "inputs"),
                   "Fixture mode only supports the unmodified example")
         routes = team.schedule(codex_only)
@@ -185,6 +188,8 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
         folder = cycles / cycle
         snapshot = folder / "snapshot"
         tag = f"cycle-{cycle}-rc1"
+        if auto:
+            (folder/"work/model-calls").mkdir(parents=True, exist_ok=True)
         if resume:
             original = read(folder / "run.json")
             check(original["mode"] == mode and original["routes"] == (routes if live else {}),
@@ -205,7 +210,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                                          "confirmation": active["study"] if confirmation else None,
                                          "models": agents.MODELS if live else {},
                                          "consultations": team.TRIO if mode == "live" else [],
-                                         "refresh": refresh, "experiments": experiments})
+                                         "refresh": refresh, "experiments": experiments, "review_only": review_only})
         try:
             def ask(role, context=None):
                 print(f"[{root.name}/{cycle}] {role}", flush=True)
@@ -386,6 +391,8 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                           "Lean sources changed during review. Recheck the candidate.")
                 formal.guard(decision, ledger)
             decision.update(tag=tag, commit=head)
+            if auto:
+                provenance.finish_ml(folder, pub, mode, decision, reviews, read(folder/"run.json").get("review_only"))
             write(folder / "decision.json", decision)
             write(folder / "decision.md", report(decision) + "\n[Section feedback](editorial/index.md)"
                   + " · [First reading](narrative/index.md)\n")

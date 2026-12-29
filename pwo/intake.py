@@ -139,7 +139,9 @@ def _workspace(root, sources, idea, background=None):
 def _configure(root, index, row, packet):
     path = root / "project.json"
     previous = root / "intake/generated.json"
-    if read(path) and (not previous.exists() or read(path) != read(previous)):
+    current = read(path)
+    publication = current.pop("publication", None)
+    if current and (not previous.exists() or current != {k:v for k,v in read(previous).items() if k!="publication"}):
         return  # Preserve operator-added selectors, commands, goals and reference registries.
     doc = packet["artifacts"].get(row["primary"], {})
     context = intake_review.excerpt(doc.get("excerpt", ""), 4500)
@@ -154,6 +156,8 @@ def _configure(root, index, row, packet):
     for key in ("author_instructions","prior_work","notes_coverage"):
         if key in packet:
             cfg[key] = packet[key]
+    if publication is not None:
+        cfg["publication"] = publication
     write(path, cfg)
     write(previous, cfg)
 
@@ -249,7 +253,7 @@ def _dispatch(root, folder, row, packet, mode):
 
 
 def start(root, *, sources=(), idea="", goal=None, live=False, codex_only=False, allow_agy=False,
-          assess_only=False,background=None,share_notes=False):
+          assess_only=False,background=None,share_notes=False,publication_args=None):
     root = root.resolve()
     check(not (codex_only and allow_agy), "Choose one provider profile")
     check(live or not (codex_only or allow_agy), "Use --live for provider calls")
@@ -258,6 +262,8 @@ def start(root, *, sources=(), idea="", goal=None, live=False, codex_only=False,
         _workspace(root, sources, idea, background)
     check((root / "intake/sources.json").is_file(), "Supply --idea or --source for a new intake workspace")
     mode = ("codex-only" if codex_only else "live") if live else "local"
+    from . import provenance
+    pub = provenance.configure(root, publication_args) if publication_args else {}
     with cycle.lock(root):
         index = read(root / "intake/sources.json")
         check(manifest(root / "inputs") == index["inputs"], "Imported inputs changed. Start a new assessment.")
@@ -297,4 +303,6 @@ def start(root, *, sources=(), idea="", goal=None, live=False, codex_only=False,
             write(completed, dict(identity=identity, actions=actions, guards=row["guards"]))
         write(prior, dict(row, mode=mode, identity=identity, actions=actions))
         _report(root, row, mode, actions)
+    if goal in ("polish", "finalize") or row["route"] in ("POLISH", "FINALIZE"):
+        provenance.polish(root/"intake", pub, mode)
     return dict(row, mode=mode, actions=actions)
