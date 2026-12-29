@@ -18,11 +18,11 @@ GROUPS = {
     "Literature analysis": "literature prior-work",
     "Research planning": "direction reconcile selection ceiling engineer experiment-plan storyline",
     "Computational proposals": "experiment experimenter benchmark-code",
-    "Manuscript preparation": "outline introduction mathematics conclusion abstract appendix write writer polish",
+    "Manuscript preparation": "outline introduction mathematics conclusion abstract appendix write writer polish layout-writer",
     "Figure preparation": "director figure figure-director figure-maker",
     "Scientific assessment": "evidence-audit",
     "Automated scientific review": "audit theory empirical novelty chair risk",
-    "Editorial and visual review": "review alignment reader figure-review section figure-reviewer balance",
+    "Editorial and visual review": "review alignment reader figure-review section figure-reviewer balance layout",
     "Formalization assistance": "architect formalizer debugger equivalence",
 }
 ROLES = {role: group for group, names in GROUPS.items() for role in names.split()}

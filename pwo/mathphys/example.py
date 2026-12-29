@@ -10,6 +10,8 @@ CLAIMS = [
 
 
 def answer(role, p):
+    if role == "layout":
+        return dict(pages=list(map(int, p["pages"])), issues=[])
     if role == "intake":
         return dict(question=QUESTION, reason="Scripted example.", stage="idea", route="explore")
     if role == "branch":

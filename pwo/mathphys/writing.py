@@ -1,6 +1,6 @@
 """Separate writing sessions, local critical readings and rendered figure checks."""
 import re
-from .. import lengths
+from .. import layout, lengths
 from ..common import Stop, check, nonempty, strings, write, read
 from ..policy import reserved_heading
 from . import render
@@ -205,15 +205,7 @@ def build(session, packet, thesis, claims, folder, feedback):
     abstract = compose(dict(kind="abstract", heading="Abstract", claims=[], purpose=thesis), "abstract", body)
     article = dict(title=plan["title"], keywords=plan["keywords"], abstract=abstract["paragraphs"][0],
                    units=body, figures=[])
-    opening = dict(title=article["title"], abstract=article["abstract"], introduction=body[0]["paragraphs"])
-    first = session.ask("reader", opening)
-    check(all(nonempty(first.get(k)) for k in ("question", "claim", "scope", "consequence", "uncertainty")),
-          "Incomplete independent reading")
-    write(folder / "reading.json", first)
-    closing = body[last + int(plan["conclusion"])]["paragraphs"]
-    targets["alignment"] = dict(opening=opening, reading=first, claims=claims, thesis=thesis,
-                                transitions=transitions(body), discussion=closing if plan["conclusion"] else closing[-2:])
-    director = session.ask("director", dict(article=article, claims=claims))
+    director = session.ask("director", dict(article=article, claims=claims, feedback=feedback))
     jobs = director["figures"]
     check(nonempty(director["reason"]) and isinstance(jobs, list) and len(jobs) <= 3, "Select up to three figures")
     write(folder / "figures.json", director)
@@ -244,7 +236,71 @@ def build(session, packet, thesis, claims, folder, feedback):
             break
         for i in rejected:
             article["figures"][i] = make(i)
-    measured = folder / "paper/section-budget.json"
+    paper_dir = folder / "paper"
+    measured = paper_dir / "section-budget.json"
+    original = article
+    first_preview = True
+
+    def preview(state):
+        nonlocal images, first_preview
+        candidate = state[0]
+        if first_preview:
+            first_preview = False  # The per-figure review just compiled this version.
+        else:
+            printable = dict(candidate, byline=session.cfg.get("byline", {}),
+                             publication=session.cfg.get("publication", {}))
+            images = render.compile_paper(paper_dir, printable, claims, packet["references"])
+        if not measured.is_file():
+            return None
+        position = read(paper_dir/"layout.json")
+        markers = position["markers"]
+        starts = {"abstract":1, **{key:markers[f"section-{i}"] for i,key in enumerate(keys,1)}}
+        budget = read(measured)
+        for i, key in enumerate(keys, 1):
+            budget["sections"][key] = budget["sections"].pop(f"section-{i}")
+        return dict(starts=starts, main_end=markers["body-end"],
+                    end=markers.get("supp-end", markers["body-end"]),
+                    supplement=[key for key in keys if key.startswith("appendix")],
+                    budget=budget, warnings=position["overfull"])
+
+    def revise(state, key, feedback, pages):
+        candidate, local, checks = state
+        previous = local[key]["section"]
+        assigned = {k:v for k,v in previous.items() if k != "paragraphs"}
+        task = dict(local[key], assigned=assigned, previous=previous, layout_feedback=feedback)
+        reply = session.ask(assigned["kind"], task, model="neon", image=pages)
+        unit = dict(assigned, paragraphs=reply["paragraphs"])
+        layout.validate_edit(validate_unit, unit)
+        layout.validate_edit(layout.preserve, previous["paragraphs"], unit["paragraphs"])
+        if unit == previous:
+            return False
+        target = dict(local[key], section=unit, section_budget=lengths.math_counts(unit, claims))
+        review = reviewed(session.ask("review", dict(target, previous=previous, layout_feedback=feedback)))
+        if review["verdict"] != "PASS":
+            raise layout.UnsafeEdit(review["assessment"])
+        if key == "abstract":
+            candidate["abstract"] = unit["paragraphs"][0]
+        else:
+            candidate["units"][keys.index(key)] = unit
+        local[key], checks[key] = target, review
+        return True
+
+    (article, targets, reports), issues = layout.refine(paper_dir, (article, targets, reports), preview,
+                                                       layout.journal_judge(session), revise)
+    body = article["units"]
+    if article is not original:
+        for i, image in enumerate(images):
+            key = f"figure-{i+1}"
+            targets[key]["section"] = body[jobs[i]["section"]]
+            reports[key] = reviewed(session.ask("figure-review", targets[key], image=image))
+    opening = dict(title=article["title"], abstract=article["abstract"], introduction=body[0]["paragraphs"])
+    first = session.ask("reader", opening)
+    check(all(nonempty(first.get(k)) for k in ("question", "claim", "scope", "consequence", "uncertainty")),
+          "Incomplete independent reading")
+    write(folder / "reading.json", first)
+    closing = body[last + int(plan["conclusion"])]["paragraphs"]
+    targets["alignment"] = dict(opening=opening, reading=first, claims=claims, thesis=thesis,
+                                transitions=transitions(body), discussion=closing if plan["conclusion"] else closing[-2:])
     report = read(measured) if measured.exists() else lengths.math_report(article, claims, {})
     targets["alignment"].update(central_claims=plan["central_claims"], section_budget=report)
     reports["alignment"] = reviewed(session.ask("alignment", targets["alignment"], model="fable"))
@@ -260,4 +316,4 @@ def build(session, packet, thesis, claims, folder, feedback):
         lines += ["## " + k + " · " + row["verdict"], "", row["assessment"], "", row["improvement"], ""]
         lines.extend("- " + edit for edit in row["edits"])
     write(folder / "feedback.md", "\n".join(lines) + "\n")
-    return article, [edit for r in reports.values() for edit in r["edits"]]
+    return article, issues + [edit for r in reports.values() for edit in r["edits"]]

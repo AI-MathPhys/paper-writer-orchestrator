@@ -5,7 +5,7 @@ import subprocess
 import shutil
 
 from . import benchmarks, embedded, lengths, provenance
-from .common import check, clean_env, digest, nonempty, read, slug, strings, write
+from .common import Stop, check, clean_env, digest, nonempty, read, slug, strings, write
 from .evidence import extract
 from .editorial import WRITING, validate
 from .policy import AI_USE, MIN_PAGES, MAX_PAGES, length_edit, PLACEHOLDER, reserved_heading
@@ -332,8 +332,7 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None, p
         heading = "Data and experimental details" if location == "appendix 3" else block["heading"]
         title = inline(heading, f"{location} heading")
         tex.append("\\" + level + "{" + title + "}")
-        if level == "section" and location.startswith("main "):
-            tex.append(lengths.marker(lengths.ML_KEYS[int(location.split()[1])-1]))
+        tex.append(lengths.marker(lengths.ml_key(location)))
         for j, para in enumerate(block["paragraphs"], 1):
             tex.append(inline(para, f"{location} paragraph {j}") + r"\par")
         for eq in block.get("equations", []):
@@ -354,7 +353,8 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None, p
                     if item["finding"] == i:
                         display(item)
         if location == "main 1":
-            tex.append(r"\paragraph{Our contribution.} " + inline(block["contribution"], "contribution") + r"\par")
+            tex.append(r"\paragraph{Our contribution.} " + lengths.marker("contribution") +
+                       inline(block["contribution"], "contribution") + r"\par")
         if location == "main 4":
             tex.append(r"\paragraph{Outlook.}" + lengths.marker("outlook"))
             tex.extend(inline(p, "outlook") + r"\par" for p in block["outlook"])
@@ -387,6 +387,7 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None, p
                 tex.append(inline(text, "supplementary figure") + r"\par")
             display(item)
     tex.insert(reference_position, bibliography(cited, refs))
+    tex.append(lengths.marker("supp-end"))
     if auto:
         tex.append(r"\clearpage")
     tex.append(ai_use_statement(publication, record))
@@ -402,6 +403,10 @@ def main_pages(log):
     check(len(found) == 1 and int(found[0]) > 0, "Cannot measure main text")
     pages = int(found[0])
     return pages
+
+
+class LayoutLimit(Stop):
+    """A compiled candidate that still fails the final page requirements."""
 
 
 def compile_pdf(paper):
@@ -420,17 +425,23 @@ def compile_pdf(paper):
     tex = (paper / "main.tex").read_text(encoding="utf-8")
     if "PWO-CODE-PAGE:" in tex:
         check(re.findall(r"^PWO-CODE-PAGE:(\d+)", log, re.M) == ["1"], "Code link must fit on page one")
-    if r"\pwoGraphic{opening}" in tex:
-        check(re.findall(r"^PWO-OPENING-PAGE:(\d+)", log, re.M) == ["1"],
-              "Graphical abstract must fit on page one")
+    errors = []
+    if r"\pwoGraphic{opening}" in tex and re.findall(r"^PWO-OPENING-PAGE:(\d+)", log, re.M) != ["1"]:
+        errors.append("Graphical abstract must fit on page one")
     pages = main_pages(log)
+    if pages > MAX_PAGES:
+        errors.append(length_edit(pages))
+    markers = lengths.pages(log)
+    end = markers.pop("supp-end", None)
     write(paper / "layout.json", {"main_pages": pages, "main_min": MIN_PAGES, "main_limit": MAX_PAGES,
-                                  "section_pages": lengths.pages(log),
+                                  "section_pages": {k:v for k,v in markers.items() if k in (*lengths.ML_KEYS,"outlook")},
+                                  "starts": dict(abstract=1, **markers), "errors": errors, "supp_end": end,
                                   "main_figures": tex.partition(r"\appendix")[0].count(r"\begin{figure}"),
                                   "in_range": not length_edit(pages)})
-    check(pages <= MAX_PAGES, length_edit(pages))
     pdf = paper / "main.pdf"
     check(pdf.is_file() and pdf.read_bytes().startswith(b"%PDF-"), "No PDF produced")
+    if errors:
+        raise LayoutLimit(" ".join(errors))
     for ext in ["aux", "log", "blg", "bbl"]:
         (paper / f"main.{ext}").unlink(missing_ok=True)
     return [s for s in log.splitlines() if s.startswith("Overfull")] + ([length_edit(pages)] if pages < MIN_PAGES else [])

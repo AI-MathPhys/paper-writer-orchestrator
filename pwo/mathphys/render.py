@@ -185,6 +185,8 @@ def article(article, claims, refs):
     check(seen == claims.keys(), "Omitted mathematical claim")
     if appendix is None:
         out.append(lengths.marker("body-end"))
+    else:
+        out.append(lengths.marker("supp-end"))
     if auto:
         fields["GRAPHICS"] += "\n" + r"\hypersetup{pdfcreator={Paper Writer Orchestrator}}"
         out.extend([r"\clearpage", paper.ai_use_statement(publication, record)])
@@ -224,6 +226,7 @@ def compile_paper(folder, article_data, claims, refs):
                         "-singlefile", "main.pdf", stem], cwd=folder, check=True,
                        capture_output=True, timeout=90, env=clean_env())
         images.append(folder / (stem + ".png"))
-    write(folder / "layout.json", dict(overfull=[s for s in log.splitlines() if "Overfull" in s]))
+    write(folder / "layout.json", dict(overfull=[s for s in log.splitlines() if "Overfull" in s],
+                                      markers=lengths.pages(log)))
     write(folder / "section-budget.json", lengths.math_report(article_data, claims, lengths.pages(log)))
     return images

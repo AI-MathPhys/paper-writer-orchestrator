@@ -21,7 +21,8 @@ FOCUSED = (*AUTOMATIC, "prior-work", "study-correction", "research-plan", "resea
            "section", "reader", "alignment", "explorer", "story-pitch", "story-probe", "triage", "formalizer",
            "figure-director", "figure-maker", "figure-reviewer", "experimenter", "experiment-plan",
            "risk", "math", "branch", "synthesis", "applications", "application-review",
-           "questioner", "investigator", "benchmark-code", "confirmation-review", "intake", "polish")
+           "questioner", "investigator", "benchmark-code", "confirmation-review", "intake", "polish",
+           "layout", "layout-writer")
 RESEARCH = {*AUTOMATIC, "study-correction", "research-plan", "research-review", "research-panel",
             "applications", "application-review", "branch", "synthesis", "explorer", "story-pitch", "story-probe", "triage",
             "questioner", "investigator", "benchmark-code", "confirmation-review", "intake",
@@ -219,7 +220,8 @@ def ask(role, source, context, provider, retry=False, *, images=()):
               and len(images) in (int(bool(context["figure_caption"].strip())), 1),
               "Reader receives only opening text and an optional figure with its caption")
     if images:
-        check(role in ("section", "reader", "empirical", "figure-reviewer", "risk"), "Unexpected images")
+        check(role in ("section", "reader", "empirical", "figure-reviewer", "risk", "layout", "layout-writer"),
+              "Unexpected images")
     if role == "figure-maker":
         check(provider == "astra-max", "Production requires GPT-6.3 Astra at max")
     if role == "benchmark-code":

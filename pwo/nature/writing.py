@@ -4,7 +4,7 @@ import shutil
 import subprocess
 from string import ascii_lowercase
 
-from .. import lengths, paper, provenance
+from .. import layout, lengths, paper, provenance
 from ..common import Stop, clean_env, check, nonempty, strings, write
 from ..mathphys.engine import parallel
 from ..mathphys.render import text
@@ -93,7 +93,8 @@ def statements(publication, packet, order):
 def compose(article, packet, author, publication=None, record=None):
     order = []
     def paragraphs(key):
-        return "\n\n".join((r"\paragraph*{"+paper.escape(lead.rstrip("."))+".} " if lead else "")
+        prefix = "" if key == "abstract" else lengths.marker(key) + "\n"
+        return prefix + "\n\n".join((r"\paragraph*{"+paper.escape(lead.rstrip("."))+".} " if lead else "")
                            + prose(p,packet,order) for lead,p in
                            zip(article["leads"][key],article["sections"][key]))
 
@@ -111,6 +112,7 @@ def compose(article, packet, author, publication=None, record=None):
     fields = dict(TITLE=paper.escape(article["title"]), AUTHOR=paper.escape(author) if author else "",
                   ABSTRACT=paragraphs("abstract"), INTRODUCTION=paragraphs("introduction"),
                   RESULTS=group("results"), DISCUSSION=paragraphs("discussion"), METHODS=group("methods"))
+    fields["METHODS"] += "\n" + lengths.marker("body-end")
     publication = {} if publication is None else publication
     fields.update(statements(publication, packet, order))
     fields.update(BYLINE=r"\authorstyle{" + fields["AUTHOR"] + "}", PDFAUTHOR=fields["AUTHOR"], CREATOR="")
@@ -210,6 +212,48 @@ def build(session, packet, data, folder):
     stage({"supplementary":dict(purpose="Opening guide to the completed supplementary parts.")},
           {k:[v[0],v[-1]] for k,v in sections.items() if k.startswith("supplementary-")})
     stage({"abstract":dict(purpose="State the central discovery and the change it enables.")},argument)
+    author = "Offline demonstration" if session.mode=="example" else session.cfg.get("author","")
+    article = dict(title=plan["title"], story=plan["story"], outline=outline, sections=sections,
+                   leads=leads, figures=list(figs.values()))
+    warnings = []
+
+    def preview(state):
+        candidate, _, _ = state
+        report = lengths.nature_report(budget, outline, candidate["sections"], candidate["leads"])
+        write(paper_dir/"section-budget.json", report)
+        warnings[:] = render(paper_dir, candidate, packet, author, session.cfg.get("publication"))
+        if not (paper_dir/"main.pdf").is_file():
+            return None
+        starts = lengths.pages((paper_dir/"main.log").read_text(errors="replace"))
+        end = starts.pop("body-end")
+        check(set(starts) == set(candidate["sections"]) - {"abstract"}, "Missing Nature section positions")
+        return dict(starts=dict(abstract=1, **starts), main_end=end, budget=report,
+                    supplement=[k for k in starts if k.startswith("supplementary")], warnings=list(warnings))
+
+    def revise(state, key, feedback, images):
+        candidate, local, reports = state
+        old = local[key]
+        before = old["section"]
+        task = dict(old, previous=dict(paragraphs=before, leads=old["leads"]), layout_feedback=feedback)
+        reply = session.ask("write", task, model="astra" if key in ("abstract","discussion") else "neon",
+                            image=images)
+        paras, headings = layout.validate_edit(check_passage, key, reply, old["focus"], packet)
+        layout.validate_edit(layout.preserve, before, paras)
+        if any(old["leads"]) or any(headings):
+            layout.validate_edit(layout.preserve, [" ".join(old["leads"])], [" ".join(headings)])
+        if paras == before and headings == old["leads"]:
+            return False
+        target_task = dict(old, section=paras, leads=headings, passage_words=lengths.words([*paras,*headings]))
+        review = reviewed(session.ask("review",dict(target_task, previous=before, layout_feedback=feedback)))
+        if review["verdict"] != "PASS":
+            raise layout.UnsafeEdit(review["assessment"])
+        candidate["sections"][key], candidate["leads"][key] = paras, headings
+        local[key], reports[key] = target_task, review
+        return True
+
+    (article, targets, reviews), issues = layout.refine(paper_dir, (article, targets, reviews), preview,
+                                                       layout.journal_judge(session), revise)
+    sections, leads = article["sections"], article["leads"]
     reader = session.ask("reader",dict(target=target,title=plan["title"],abstract=sections["abstract"],
                                        introduction=sections["introduction"]))
     check(all(nonempty(reader[k]) for k in ("claim","consequence","uncertainty")), "Incomplete first reading")
@@ -220,14 +264,11 @@ def build(session, packet, data, folder):
                               section_budget=report,
                               transitions={k:[v[0][:450],v[-1][-450:]] for k,v in sections.items()})
     reviews["balance"] = reviewed(session.ask("balance",targets["balance"],model="fable"))
-    article = dict(title=plan["title"],story=plan["story"],outline=outline,sections=sections,leads=leads,
-                   figures=list(figs.values()),reader=reader,words=totals)
+    article.update(reader=reader, words=totals)
     write(folder/"article.json",article)
     write(folder/"reviews.json",reviews)
     write(folder/"targets.json",targets)
     edits = [f"{key} – {e}" for key,row in reviews.items() for e in row["edits"]]
     if len(sections["discussion"]) < 3:
         edits.append("Develop limitations, next tests and the forward-looking implication in Discussion.")
-    author = "Offline demonstration" if session.mode=="example" else session.cfg.get("author","")
-    edits.extend(render(paper_dir,article,packet,author,session.cfg.get("publication")))
-    return article,edits
+    return article, edits + warnings + issues

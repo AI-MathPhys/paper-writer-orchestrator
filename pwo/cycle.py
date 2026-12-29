@@ -8,7 +8,7 @@ import subprocess
 from . import agents, consolidation, demo, editorial, evidence, exploration, figures, formal, narrative, paper, policy, team
 from .common import Stop, check, clean_env, git, manifest, nonempty, read, strings, write
 from .decision import audit, decide
-from . import lengths, provenance
+from . import layout as page_review, lengths, provenance
 
 SAMPLE = Path(__file__).resolve().parents[1] / "examples/commuting"
 
@@ -312,18 +312,47 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                     visuals = figures.produce(snapshot / "visuals", draft, metrics, intent, live, retry,
                                               {k: v for k, v in edits.items()
                                                if k == "opening" or k.startswith(("figure", "table", "supplement-flow"))
-                                               or k == "length"}, tables=displays)
+                                               or k in ("length", "layout")}, tables=displays)
                     draft = figures.attach(draft, visuals)
                     displays = paper.arrange(displays, visuals)
+                pdf_dir = snapshot / "paper"
+                warnings = []
+
+                def preview(candidate):
+                    paper.render(pdf_dir, candidate, metrics, refs, chart, config.get("tables"), visuals,
+                                 publication=config.get("publication"))
+                    paper.verify_inputs(snapshot, dict(config, metrics=measures))
+                    warnings.clear()
+                    try:
+                        warnings.extend(paper.compile_pdf(pdf_dir))
+                    except paper.LayoutLimit:
+                        if not live or review_only:
+                            raise
+                    if not (pdf_dir/"main.pdf").is_file():
+                        return None
+                    positions = read(pdf_dir/"layout.json")
+                    budget = lengths.ml_report(candidate, positions)
+                    write(pdf_dir/"section-budget.json", budget)
+                    return dict(starts=positions["starts"], main_end=positions["main_pages"],
+                                supplement=[k for k in positions["starts"] if k.startswith("appendix-")],
+                                end=positions["supp_end"], errors=positions["errors"], budget=budget,
+                                warnings=list(warnings))
+
+                def judge(task, images):
+                    return agents.ask("layout", snapshot, task, "astra", retry, images=images)
+
+                def revise(candidate, key, feedback, images):
+                    def request(payload):
+                        return agents.ask("layout-writer", snapshot, payload, routes["writer"], retry, images=images)
+                    return page_review.ml_edit(candidate, key, feedback, request)
+
+                draft, _ = page_review.refine(pdf_dir, draft, preview, judge if live else None,
+                                               None if review_only else revise)
                 editorial.save_inputs(snapshot, draft, intent, displays, rules,
                                       brief.get("exploration", {}).get("application_studies"))
-                proofs = paper.render(snapshot / "paper", draft, metrics, refs, chart,
-                                      config.get("tables"), visuals, publication=config.get("publication"))
-                paper.verify_inputs(snapshot, dict(config, metrics=measures))
-                warnings = paper.compile_pdf(snapshot / "paper")
-                layout = snapshot / "paper/layout.json"
-                if layout.is_file():
-                    write(snapshot / "paper/section-budget.json", lengths.ml_report(draft, read(layout)))
+                proofs = read(pdf_dir/"obligations.json")
+                if live and not review_only:
+                    write(folder/"work/writer.json", draft)
                 lean = config.get("lean", {})
                 formal.run(snapshot / "paper/main.tex", snapshot / "formal", lean, root,
                            live=bool(live and lean and not review_only and not codex_only),
@@ -381,6 +410,9 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
             layout = snapshot / "paper/layout.json"
             if layout.exists():
                 policy.apply_layout_edits(changes, read(layout))
+            visual = snapshot/"layout-review.json"
+            if visual.is_file() and read(visual)["outstanding"]:
+                changes["layout"] = read(visual)["outstanding"]
             if risk and risk["blockers"]:
                 changes["risk"] = risk["blockers"]
             if alignment["edits"]:
