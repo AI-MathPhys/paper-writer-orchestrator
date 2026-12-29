@@ -3,6 +3,12 @@ from .agents import PANEL
 
 
 def reply(role):
+    if role == "oral-opportunity":
+        return dict(claim="Savings depend on shared outcomes.", established="Equal completion at different costs.",
+                    support="PROXY", prediction="Placement changes the ranking.", payoff="Choose the cheaper search.",
+                    rival="Discovery time", test="Relocate the winning terminal.", falsifier="Stable ordering.",
+                    source="Matched graph histories.", route="ARCHIVE", anchors=["joint"], lead="",
+                    why="A paired replay could separate the explanations.")
     if role == "engineer":
         return {"plan": "Compare the two supplied rows and check completion.",
                 "gaps": ["No controlled terminal relocation study."]}

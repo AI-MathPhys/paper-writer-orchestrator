@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 
-from . import agents, ambition, applications, branches, evidence, questions
+from . import agents, ambition, applications, branches, evidence, opportunity, questions
 from .common import check, digest, manifest, read, strings, write
 
 
@@ -13,7 +13,9 @@ def _hash(data):
 
 def fingerprint(root, config, mode, prior):
     research = {k: v for k, v in config.items() if k != "consolidation"}
-    data = [research, manifest(root / "inputs"), mode, prior, agents.MODELS,
+    settings = root / "autonomy.json"
+    data = [research, manifest(root / "inputs"), mode, prior, agents.MODELS, opportunity.version(),
+            digest(settings) if settings.is_file() else None,
             digest(agents.SKILLS / "research-data.md"),
             *(manifest(agents.SKILLS / ("paper-" + r))
               for r in ("explorer", "story-pitch", "story-probe", "triage", "branch", "synthesis",
@@ -23,6 +25,10 @@ def fingerprint(root, config, mode, prior):
 
 def fixture(role, packet):
     """The real public excerpt falls short of a causal claim, even after both extra rows."""
+    if role == opportunity.ROLE:
+        from . import demo
+        # The existing storyline pitch already pursues the demonstration in this example.
+        return dict(demo.reply(role), route="NONE", why="No separate extension beyond the active placement test.")
     if role in ("questioner", "investigator"):
         return questions.fixture(role, packet)
     if role in ("applications", "application-review"):
@@ -187,6 +193,11 @@ def _round(root, config, history, head, leads, prior):
                   targeted=targets, backlog=backlog, probes=probes, probe=None,
                   previous={k: previous[k] for k in ("brief", "selected", "selected_id") if previous})
     packet.update({k:config[k] for k in ("author_instructions","prior_work","notes_coverage") if k in config})
+    prospect = previous.get("opportunity") or cfg.get("opportunity")
+    if prior.get("opportunity") and previous.get("parent_cycle") != prior.get("cycle"):
+        prospect = prior["opportunity"]
+    if prospect:
+        packet["previous_opportunity"] = prospect
     return packet, metrics
 
 
@@ -200,17 +211,22 @@ def _publish(folder, history, mode, campaign):
     if "questions" in last:
         result["questions"] = last["questions"]
         write(folder / "questions.md", questions.report(history))
+    if last.get("opportunity"):
+        result["opportunity"] = last["opportunity"]
+        write(folder / "oral-opportunity.json", last["opportunity"])
+    if last.get("pilot"):
+        result["pilot"] = last["pilot"]
     write(folder / "latest.json", result)
     write(folder / "branches.md", branches.report(history))
     applications.publish(folder, result["applications"], result["results"])
     write(folder / "brief.md", "[Ranked questions](questions.md) · [Parallel directions](branches.md) · "
           "[Applications](applications.md)\n\n" +
-          ambition.report(history, mode) +
+          ambition.report(history, mode) + "\n".join(opportunity.report(last.get("opportunity"))) +
           f"\n[Evidence and decisions]({campaign}/rounds.json)\n")
     return result
 
 
-def screen(root, config, mode, providers, prior, rounds=3, retry=False, applications_only=False):
+def screen(root, config, mode, providers, prior, rounds=3, retry=False, applications_only=False, *, pilot=False):
     check(1 <= rounds <= 24, "Choose 1 to 24 exploration rounds")
     cfg = config.get("exploration", {})
     head = cfg.get("headline", list(config["metrics"]))
@@ -226,13 +242,26 @@ def screen(root, config, mode, providers, prior, rounds=3, retry=False, applicat
     history = read(path) if path.exists() else []
     if applications_only:
         check(history, "Explore at least one round with this provider profile first")
-    elif history and history[-1]["fingerprint"] == key and history[-1]["verdict"] != "EXPLORE":
+    elif history and history[-1]["fingerprint"] == key and history[-1]["verdict"] != "EXPLORE" and not (
+            pilot and opportunity.active(history[-1].get("opportunity"))):
         return _publish(folder, history, mode, campaign)
+    schema, table = None, None
+    if pilot:
+        from . import automatic
+        settings, table = automatic.study_data(root)
+        schema = settings.get("data_description")
     for _ in range(rounds):
         state = history
         if applications_only:
             state = [*history[:-1], dict(history[-1], lead="")]
         packet, metrics = _round(root, config, state, head, leads, prior)
+        if history and history[-1].get("pilot") and history[-1]["fingerprint"] == key:
+            from .automatic import verified_pilot
+            identity = history[-1]["pilot"]["identity"]
+            check(isinstance(identity, str) and len(identity) == 64 and
+                  all(ch in "0123456789abcdef" for ch in identity), "Invalid pilot identity")
+            packet["pilot"] = verified_pilot(folder / "pilots" / identity[:16], identity)
+            check(packet["pilot"] == history[-1]["pilot"], "Changed pilot history")
 
         def ask(role, route, task):
             print(f"[{root.name}/explore {packet['round']}] {route}", flush=True)
@@ -284,6 +313,16 @@ def screen(root, config, mode, providers, prior, rounds=3, retry=False, applicat
         check(strings(anchors) and anchors and set(anchors) <= metrics.keys()
               and (not packet["new"] or packet["new"] in anchors), "Ungrounded exploration")
         packet["brief_to_challenge"] = brief
+        review_packet = dict(stage="exploration", round=packet["round"], question=packet["question"],
+                             synthesis=packet["synthesis"],
+                             argument=brief, studies=app["studies"], applications=packet["applications"],
+                             results=packet["results"], available=packet["available"], fresh=packet["fresh"],
+                             context=packet["context"], limitations=packet["limitations"], data_schema=schema,
+                             previous=packet.get("previous_opportunity"), pilot=packet.get("pilot"),
+                             attempted=packet["tested"], prior=packet["prior"],
+                             analytical_attempts=[p for p in [*packet["probes"], packet["probe"]] if p])
+        prospect = opportunity.assess(folder, review_packet, ask, mode)
+        packet["opportunity"] = prospect
 
         def review(lens):
             idea = ask("story-pitch", lens, dict(packet, lens=lens))
@@ -305,8 +344,17 @@ def screen(root, config, mode, providers, prior, rounds=3, retry=False, applicat
             panel["challenge"] = ambition.pitch(challenge, metrics, packet["available"])
             decision = ambition.decide(packet, panel, judge, unchanged)
         applications.guard(app, decision)
+        packet["comparisons"] = app["accepted"]
+        opportunity.guard(decision, prospect, packet, packet.get("previous_opportunity"))
+        if pilot and decision["selected_id"] == "oral":
+            target = decision["opportunity"]
+            if target["route"] == "SIMULATION" or (target["route"] == "TABLE" and table is not None):
+                decision["pilot"] = automatic.early_study(folder, key, packet, target, schema, table,
+                                                          mode == "codex-only", retry)
+                decision["guards"].append("Inspect the exploratory pilot before confirmation.")
         check(key == fingerprint(root, config, mode, prior), "Exploration inputs changed")
         history.append(dict(round=packet["round"], fingerprint=key, brief=brief, review=judge,
+                            parent_cycle=prior.get("cycle"),
                             new=packet["new"], results=metrics, panel=panel, probe=packet["probe"],
                             providers=providers if mode != "fixture" else {}, **research, **decision))
         write(path, history)

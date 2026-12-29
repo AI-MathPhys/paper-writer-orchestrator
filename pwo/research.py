@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import sys
 
-from . import agents, decision, evidence, exploration, policy, team
+from . import agents, decision, evidence, exploration, opportunity, policy, team
 from .common import check, clean_env, digest, git, manifest, nonempty, read, slug, strings, write
 from .cycle import lock
 
@@ -349,6 +349,8 @@ def iterate(root, *, live, local_runners, codex_only=False, allow_agy=False, rou
         question = registry["question"]
         context = dict(question=question, tasks=parent["tasks"], objections=parent["open"],
                        scope=registry.get("context", ""))
+        if opportunity.active(parent.get("opportunity")):
+            context["opportunity"] = parent["opportunity"]
         version = _version(parent, mode, registry, entries)
         campaign = root / "research" / version
         _extend(root, campaign, parent, mode, registry, entries)

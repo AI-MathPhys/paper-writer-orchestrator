@@ -50,6 +50,7 @@ The [routing table](../pwo/team.py) and [CLI adapter](../pwo/agents.py) pin the 
 | Reconcile branches into one research question | GPT-6.3 Astra high |
 | Creative application proposals and independent relevance review | GPT-6.3 Astra high proposes and Gemini Neon high reviews |
 | Short scientific argument | GPT-6.3 Astra high |
+| Strongest untested claim and feasible oral-level extension | Fresh GPT-6.3 Astra high assessment at mature automatic intake, before the storyline pitches and before final recommendations |
 | Independent storyline pitches | GPT-6.3 Astra high for novelty and Gemini Neon high for impact |
 | Rescue pitch and choice of next test | Claude Fable 5.2 high |
 | Analytical attempts and final challenge to stopping | GPT-6.3 Astra xhigh |

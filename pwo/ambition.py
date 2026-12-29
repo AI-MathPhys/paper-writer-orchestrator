@@ -157,6 +157,11 @@ def report(history, mode):
             lines += ["", "### Analytical attempt · " + q["approach"], "",
                       "Provisional reasoning under stated assumptions. No new measurements.", "",
                       q["assumptions"], "", q["work"], "", q["finding"], q["consequence"], q["missing"]]
+        if row.get("pilot"):
+            pilot = row["pilot"]
+            lines += ["", "### Exploratory pilot · " + pilot["outcome"], "", pilot["test"], "",
+                      pilot["protocol"], "", pilot["limitation"], pilot["scope"], "",
+                      f"[Recorded results](pilots/{pilot['identity'][:16]}/result.json)", ""]
         for name, p in {**row["panel"], "rescue": j["rescue"]}.items():
             lines += ["", f"### {name.title()} · {p['fit']}", "", p["show"],
                       "", p["payoff"], "", p["test"], p["falsifier"], "", p["why"]]

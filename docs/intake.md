@@ -35,7 +35,7 @@ The first command asks Astra high for an assessment. The second reuses that asse
 | An open question | IDEA | **plan** asks three research planners to frame the problem and a first test. |
 | An approach or design | PROPOSAL | **plan** asks three experiment planners for a discriminating comparison. |
 | Initial measurements | PILOT | **explore** starts [one research round](exploration-and-lean.md), with creative questions, competing explanations and practical transfers. |
-| A developed study | STUDY | **consolidate** starts [confirmation planning](consolidation.md), including matched comparisons, ablations, replication and code review. No earlier exploration history is required. |
+| A developed study | STUDY | **consolidate** starts [confirmation planning](consolidation.md), including matched comparisons, ablations, replication and code review. Automatic live intake checks first for a [stronger coherent research opportunity](exploration-and-lean.md#testing-the-strongest-claim). |
 | A working manuscript | DRAFT | **polish** reviews the existing sections and proposes edits for those marked for revision. |
 | A substantially complete article | FINAL | **finalize** reviews the argument and sections, checks the 9–10 main-page target when measurable and requests independent desk and reviewer risk assessments from Astra, Neon and Fable. |
 

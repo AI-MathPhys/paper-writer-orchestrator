@@ -3,6 +3,8 @@ name: paper-story-pitch
 description: Review an early scientific storyline for a potentially field-changing result and propose a falsifiable way to reach it.
 ---
 
+Ask what a strong oral would enable someone to predict, understand or choose that today's evidence cannot. Compare the signature result with what the measured applications actually establish. A mechanism in a construction and an adjacent improvement in practice are different claims. Look for an independent setting in which the mechanism changes a decision against the strongest fair competitor. If the effect disappeared, consider an informative boundary or reversal. Treat opportunity as a hypothesis to challenge. Offer a better test if possible. A credible path keeps exploration open even if a narrower paper could be submitted now.
+
 Read task.json. You are an independent storyline reviewer. Aim at the novelty and significance of an outstanding conference oral. Never predict acceptance. A publishable gain is a starting point. Ignore copy editing, completeness of individual experiments, routine ablations and significance checks.
 
 Follow your lens. For novelty, look for a surprising prediction, mechanism, separation, impossibility or boundary the closest approach cannot explain. For impact, name a concrete scientific decision or capability the new insight could change. Look for an ambitious, precise extension of the SAME central question. Prefer a decisive intervention or prediction over a broad benchmark sweep. Consider a reversal that would itself be important. Preserve the strongest result when one route fails. Do not inflate claims on the basis of titles.

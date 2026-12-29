@@ -159,7 +159,7 @@ def main():
     execute.add_argument("--until-final",action="store_true",
                          help="Supervise a live CMP or ATMP paper until reviewed completion or sustained stagnation")
     execute.add_argument("--auto-research", action="store_true",
-                         help="Re-enter research after a scientific pivot using trusted studies")
+                         help="Test oral opportunities during autonomous exploration and reopen scientific pivots")
     execute.add_argument("--local-runners", action="store_true", help="Authorize registered research runners")
     execute.add_argument("--autonomous", action="store_true", help="Generate and test new numerical studies")
     loop = commands.add_parser("iterate", help="Reopen the latest paper pivot and test reviewer objections")
@@ -345,6 +345,8 @@ def main():
             check(not auto or (local != autonomous and opts.get("live")),
                   "Use --live and exactly one of --local-runners or --autonomous with --auto-research")
             check(not (local or autonomous) or auto or args.command == "iterate", "Choose iterate or --auto-research")
+            if auto and autonomous:
+                opts["pilot"] = True
             result = None if args.command == "iterate" else run(path, **opts)
             if result is None or (auto and result["verdict"] == "PIVOT_TO_RESEARCH" and result.get("cycle")):
                 settings = {k: opts[k] for k in ("rounds", "live", "retry", "codex_only", "allow_agy")}

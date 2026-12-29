@@ -184,7 +184,8 @@ class Integration(unittest.TestCase):
         def respond(role, folder, packet, provider, retry):
             if role == "branch":
                 return dict(exploration.fixture(role, packet), status="EXHAUSTED")
-            if role in ("questioner", "investigator", "synthesis", "explorer", "applications", "application-review"):
+            if role in ("questioner", "investigator", "synthesis", "explorer", "applications", "application-review",
+                        "oral-opportunity"):
                 return exploration.fixture(role, packet)
             idea = proposal(anchors=["joint"])
             if packet["round"] == 1:

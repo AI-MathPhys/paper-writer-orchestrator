@@ -1,5 +1,5 @@
 """The chair proposes. These rules determine what can advance."""
-from . import policy
+from . import opportunity, policy
 from .common import check, nonempty, strings
 from .agents import PANEL
 
@@ -57,7 +57,7 @@ def validate_proposal(proposal, previous):
 
 
 def decide(reviews, proposal, previous, current_hashes, cycle, mode, best, verified=False,
-           editorial=None):
+           editorial=None, *, prospect=None):
     proposal = validate_proposal(proposal, previous)
     reviews = {key: policy.filter_report(review) for key, review in reviews.items()}
     editorial = policy.previous_work({"editorial": editorial or {}})["editorial"]
@@ -77,6 +77,10 @@ def decide(reviews, proposal, previous, current_hashes, cycle, mode, best, verif
     if proposal["verdict"] == PIVOT and not pending:
         for index, item in enumerate(proposal["tasks"], 1):
             pending[f"{cycle}-chair-{index}"] = item
+    if opportunity.active(prospect):
+        next_test = opportunity.task(prospect)
+        if next_test not in pending.values():
+            pending[f"{cycle}-oral-1"] = next_test
 
     score = sum(r["score"] for r in reviews.values())
     regression = score < best.get("score", 0)
@@ -95,6 +99,9 @@ def decide(reviews, proposal, previous, current_hashes, cycle, mode, best, verif
     if proposal["verdict"] != ACCEPT:
         reasons.append("Chair requested research")
     tasks = proposal["tasks"] or list(pending.values())[:3] or reasons[:3]
+    if opportunity.active(prospect):
+        reasons.append("A feasible test could materially strengthen the central claim.")
+        tasks = list(dict.fromkeys([next_test, *tasks]))[:3]
     verdict = PIVOT if reasons else ACCEPT
     if editorial:
         reasons.append("Revise manuscript sections · " + ", ".join(editorial))
@@ -103,7 +110,7 @@ def decide(reviews, proposal, previous, current_hashes, cycle, mode, best, verif
     votes = {role: row["votes"] for role, row in {**reviews, "chair": proposal}.items()
              if mode == "live" and "votes" in row}
     return {"cycle": cycle, "mode": mode, "score": score, "regression": regression,
-            "votes": votes,
+            "votes": votes, "opportunity": prospect,
             "verdict": verdict, "reason": proposal["reason"],
             "guards": reasons, "tasks": tasks if reasons else [], "open": pending,
             "closed": closed, "hashes": current_hashes, "editorial": editorial or {}}

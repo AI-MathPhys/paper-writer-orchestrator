@@ -80,6 +80,31 @@ After the branches and their synthesis, the following calls challenge the propos
 
 These roles see the question, selected observations, limitations, titles and research history. Manuscript drafting, individual ablation reviews, figures and statistical reporting checks wait until consolidation. The early novelty assessment is provisional until the separate literature and scientific reviews.
 
+### Testing the strongest claim
+
+The [oral opportunity reviewer](../skills/paper-oral-opportunity/SKILL.md) asks what would change a decision, prediction or explanation enough to matter to the field. It compares the best theoretical or conceptual result with the evidence for that exact result. It considers a transfer, a mechanism or boundary, and a consequential application. It chooses one test within the working story or explains why the remaining ideas would not improve it.
+
+For example, a construction might show that optimizing two decisions together changes which measurement to buy. Two real applications might show that a cheaper measurement often suffices while never observing the joint advantage. A strong next test would fix the menu, prices and decision rules on development tasks, then compare on independent tasks against separately optimized choices with the best possible tie breaking. A robust null could locate a boundary on the theory. Selecting only favorable test tasks would invalidate the comparison.
+
+| Stage | How the assessment affects the workflow |
+|---|---|
+| Automatic live intake of a developed project | A promising research test can redirect consolidation, polishing or finalization to exploration. If the intake has no registered observations, the team plans the first measurement. Explicit editorial goals keep their scope. |
+| Exploration | Inspect `exploration/oral-opportunity.json` and `exploration/brief.md`. The selected extension can override a proposed stop or prevent a configured benchmark study from starting prematurely. It goes to the next research branches, application search and experiment planners. |
+| Full manuscript review | The chairs receive a separate assessment in `reviews/oral-opportunity.json`. An open test produces a scientific pivot even with three positive votes. It becomes the first task and a tracked objection. Imported reviews remain advisory. |
+
+The host checks the evidence identifiers and retains open opportunities across rounds. Resolving an archived comparison requires a new measurement in a directly relevant, accepted method and baseline pair, or a targeted pilot on the pinned table. Both positive and negative evidence can change the direction. The reviewer still has to judge scientific relevance. A different score, simulated result or rewrite cannot substitute for the missing comparison. The ordinary confirmation, application, formalization and review requirements remain in force.
+
+| Route | Next action |
+|---|---|
+| LEAD | Open the named observation already in the project. |
+| ANALYSIS | Attempt a construction, counterexample or sharper result before writing. |
+| SIMULATION | Test a mechanism in a controlled numerical pilot when authorized. |
+| TABLE | Use the supplied numeric table for a pilot when its schema supports the comparison. |
+| ARCHIVE | Pursue an existing data source through the application search. Keep access and preprocessing requirements visible. |
+| NONE | No further high-impact opportunity identified. The usual stop and drafting checks still apply. |
+
+With `run --live --allow-agy --auto-research --autonomous`, a pre-draft SIMULATION or TABLE pilot uses the [isolated numerical workflow](autonomous-experiments.md). Each exploration round can run at most one selected pilot. The next round reads its outcome and limitations. The protocol, program, implementation audit, frozen seed, raw rows and result stay under `exploration/pilots/`. An unchanged target with the same inputs reuses its checked records. Pilot values stay out of the manuscript evidence registry. Confirm the finding independently. With no executable study, the system preserves the exact comparison for the next round.
+
 ### When can exploration end?
 
 A proposed scientific stop requires agreement from both reviewers and the rescue author, no unresolved pitch and an explanation for every unused observation. A fresh Astra xhigh call tries to defeat the stop using a different approach. One credible counterproposal reopens exploration. The [host checks](../pwo/ambition.py) enforce these conditions and evidence keys. Human judgment is still needed to evaluate whether two proposed approaches differ scientifically and whether a causal argument is valid.

@@ -262,7 +262,7 @@ class Study(unittest.TestCase):
         advance = read(self.root / "exploration/latest.json")
         advance["verdict"] = "ADVANCE"
 
-        def adjudicate(root, cfg, mode, providers, prior, *args):
+        def adjudicate(root, cfg, mode, providers, prior, *args, **kwargs):
             return dict(advance, fingerprint=exploration.fingerprint(root, cfg, mode, prior))
 
         with patch("pwo.exploration.screen", side_effect=adjudicate), \

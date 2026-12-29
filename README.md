@@ -79,7 +79,8 @@ flowchart TD
   B0 --> AP[Three practical applications]
   AP --> AR[Review relevance and measured comparisons]
   AR --> X[Short argument and rival explanation]
-  X --> W[Independent novelty and impact pitches]
+  X --> O[Compare the signature claim with measured support]
+  O --> W[Independent novelty and impact pitches]
   W --> Y{Can a stronger result fit this story?}
   Y -->|Yes| T1[Open a measurement or attack the prediction]
   T1 --> A
@@ -91,7 +92,7 @@ flowchart TD
   C1 -->|No, strong supported case| AP1{Real-world evidence sufficient?}
   AP1 -->|No| Z
   AP1 -->|Yes| B{Confirmation complete for this question?}
-  Z -->|Configured study| P[Freeze evaluation plan and organize code]
+  Z -->|Confirmation gap only| P[Freeze evaluation plan and organize code]
   B -->|No| P
   P --> J1[Run matched benchmarks and ablations]
   J1 --> J2[Replay jobs and analyze independent units]
@@ -130,6 +131,10 @@ flowchart TD
 ```
 
 ## Decide whether to draft
+
+The ML workflow asks [what could turn the strongest claim into an oral-level result](docs/exploration-and-lean.md#testing-the-strongest-claim) during automatic intake of mature projects, each exploration round and full manuscript review. A feasible, consequential test of the same question takes priority over consolidation or polishing. Two useful applications can still leave the signature effect untested. Read `exploration/brief.md` for the best-supported claim, stronger prediction, fair comparison and result that would rule it out.
+
+Use `python -m pwo run local/pilot --live --allow-agy --auto-research --autonomous --rounds 3` to authorize bounded numerical pilots even before the first draft. An empirical question without the required archive stays open. Explicit requests for polishing or finalization retain their scope.
 
 A promising story leads to a [confirmation study](docs/consolidation.md). The team freezes a common protocol, organizes the code, runs the full benchmark grid and checks reproducibility. A weak result reopens exploration. A design flaw calls for repair. Even a supported result returns to the scientific panel before drafting.
 

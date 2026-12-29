@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess
 
-from . import agents, editorial, formal, manuscript, narrative, policy, team
+from . import agents, editorial, formal, manuscript, narrative, opportunity, policy, team
 from .common import check, clean_env, digest, manifest, read, write
 from .decision import audit, decide
 from .cycle import report
@@ -129,6 +129,7 @@ def review(config, root, snap, resume, story_only, routes, mode):
                              for key, row in sections.items()}}
     if mode == "live":
         context["risk"] = team.risk(snap, root, resume=resume)
+    context["opportunity"] = opportunity.manuscript(root, snap, mode)
     proposal = (team.consult("chair", snap, context, root, resume=resume) if mode == "live"
                 else agents.ask("chair", snap, context, routes["chair"]))
     write(root / "reviews/chair.json", proposal)
@@ -142,7 +143,7 @@ def review(config, root, snap, resume, story_only, routes, mode):
     layout = read(snap / "sources.json")["layout"]
     policy.apply_layout_edits(edits, layout)
     decision = decide(reviews, proposal, {}, manifest(snap), "import", mode, {},
-                      verified=False, editorial=edits)
+                      verified=False, editorial=edits, prospect=context["opportunity"])
     if (snap / "formal/coverage.json").exists():
         formal.guard(decision, read(snap / "formal/coverage.json"))
     decision["guards"] = ["Imported citations require independent verification"

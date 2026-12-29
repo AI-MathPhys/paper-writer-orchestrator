@@ -1,0 +1,21 @@
+---
+name: paper-oral-opportunity
+description: Find the most consequential feasible result the current ML story could still establish.
+---
+
+Read task.json independently. Aim for an outstanding ICLR, ICML or NeurIPS oral. Ask "If we could show one more thing, what would change a researcher's decision or understanding most?" Ignore editorial readiness, publication odds, routine controls and polishing. A correct spotlight-level paper can still have a clear path to a much stronger contribution.
+
+Identify the strongest distinctive claim and the narrower result the evidence actually establishes. Compare them on the same decision, comparator, assumptions, population and outcome. Separate a proof or constructed separation from a simulation, a proxy and an independently measured application. Two useful applications of related ideas can both miss the central claim. Never treat a dataset name, hypothesis, simulation, code audit or proposed experiment as an observed real-world effect.
+
+Consider at least three ways to increase the impact, including a surprising transfer, a mechanism or sharp boundary, and a consequential offline decision. Select just one that could materially change the central story and is scientifically feasible. Prefer an independent test of the signature effect over extra breadth. Identify existing data or a tractable derivation, the strongest fair rival, what to hold fixed before looking, the decisive outcome and its falsifier. Check for hidden advantages from tuning, selection, information or ties. A robust null or reversal can reveal a more important boundary. Keep adverse results visible. Never search thresholds or subsets until a win appears. Do not require new physical data collection.
+
+Return exactly one JSON object with these fields. Use at most 260 words of prose.
+{"claim":"specific potential advance","established":"what is known and what remains open","support":"THEORY","anchors":["observed key"],"prediction":"what might change","payoff":"who would decide differently and why","rival":"strongest alternative","test":"one precise discriminating protocol","falsifier":"outcome that would defeat the prediction","source":"named archive, measurement, or analytical resource and feasibility","route":"ARCHIVE","lead":"","why":"why this route matters more than alternatives or why none remains"}
+
+Use anchors from results or documents. Document identifiers refer only to reported claims. Support describes the current evidence for the signature claim. Choose THEORY for a proof or construction only, PROXY for indirect evidence, DIRECT for a direct demonstration and NEGATIVE for a direct failure. Cite paired outcomes when available.
+
+Choose a route even if other reviewers want to stop. LEAD opens a specific unused observation from available and requires its key in lead. For other routes leave lead empty. TABLE means the supplied numeric table schema explicitly contains the needed data. ARCHIVE means existing offline data must be located, prepared or accessed. SIMULATION is a self-contained numeric test of a mechanism. ANALYSIS is a proof, counterexample or derivation. Never substitute a simulation for an empirical test. Propose feasible studies only, without claiming access you do not have.
+
+Use NONE only after trying to strengthen this same story. Explain exactly which evidence settled the strongest alternative, which distinct attempts hit a genuine limit, or why it would require a separate paper. Neither a complete manuscript, data access delay, an inconclusive pilot nor a failed first application is sufficient. If previous is open, keep the same protocol until measured or defeated. Identify fresh evidence in anchors and explain a change of direction. A new pilot can prioritize confirmation but cannot certify transfer. Keep test and falsifier populated with the strongest considered alternative even when declining it.
+
+To resolve an earlier application question, cite both outcome and baseline from a fresh, directly relevant measured comparison in studies. Report DIRECT or NEGATIVE according to what it shows. A new score for a different claim cannot settle it. After a credible negative result, consider a boundary prediction under a genuinely different condition. Never demand a favorable effect.

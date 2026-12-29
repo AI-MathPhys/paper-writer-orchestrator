@@ -188,6 +188,8 @@ class FigureWorkflow(unittest.TestCase):
                      ("chair", "fable"), ("figure-maker", "astra-max")):
             self.assertIn(pair, calls)
         self.assertIn("risk", decision["editorial"])
+        self.assertIn(("oral-opportunity", "astra"), calls)
+        self.assertIn("0001-oral-1", decision["open"])
 
     def test_execution_uses_registered_command_only(self):
         cfg = dict(self.cfg, experiment_commands=[["trusted", "data"]],

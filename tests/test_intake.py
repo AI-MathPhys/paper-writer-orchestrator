@@ -245,6 +245,9 @@ The figure.
         self.calls.append((role, provider))
         if role == "intake":
             return intake._local(task)
+        if role == "oral-opportunity":
+            from pwo import demo
+            return dict(demo.reply(role), route="NONE", anchors=[next(iter(task["results"]))])
         if role in ("experiment-plan", "engineer"):
             return dict(plan="Evaluate an existing benchmark.", gaps=[])
         if role == "benchmark-code":
@@ -300,6 +303,19 @@ The figure.
         self.assertIn(("benchmark-code", "neon"), self.calls)
         self.assertFalse((self.root / "exploration").exists())
         self.assertFalse((self.root / "cycles").exists())
+
+    def test_auto_intake_reopens_a_mature_project_with_a_feasible_extension(self):
+        from pwo import demo
+        self.calls = []
+        idea = demo.reply("oral-opportunity")
+        with patch("pwo.opportunity.standalone", return_value=idea), \
+                patch("pwo.cycle.run", return_value=dict(verdict="EXPLORE")) as run:
+            result = self.live(sources=[self.source("scores.csv", CSV)])
+        self.assertEqual(result["recommended"], "CONSOLIDATE")
+        self.assertEqual(result["route"], "EXPLORE")
+        self.assertEqual(result["test"], idea["test"])
+        self.assertTrue(run.call_args.kwargs["explore_only"])
+        self.assertEqual(read(self.root / "project.json")["exploration"]["opportunity"], idea)
 
     def test_polish_and_finalize_are_distinct_and_never_restart_research(self):
         self.calls = []

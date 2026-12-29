@@ -7,7 +7,7 @@ import subprocess
 from . import agents, consolidation, demo, editorial, evidence, exploration, figures, formal, narrative, paper, policy, team
 from .common import Stop, check, clean_env, git, manifest, nonempty, read, strings, write
 from .decision import audit, decide
-from . import displays as display_review, layout as page_review, lengths, provenance
+from . import displays as display_review, layout as page_review, lengths, opportunity, provenance
 
 SAMPLE = Path(__file__).resolve().parents[1] / "examples/commuting"
 
@@ -74,13 +74,14 @@ def report(decision):
     if decision["editorial"]:
         lines += ["", "## Manuscript edits", ""]
         lines.extend(f"- {key}" for key in decision["editorial"])
+    lines.extend(opportunity.report(decision.get("opportunity")))
     return "\n".join(lines) + "\n"
 
 
 def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
         refresh=False, discover=False, experiments=False, review_only=False, resume=False,
         explore_only=False, full=False, rounds=3, applications_only=False,
-        consolidate_only=False, batch_size=None):
+        consolidate_only=False, batch_size=None, pilot=False):
     root = root.resolve()
     with lock(root):
         config = read(root / "project.json")
@@ -90,6 +91,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
         previous = policy.previous_work(state.get("last", {}))
         best = state.get("best", {})
         mode = ("codex-only" if codex_only else "live") if live else "fixture"
+        check(not pilot or live, "Autonomous research requires a live run")
         check(mode != "fixture" or not (experiments or refresh or discover or codex_only),
               "Use --live for external actions")
         if not live:
@@ -128,6 +130,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                          transfer="astra" if codex_only else "neon",
                          impact="astra" if codex_only else "neon", triage=routes["triage"])
             light.update({"applications": routes["storyline"], "application-review": light["impact"]})
+            light[opportunity.ROLE] = routes[opportunity.ROLE]
             if applications_only:
                 light = {k: light[k] for k in ("applications", "application-review")}
             if live:
@@ -142,6 +145,8 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 current = manifest(root / "inputs")
                 prior_open = dict(tasks=previous["tasks"][:3],
                                   unchanged=bool(before) and all(current.get(k) == v for k, v in before.items()))
+                if opportunity.active(previous.get("opportunity")):
+                    prior_open.update(opportunity=previous["opportunity"], cycle=previous["cycle"])
             if reopened:
                 prior_open["research"] = {k: reopened[k] for k in ("measurements", "question", "tasks")}
                 prior_open["unchanged"] = previous.get("hashes", {}).get("evidence/raw/review-tests.json") == (
@@ -169,8 +174,11 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                     screened = seed(root, config, mode)
                 check(screened, "Run exploration with current evidence and the same providers first")
             else:
-                screened = exploration.screen(root, config, mode, light, prior_open, rounds, retry, applications_only)
+                screened = exploration.screen(root, config, mode, light, prior_open, rounds, retry, applications_only,
+                                              pilot=pilot)
             if applications_only or explore_only:
+                return screened
+            if opportunity.active(screened.get("opportunity")):
                 return screened
             if not consolidate_only and screened["verdict"] != "ADVANCE" and not (
                     screened["verdict"] == "NEEDS_EVIDENCE" and "consolidation" in config and not confirmation):
@@ -417,7 +425,9 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
             write(folder / "proof-ledger.json", reviews["theory"]["proofs"])
             write(folder / "citation-audit.json", reviews["novelty"]["citations"])
             risk = team.risk(snapshot, folder, retry, resume) if mode == "live" else None
-            proposal = ask("chair", {"risk": risk, "reports": reviews, "editorial": sections, "alignment": alignment,
+            prospect = opportunity.manuscript(folder, snapshot, mode, retry)
+            proposal = ask("chair", {"risk": risk, "opportunity": prospect, "reports": reviews,
+                                     "editorial": sections, "alignment": alignment,
                                      "review_warning": editorial.review_warning(sections),
                                      "previous": previous, "sha256": hashes})
             changes = editorial.summarize(folder, sections, proposal["coherence"], mode)
@@ -432,7 +442,8 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
             if alignment["edits"]:
                 changes["alignment"] = alignment["edits"]
             check(hashes == manifest(snapshot), "Candidate changed during review")
-            decision = decide(reviews, proposal, previous, hashes, cycle, mode, best, refresh, changes)
+            decision = decide(reviews, proposal, previous, hashes, cycle, mode, best, refresh, changes,
+                              prospect=prospect)
             if (snapshot / "formal/coverage.json").exists():
                 ledger = read(snapshot / "formal/coverage.json")
                 if ledger["source_sha256"]:

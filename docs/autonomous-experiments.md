@@ -1,6 +1,8 @@
-# Autonomous experiments after scientific review
+# Autonomous experiments during exploration and after scientific review
 
-When the scientific decision is `PIVOT_TO_RESEARCH`, the planner can invent a new computational test, a second agent can implement it and fresh reviewers can challenge both the implementation and the scientific conclusion. You can start with no study catalogue. Previously verified measurements from registered studies on the same paper inform the new designs.
+Before the first draft, the [oral opportunity reviewer](exploration-and-lean.md#testing-the-strongest-claim) can select a numerical pilot that tests the strongest unproven claim. The same planner, implementation agent, isolated runtime and code audit also support new experiments after a `PIVOT_TO_RESEARCH` decision. You can start with no study catalogue. Previously verified measurements from registered studies on the same paper inform the new designs.
+
+Early pilots stay under `exploration/pilots/`. Each selected test gets a frozen protocol and seed. The next round reads the measured outcome and limitations, including negative findings. Pilot results inform the research direction and require independent confirmation before they can support the paper. When the open question calls for archived observations and no numeric table is available after a pivot, the host records `research/automatic/evidence-request.json` and retains the question for further work. Synthetic results cannot answer a request for real data.
 
 ## Start a campaign
 

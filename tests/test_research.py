@@ -56,7 +56,7 @@ class Research(unittest.TestCase):
             result = run(self.root, live=True, allow_agy=True, rounds=5)
             self.assertEqual(result["verdict"], "NEEDS_EVIDENCE")
             self.assertEqual(result, run(self.root, live=True, allow_agy=True))
-            panel = ["explorer", "story-pitch", "story-pitch", "triage"]
+            panel = ["explorer", "oral-opportunity", "story-pitch", "story-pitch", "triage"]
             for turn in range(5):
                 self.assertCountEqual(roles[:4], ["branch"] * 3 + ["questioner"])
                 after = ["investigator", "synthesis", "applications", "application-review"]
@@ -90,7 +90,7 @@ class Research(unittest.TestCase):
                                           dict.fromkeys(("explorer", "novelty", "impact", "triage", "probe",
                                                          "mechanism", "rival", "transfer", "synthesis",
                                                          "applications", "application-review", "questioner",
-                                                         "investigator"), "codex"),
+                                                         "investigator", "oral-opportunity"), "codex"),
                                           {"unchanged": True, "tasks": ["Study relocation"]}, rounds=5)
         self.assertEqual(screened["verdict"], "NEEDS_EVIDENCE")
         self.assertIn("open blockers", " ".join(screened["guards"]))

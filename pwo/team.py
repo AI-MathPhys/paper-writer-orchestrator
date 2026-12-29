@@ -16,7 +16,7 @@ ROUTES.update(outline="astra", writer=WRITERS,
               math="astra-math", experimenter="neon", formalizer="fable",
               explorer="astra", triage="fable", intake="astra", polish="neon", **{
                   "figure-director": "astra", "figure-maker": "astra-max", "figure-reviewer": "astra",
-                  "benchmark-code": "neon"})
+                  "benchmark-code": "neon", "oral-opportunity": "astra"})
 
 
 def schedule(reduced=False):

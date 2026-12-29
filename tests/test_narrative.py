@@ -231,6 +231,9 @@ class Narrative(unittest.TestCase):
             for role in (*agents.PANEL, "chair"):
                 self.assertEqual(roles.count(role), 1 if reduced else 3)
             self.assertEqual(roles.count("risk"), 0 if reduced else 3)
+            self.assertEqual(roles.count("oral-opportunity"), 1)
+            self.assertEqual(read(self.root / "reviews/oral-opportunity.json")["route"], "ARCHIVE")
+            self.assertIn("import-oral-1", read(self.root / "decision.json")["open"])
             if not reduced:
                 votes = read(self.root / "decision.json")["votes"]
                 self.assertEqual(set(votes["chair"]), {"astra", "neon", "fable"})

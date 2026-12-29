@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from pwo import automatic, decision, research, numerics, evidence
+from pwo import automatic, cycle, decision, demo, exploration, opportunity, research, numerics, evidence
 from pwo.common import Stop, git, manifest, read, write, digest
 from pwo.cycle import commit, initialize
 
@@ -112,6 +112,64 @@ class Automatic(unittest.TestCase):
 
     def go(self, rounds=1):
         return automatic.iterate(self.root, live=True, codex_only=True, rounds=rounds)
+
+    def test_archive_never_falls_back_to_an_unrelated_simulation(self):
+        self.parent.update(opportunity=demo.reply(opportunity.ROLE))
+        with patch("pwo.research._parent", return_value=self.parent):
+            result = self.go()
+        self.assertEqual(result["verdict"], "NEEDS_EVIDENCE")
+        self.assertEqual(self.calls, [])
+        self.assertIn("archived", result["reason"])
+
+    def test_autonomous_pre_draft_pilot_is_reviewed_and_reused(self):
+        root = self.root.parent / "undrafted"
+        initialize(root)
+        prospect = dict(demo.reply(opportunity.ROLE), route="SIMULATION")
+        received = []
+        def ask(role, folder, task, provider, retry):
+            if role == opportunity.ROLE:
+                received.append(task.get("pilot"))
+                return prospect
+            if role == "study-design":
+                self.assertEqual(task["opportunity"], prospect)
+                return dict(self.ask(role, folder, task, provider, retry), addresses=["oral"])
+            if role in ("study-code", "study-audit", "research-review"):
+                return self.ask(role, folder, task, provider, retry)
+            return exploration.fixture(role, task)
+        with patch("pwo.agents.ask", side_effect=ask):
+            options = dict(live=True, codex_only=True, pilot=True, rounds=1)
+            first = cycle.run(root, **options)
+            self.assertEqual(first["verdict"], "EXPLORE")
+            self.assertEqual(first["pilot"]["outcome"], "REFUTED")
+            self.assertEqual(first["pilot"]["result"]["metrics"]["gap"], 2)
+            self.assertFalse((root/"cycles").exists())
+            with patch("pwo.numerics.execute", side_effect=AssertionError):
+                second = cycle.run(root, **options)
+                self.assertEqual(received, [None, first["pilot"]])
+                self.assertEqual(first["pilot"], second["pilot"])
+                rows = next((root/"exploration").glob("pilots/*/rows.json"))
+                write(rows, [])
+                with self.assertRaisesRegex(Stop, "pilot drift"):
+                    cycle.run(root, **options)
+
+    def test_table_pilot_uses_pinned_observations_and_checks_access(self):
+        prospect = dict(demo.reply(opportunity.ROLE), route="TABLE")
+        packet = dict(results={"joint": 1}, question="Test the gap", limitations=["Pilot"])
+        folder = self.root / "exploration"
+        with self.assertRaisesRegex(Stop, "pinned"):
+            automatic.early_study(folder, "a", packet, prospect, None, None, True, False)
+        self.assertFalse(self.calls)
+        write(self.root / "study-data.json", [[7]])
+        write(self.root / "autonomy.json", dict(data_description="Test offset",
+              data_sha256=digest(self.root / "study-data.json")))
+        options, data = automatic.study_data(self.root)
+        self.parent["open"] = {"oral": prospect["test"]}
+        summary = automatic.early_study(folder, "a", packet, prospect, options["data_description"],
+                                        data, True, False)
+        self.assertEqual(summary["result"]["metrics"]["gap"], 7)
+        write(self.root / "study-data.json", [[8]])
+        with self.assertRaisesRegex(Stop, "pinned"):
+            automatic.study_data(self.root)
 
     def folder(self, status):
         return self.root/"research/automatic"/status["campaign"]/"001"

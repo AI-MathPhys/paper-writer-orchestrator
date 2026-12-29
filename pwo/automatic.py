@@ -4,7 +4,7 @@ import math
 import re
 import secrets
 
-from . import agents, applications, decision, evidence, exploration, research, team
+from . import agents, applications, decision, evidence, exploration, opportunity, research, team
 from .common import Stop, check, digest, manifest, nonempty, read, slug, strings, write
 from .cycle import lock
 
@@ -34,7 +34,7 @@ def _runtime(folder, packet):
     return packet
 
 
-def _settings(root, parent, mode, base):
+def study_data(root):
     settings = read(root / "autonomy.json") if (root / "autonomy.json").is_file() else {}
     check(settings.keys() <= {"brief", "data_description", "data_sha256"}, "Unknown autonomy options")
     data = None
@@ -50,6 +50,11 @@ def _settings(root, parent, mode, base):
               "Expected a finite rectangular numeric table")
     else:
         check("data_description" not in settings, "Pin the described table")
+    return settings, data
+
+
+def _settings(root, parent, mode, base):
+    settings, data = study_data(root)
     project = read(root / "project.json")
     prior = []
     if base:
@@ -61,6 +66,9 @@ def _settings(root, parent, mode, base):
                    objectives=settings.get("brief", ""), objections=parent["open"],
                    tasks=base["tasks"] if base else parent["tasks"], preceding_studies=prior,
                    data_schema=settings.get("data_description"), limitations=project.get("limitations", []))
+    if opportunity.active(parent.get("opportunity")):
+        context["opportunity"] = parent["opportunity"]
+        context["tasks"] = list(dict.fromkeys([opportunity.task(parent["opportunity"]), *context["tasks"]]))
     version = exploration._hash([parent, mode, base and base["campaign"], settings, context, agents.MODELS,
                                  *(manifest(agents.SKILLS / ("paper-" + r)) for r in agents.AUTOMATIC),
                                  digest(agents.SKILLS / "research-data.md"), digest(agents.SKILLS / "paper-scope.md")])
@@ -222,6 +230,46 @@ def _study(folder, context, data, reduced, retry):
     return dict(study, review=review, receipt=digest(folder / "result.json"))
 
 
+def verified_pilot(folder, identity):
+    receipt = folder / "pilot-summary.json"
+    saved = read(receipt)
+    files = manifest(folder)
+    files.pop(receipt.name)
+    check(saved["identity"] == identity and saved["files"] == files and
+          saved["hash"] == exploration._hash(saved["summary"]), "Exploratory pilot drift")
+    return saved["summary"]
+
+
+def early_study(exploration_folder, fingerprint, packet, target, schema, data, reduced, retry):
+    """Run an authorized pilot without inventing a manuscript, decision or confirmed result."""
+    check(target["route"] in ("SIMULATION", "TABLE"), "Expected a numerical opportunity")
+    if target["route"] == "SIMULATION":
+        schema, data = None, None
+    else:
+        check(data is not None and schema, "A real application needs a pinned table")
+    identity = exploration._hash([fingerprint, target["route"], target["test"].strip().casefold(),
+                                  exploration._hash(data), reduced])
+    folder = exploration_folder / "pilots" / identity[:16]
+    receipt = folder / "pilot-summary.json"
+    if receipt.exists():
+        return verified_pilot(folder, identity)
+    test = opportunity.task(target)
+    context = dict(question=packet["question"], objectives=target["prediction"], opportunity=target,
+                   objections={"oral": test}, tasks=[test], limitations=packet["limitations"],
+                   data_schema=schema, preceding_studies=[], observations=packet["results"],
+                   breadth=_breadth([]), breadth_policy=_contract(folder)["breadth"])
+    record = _study(folder, context, data, reduced, retry)
+    plan = record["plan"]
+    summary = dict(identity=identity, test=target["test"], route=target["route"], protocol=plan["protocol"],
+                   prediction=plan["prediction"], falsifier=plan["falsifier"], labels=record["labels"],
+                   result=record["result"], outcome=record["review"]["outcome"],
+                   limitation=record["review"]["limitation"], receipt=record["receipt"],
+                   scope="Exploratory only. Confirm independently before making a manuscript claim.")
+    write(receipt, dict(identity=identity, files=manifest(folder), summary=summary,
+                        hash=exploration._hash(summary)))
+    return summary
+
+
 def _design_history(log):
     """Retain the latest protocols, all observations and all contrary interpretations."""
     history = []
@@ -273,6 +321,8 @@ def _judge(folder, context, rounds, reduced, retry):
         packet = dict(question=context["question"], objections=context["objections"], lens=lens,
                       prior=context["preceding_studies"], experiments=experiments,
                       anchors="Cite only keys prefixed auto and the study number, e.g. auto1_name.")
+        if context.get("opportunity"):
+            packet["opportunity"] = context["opportunity"]
         if "breadth" in context:
             packet.update(breadth=_breadth(rounds), breadth_policy=context["breadth_policy"])
         if compact:
@@ -349,6 +399,13 @@ def iterate(root, *, live, codex_only=False, allow_agy=False, rounds=3, retry=Fa
               "Expected a scientific pivot in the same profile with open objections")
         base = research.registered_handoff(root, parent, mode)
         path, context, data = _settings(root, parent, mode, base)
+        if context.get("opportunity", {}).get("route") in ("TABLE", "ARCHIVE") and data is None:
+            reason = "The decisive comparison needs archived observations. A simulation cannot settle it."
+            status = dict(tag="automatic", mode=mode, cycle=parent["cycle"], verdict="NEEDS_EVIDENCE",
+                          reason=reason, tasks=context["tasks"], opportunity=context["opportunity"])
+            write(path.parent / "evidence-request.json", status)
+            write(path.parent / "report.md", reason + "\n" + "\n".join(opportunity.report(status["opportunity"])))
+            return status
         previous = _resume(path, parent, mode)
         if previous and previous["oral_signal"]:
             return previous

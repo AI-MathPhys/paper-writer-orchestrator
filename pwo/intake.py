@@ -5,7 +5,7 @@ import tempfile
 
 from . import agents, ambition, cycle, embedded, evidence, exploration, ingest, intake_review, policy, team
 from .common import check, digest, manifest, nonempty, read, strings, write
-from . import prior as background_notes
+from . import opportunity, prior as background_notes
 
 STAGES = ("IDEA", "PROPOSAL", "PILOT", "STUDY", "DRAFT", "FINAL")
 ROUTES = ("PLAN", "EXPLORE", "CONSOLIDATE", "POLISH", "FINALIZE")
@@ -153,6 +153,8 @@ def _configure(root, index, row, packet):
                lean=read(cycle.SAMPLE / "project.json")["lean"])
     if doc and (root / "inputs" / doc["file"]).stat().st_size <= 150000:
         cfg["exploration"]["manuscript"] = doc["file"]
+    if opportunity.active(row.get("opportunity")):
+        cfg["exploration"]["opportunity"] = row["opportunity"]
     for key in ("author_instructions","prior_work","notes_coverage"):
         if key in packet:
             cfg[key] = packet[key]
@@ -170,6 +172,7 @@ def _report(root, row, mode, actions):
              "", "## First action", "", FIRST_ACTION[row["route"]], ""]
     if mode != "local" and row["route"] != "NEEDS_MANUSCRIPT":
         lines += ["## Proposed scientific check", "", row["test"], ""]
+    lines.extend(opportunity.report(row.get("opportunity")))
     lines += ["Completed · " + ", ".join(actions), ""]
     links = {"plan.md": "Research plan", "editorial/index.md": "Section feedback",
              "narrative/index.md": "Reader simulation", "reviewed-sections.md": "Edited text",
@@ -273,7 +276,7 @@ def start(root, *, sources=(), idea="", goal=None, live=False, codex_only=False,
         packet = _packet(root, index, goal)
         packet.update(background_notes.context(root,index,live,
                       {k:v.get("excerpt","") for k,v in packet["artifacts"].items()},share=share_notes))
-        identity = exploration._hash([mode, packet, digest(agents.SKILLS / "paper-intake/SKILL.md"),
+        identity = exploration._hash([mode, packet, opportunity.version(), digest(agents.SKILLS / "paper-intake/SKILL.md"),
                                       digest(agents.SKILLS / "paper-scope.md"), agents.MODELS])
         saved = folder / "assessment.json"
         if saved.exists() and read(saved)["identity"] == identity:
@@ -285,6 +288,15 @@ def start(root, *, sources=(), idea="", goal=None, live=False, codex_only=False,
             else:
                 reply = _local(packet)
         row = decide(packet, reply)
+        if live and goal == "auto" and row["route"] in ("CONSOLIDATE", "POLISH", "FINALIZE"):
+            task = dict(stage="intake", question=row["question"], claim=row["thesis"],
+                        results=packet["measurements"], limitations=row["gaps"],
+                        documents={k: v["excerpt"] for k, v in packet["artifacts"].items() if v.get("excerpt")})
+            prospect = row["opportunity"] = opportunity.standalone(folder, folder, task, mode)
+            if opportunity.active(prospect):
+                row.update(route="EXPLORE" if row["anchors"] else "PLAN", test=prospect["test"],
+                           reversal=prospect["falsifier"])
+                row["guards"].append("A feasible extension could change the main conclusion. " + prospect["why"])
         write(saved, dict(identity=identity, reply=reply))
         if live and not any((root / name).exists() for name in ("exploration", "consolidation", "cycles")):
             _configure(root, index, row, packet)

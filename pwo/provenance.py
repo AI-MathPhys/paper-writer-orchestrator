@@ -20,7 +20,7 @@ GROUPS = {
     "Computational proposals": "experiment experimenter benchmark-code",
     "Manuscript preparation": "outline introduction mathematics conclusion abstract appendix write writer polish layout-writer",
     "Figure preparation": "director figure figure-director figure-maker display-director display-maker",
-    "Scientific assessment": "evidence-audit",
+    "Scientific assessment": "evidence-audit oral-opportunity",
     "Automated scientific review": "audit theory empirical novelty chair risk",
     "Editorial and visual review": "review alignment reader figure-review section figure-reviewer balance layout display-reviewer",
     "Formalization assistance": "architect formalizer debugger equivalence",

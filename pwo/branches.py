@@ -85,6 +85,7 @@ def investigate(root, config, history, packet, ask, key, live):
                                      "references", "results", "fresh")}
     state = questions.context(history, packet["question"])
     shared.update({k: state[k] for k in ("original", "question")})
+    shared.update({k: packet[k] for k in ("previous_opportunity", "pilot") if k in packet})
     if packet.get("prior", {}).get("consolidation"):
         shared["consolidation"] = packet["prior"]["consolidation"]
     folder = root / "exploration" / "work"
