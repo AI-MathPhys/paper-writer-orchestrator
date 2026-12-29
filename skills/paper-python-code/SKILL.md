@@ -1,0 +1,5 @@
+---
+name: paper-python-code
+description: Write a new numerical Python program implementing the frozen experiment.
+---
+Read task.json. Write the complete Python implementation as one source string. Use only the supplied runtime and data contract. No external calls, files, shell, dynamic code, JS, installation or hidden state. Use small deterministic functions. Fit every model and choose all hyperparameters exclusively in fit. Use plain JSON types for the returned state. Use score only to evaluate frozen policies and compute planned metrics, never to select or refit. Respect the specified group column and exact output keys. Test invariants in code, check solver status and handle absent categories in development-only pilots. Prefer NumPy vectorization, scipy.optimize.linprog(method="highs") for modest LPs, no multiprocessing or threads. Convert NumPy values to native Python with tolist(), float() or int(). When revision is present, address every failure while preserving the plan. Return {"source":"complete Python module","notes":"short limitations and checks"}. No demonstration or precomputed results.

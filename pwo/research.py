@@ -285,8 +285,9 @@ def _extend(root, campaign, parent, mode, registry, entries):
 
 
 def handoff(root, parent, mode):
-    from . import automatic
-    return automatic.handoff(root, parent, mode, registered_handoff(root, parent, mode))
+    from . import automatic, python_research
+    base = automatic.handoff(root, parent, mode, registered_handoff(root, parent, mode))
+    return python_research.handoff(root, parent, mode, base)
 
 
 def registered_handoff(root, parent, mode):
@@ -330,7 +331,26 @@ def registered_handoff(root, parent, mode):
                 question=status["question"], tasks=status["tasks"], campaign=version)
 
 
-def iterate(root, *, live, local_runners, codex_only=False, allow_agy=False, rounds=3, retry=False):
+def iterate(root, *, live, local_runners, codex_only=False, allow_agy=False, rounds=3, retry=False,
+            registered_only=False):
+    """Exhaust the trusted catalogue before asking the team to implement new experiments."""
+    consumed = []
+    status = _registered(root, live=live, local_runners=local_runners, codex_only=codex_only,
+                         allow_agy=allow_agy, rounds=rounds, retry=retry, consumed=consumed)
+    if registered_only or codex_only or status["verdict"] != "NEEDS_RUNNER":
+        return status
+    remaining = rounds - len(consumed)
+    if not remaining:
+        return dict(status, verdict="EXPLORE", reason="Round budget reached. Resume for a new Python study.")
+    from . import python_research
+    print("Catalogue exhausted. Continuing with review-driven Python research.", flush=True)
+    result = python_research.iterate(root, live=live, allow_agy=allow_agy, rounds=remaining, retry=retry)
+    if result["verdict"] == "NEEDS_EVIDENCE":
+        return dict(status, **result)
+    return result
+
+
+def _registered(root, *, live, local_runners, codex_only, allow_agy, rounds, retry, consumed):
     """One invocation runs at most 'rounds' new experiments. Reuse completed work on restart."""
     root = root.resolve()
     check(live and local_runners, "Use --live --local-runners for trusted registered studies")
@@ -399,6 +419,8 @@ def iterate(root, *, live, local_runners, codex_only=False, allow_agy=False, rou
             spec = entries[key]
             print(f"[{root.name}/research {index}] {key}" + ("" if fresh else " (verified cache)"), flush=True)
             result = _measure(root, folder, key, spec, timeout)
+            if fresh:
+                consumed.append(key)
             remaining -= int(fresh)
             targets = {k: parent["open"][k] for k in spec["addresses"] if k in parent["open"]}
             study = dict(plan=plan, addresses=list(targets), protocol=spec["protocol"],

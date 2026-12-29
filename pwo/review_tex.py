@@ -62,8 +62,8 @@ def imported_parent(work):
     return policy.previous_work(original)
 
 
-def continue_research(config, root, *, local_runners, rounds, codex_only, allow_agy):
-    from . import automatic, research
+def continue_research(config, root, *, local_runners, rounds, codex_only, allow_agy, registered_only=False):
+    from . import automatic, python_research, research
     work = root / "research-workspace"
     check(work.resolve() == work, "Expected a separate local research workspace")
     with exclusive(root):
@@ -91,13 +91,18 @@ def continue_research(config, root, *, local_runners, rounds, codex_only, allow_
         write(record, dict(link, verdict="EXPLORING"))
         try:
             if local_runners:
-                status = research.iterate(work, local_runners=True, **opts)
+                status = research.iterate(work, local_runners=True, registered_only=registered_only, **opts)
+            elif (work / python_research.CONFIG).exists():
+                status = python_research.iterate(work, **opts)
             else:
                 status = automatic.iterate(work, **opts)
         except (Exception, KeyboardInterrupt):
             write(record, dict(link, verdict="INTERRUPTED", reason="Resume the verified research run."))
             raise
-        folder = work / ("research" if local_runners else "research/automatic")
+        link["backend"] = status["tag"]
+        folder = work / "research"
+        if status["tag"] in ("python", "automatic"):
+            folder /= status["tag"]
         path = folder / "report.md"
         write(record, dict(link, verdict=status["verdict"], reason=status["reason"],
                            campaign=status.get("campaign"), report=path.relative_to(root).as_posix()))
@@ -106,7 +111,7 @@ def continue_research(config, root, *, local_runners, rounds, codex_only, allow_
 
 
 def run(config, root, *, live=False, resume=False, story_only=False, codex_only=False, allow_agy=False,
-        local_runners=False, rounds=3, stop_after_review=False):
+        local_runners=False, rounds=3, stop_after_review=False, registered_only=False):
     config, root = config.resolve(), root.resolve()
     check(resume or not root.exists(), "Use a new output directory or --resume")
     if not resume:
@@ -138,7 +143,7 @@ def run(config, root, *, live=False, resume=False, story_only=False, codex_only=
             print("No scientific objection to test. Resolve the review guards.")
             return
         return continue_research(config, root, local_runners=local_runners, rounds=rounds,
-                                 codex_only=codex_only, allow_agy=allow_agy)
+                                 codex_only=codex_only, allow_agy=allow_agy, registered_only=registered_only)
 
 
 def _live(config, root, snap, resume, story_only, codex_only, allow_agy):

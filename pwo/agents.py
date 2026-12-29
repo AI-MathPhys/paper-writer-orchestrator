@@ -17,13 +17,14 @@ SKILLS = Path(__file__).resolve().parents[1] / "skills"
 PANEL = ("novelty", "theory", "empirical")
 ROLES = ("engineer", "outline", "literature", "writer", *PANEL, "chair")
 AUTOMATIC = ("study-design", "study-code", "study-audit")
-FOCUSED = (*AUTOMATIC, "oral-opportunity", "prior-work", "study-correction", "research-plan", "research-review", "research-panel",
+PYTHON = ("python-design", "python-code", "python-audit")
+FOCUSED = (*AUTOMATIC, *PYTHON, "oral-opportunity", "prior-work", "study-correction", "research-plan", "research-review", "research-panel",
            "section", "reader", "alignment", "explorer", "story-pitch", "story-probe", "triage", "formalizer",
            "figure-director", "figure-maker", "figure-reviewer", "experimenter", "experiment-plan",
            "risk", "math", "branch", "synthesis", "applications", "application-review",
            "questioner", "investigator", "benchmark-code", "confirmation-review", "intake", "polish",
            "layout", "layout-writer", "display-director", "display-maker", "display-reviewer")
-RESEARCH = {*AUTOMATIC, "oral-opportunity", "study-correction", "research-plan", "research-review", "research-panel",
+RESEARCH = {*AUTOMATIC, *PYTHON, "oral-opportunity", "study-correction", "research-plan", "research-review", "research-panel",
             "applications", "application-review", "branch", "synthesis", "explorer", "story-pitch", "story-probe", "triage",
             "questioner", "investigator", "benchmark-code", "confirmation-review", "intake",
             "experiment-plan", "experimenter", "engineer", "literature", "storyline",

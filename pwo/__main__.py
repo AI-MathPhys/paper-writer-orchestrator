@@ -170,6 +170,9 @@ def main():
     loop = commands.add_parser("iterate", help="Reopen the latest paper pivot and test reviewer objections")
     loop.add_argument("projects", type=Path, nargs="+")
     loop.set_defaults(jobs=1)
+    for cmd in (execute, imported, loop):
+        cmd.add_argument("--registered-only", action="store_true",
+                         help="With --local-runners, stop when the approved catalogue is exhausted")
     loop.add_argument("--rounds", type=int, choices=range(1, 25), default=3, metavar="1..24")
     source = loop.add_mutually_exclusive_group(required=True)
     source.add_argument("--local-runners", action="store_true", help="Trust registered research programs")
@@ -247,12 +250,14 @@ def main():
         return 0
     if args.command == "review-tex":
         from . import review_tex
+        check(not args.registered_only or args.local_runners, "--registered-only requires --local-runners")
         check(not args.local_runners or (args.live and not args.story_only and not args.stop_after_review),
               "Local runners require a live scientific review with research enabled")
         pub = provenance.choose(read(args.config).get("publication", {}), args)
         review_tex.run(args.config, args.output, live=args.live, resume=args.resume,
                        story_only=args.story_only, codex_only=args.codex_only, allow_agy=args.allow_agy,
-                       local_runners=args.local_runners, rounds=args.rounds, stop_after_review=args.stop_after_review)
+                       local_runners=args.local_runners, rounds=args.rounds, stop_after_review=args.stop_after_review,
+                       registered_only=args.registered_only)
         provenance.polish(args.output, pub, "review-tex")
         return 0
     if args.command == "doctor":
@@ -326,6 +331,8 @@ def main():
             from . import research
             opts = options.copy()
             stop = opts.pop("stop_after_review", False)
+            registered_only = opts.pop("registered_only", False)
+            check(not registered_only or opts.get("local_runners"), "--registered-only requires --local-runners")
             if args.command == "run":
                 provenance.configure(path, args)
             if opts.pop("until_final",False):
@@ -364,13 +371,17 @@ def main():
             if result is None or (auto and result["verdict"] == "PIVOT_TO_RESEARCH"
                                   and result.get("cycle") and result.get("open")):
                 settings = {k: opts[k] for k in ("rounds", "live", "retry", "codex_only", "allow_agy")}
-                if autonomous:
+                if autonomous and (path / "python-study.json").exists() and not opts.get("codex_only"):
+                    from . import python_research
+                    result = python_research.iterate(path, **settings)
+                    print(path / "research/python/report.md")
+                elif autonomous:
                     from . import automatic
                     result = automatic.iterate(path, **settings)
                     print(path / "research/automatic/report.md")
                 else:
-                    result = research.iterate(path, local_runners=local, **settings)
-                    print(path / "research/report.md")
+                    result = research.iterate(path, local_runners=local, registered_only=registered_only, **settings)
+                    print(path / ("research/python/report.md" if result["tag"] == "python" else "research/report.md"))
                 print(result["reason"])
             print(f"{path.name} {result['tag']} {result['verdict']} {result['mode']}")
             if result["tag"] == "consolidation":

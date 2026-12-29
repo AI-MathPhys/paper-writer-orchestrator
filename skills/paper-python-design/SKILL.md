@@ -1,0 +1,7 @@
+---
+name: paper-python-design
+description: Choose a new falsifiable Python experiment from mixed scientific feedback.
+---
+Read task.json. Design ONE genuinely new experiment that directly tests a prior panel objection. Reconcile the independent suggestions. Choose an affordable protocol for the actual numeric inputs, under the runtime and scientific constraints in the task. Use an existing measurement only as background. Do not repeat a completed design or merely change its seed. Explain the strongest rival, paired controls, missing evidence and a precise result that would reverse the prediction. Separate a prediction made on development data from evaluation. Prefer a useful negative boundary over an easy win. Avoid unrealistic overengineering. The host averages each metric across groups and retains all paired records. The headline quantities should be meaningful on that scale. Do not treat groups as independent samples for inference. Use short lowercase snake_case identifiers of at most 32 characters. Return one JSON object, no Markdown.
+{"study":"new_id","addresses":["exact_objection_id"],"question":"...","why":"...","prediction":"...","rival":"...","protocol":"self-contained implementation specification including estimates, units, direction, matched budget and tie handling","falsifier":"...","checks":"numeric sanity and leakage checks","metrics":{"key":"definition and units"}}
+Use three to sixteen metrics. Limit protocol to 550 words and other fields to 80 words. Never claim execution.

@@ -59,7 +59,7 @@ To run trusted local studies, place `research.json` and `studies/` in `local/ins
 python -m pwo review-tex local/review.json local/inspection --resume --live --allow-agy --local-runners --rounds 3
 ```
 
-Registered runs resume verified receipts. Extend the catalogue with follow-up studies when the panel requests further evidence. The same command resumes interrupted research without repeating completed manuscript reviews.
+Registered runs resume verified receipts. When the catalogue is exhausted, remaining rounds can [generate and run Python studies](python-research.md) from reviewer feedback. Set up the optional guest before starting or add `--registered-only`. The same command resumes interrupted research without repeating completed manuscript reviews.
 
 ## Reading the outputs
 

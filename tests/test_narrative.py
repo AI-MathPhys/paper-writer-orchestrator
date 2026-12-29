@@ -231,7 +231,14 @@ Path(sys.argv[2]).write_text(json.dumps(dict(metrics=dict(gain=2), details=dict(
         self.assertEqual(digest(self.root / "decision.json"), before)
         with patch("pwo.agents.auth"), patch("pwo.agents.ask", side_effect=AssertionError), \
                 patch("pwo.research.subprocess.run", side_effect=AssertionError):
-            self.assertEqual(resume(), result)
+            # The first invocation used its sole round on the registered study.
+            # Its verified receipt costs no round on resume, so the Python stage
+            # now runs its archive preflight without repeating any measurement.
+            self.assertEqual(result["verdict"], "EXPLORE")
+            resumed = resume()
+            self.assertEqual(resumed["rounds"], result["rounds"])
+            self.assertEqual(resumed["panel"], result["panel"])
+            self.assertEqual(resumed["verdict"], "NEEDS_EVIDENCE")
             write(self.root / "decision.json", dict(read(self.root / "decision.json"), tasks=["Other"]))
             with self.assertRaisesRegex(Stop, "Imported review changed"):
                 resume()

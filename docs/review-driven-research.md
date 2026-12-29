@@ -4,7 +4,7 @@ The research loop starts from a frozen manuscript cycle whose verdict is `PIVOT_
 
 ## Run the loop
 
-For new experiments without a registered runner, see [autonomous experiments](autonomous-experiments.md). The instructions below apply to the trusted catalogue mode only.
+When live mixed reviews exhaust the catalogue, unused rounds now go to [new Python experiments](python-research.md). Set up the offline guest first. To keep the original catalogue-only behavior, add `--registered-only`. The instructions below describe the native catalogue stage.
 
 Register a trusted study catalogue in the paper workspace first. Append these flags to a live paper run to activate the loop immediately after a pivot.
 
@@ -79,7 +79,8 @@ All prerequisites in `after` must have completed. All conditions in `when` must 
 | Result | Meaning |
 |---|---|
 | EXPLORE | More tests are eligible. Repeating the command spends only the new round budget. |
-| NEEDS_RUNNER | No current program answers the outstanding question. Read the proposed tests and extend the trusted study catalogue. |
+| NEEDS_RUNNER | The native catalogue is exhausted. In mixed mode the scheduler forwards the feedback to the Python team unless you selected catalogue-only operation. |
+| NEEDS_EVIDENCE | A real-data question requires an available, pinned split table. |
 | PLAN_CONFIRMATION | All three lenses see an oral case worth independent confirmation. The normal screening and consolidation gates still apply. |
 | ADVISORY_ONLY | A single-provider recommendation requires independent review. |
 
