@@ -386,9 +386,11 @@ def replay(root, index):
         return dict(study=plan["study"], rows=len(rows), metrics=len(plan["metrics"]))
 
 
-def iterate(root, *, live, codex_only=False, allow_agy=False, rounds=3, retry=False):
-    from . import numerics
-    check(live and 1 <= rounds <= 24, "Use --live and one to 24 new studies")
+def iterate(root, *, live, codex_only=False, allow_agy=False, rounds=None, retry=False):
+    from . import continuation, numerics
+    if rounds is None and codex_only:
+        rounds = 3
+    check(live and (rounds is None or 1 <= rounds <= 24), "Use --live and an optional limit of 1–24 studies")
     check(codex_only or allow_agy, "Use --allow-agy for mixed research")
     root = root.resolve()
     mode = "codex-only" if codex_only else "live"
@@ -413,20 +415,26 @@ def iterate(root, *, live, codex_only=False, allow_agy=False, rounds=3, retry=Fa
             agents.auth(provider)
         log = list(previous["rounds"]) if previous else []
         files = list(previous["files"]) if previous else []
-        for _ in range(rounds):
+        start = len(log)
+        while rounds is None or len(log)-start < rounds:
             index = len(log) + 1
             folder = path / f"{index:03d}"
-            packet = dict(context)
+            packet, stop = continuation.before(root,path,context,previous,rounds is None,retry)
+            if stop:
+                return stop
             policy = _contract(folder).get("breadth")
             if policy:
                 check(policy == digest(agents.SKILLS / "research-breadth.md"), "Changed breadth instructions")
                 packet.update(breadth=_breadth(log), breadth_policy=policy)
             if previous:
-                packet["tasks"] = previous["tasks"]
-                packet["new_studies"] = _design_history(log) if policy else [
+                lead = packet.get("direction")
+                packet["tasks"] = [lead["test"], lead["rival"], lead["falsifier"]] if lead else previous["tasks"]
+                packet["new_studies"] = _design_history(log[-10:] if lead else log) if policy else [
                     dict(plan=x["plan"], result=x["result"], review=x["review"]) for x in log]
                 packet["last_panel"] = previous["panel"]
             record = _study(folder, packet, data, codex_only, retry)
+            if "direction" in packet:
+                record["direction"] = packet["direction"]
             log.append(record)
             panel = _judge(folder, packet, log, codex_only, retry)
             ready = all(r["recommendation"] == "CONSOLIDATE" and r["oral_case"] for r in panel.values())
@@ -451,6 +459,7 @@ def iterate(root, *, live, codex_only=False, allow_agy=False, rounds=3, retry=Fa
                           oral_signal=ready, verdict=verdict, reason=reason, tasks=[r["next_test"] for r in panel.values()])
             _publish(path, status)
             previous = status
+            continuation.after(root,path,record,previous)
             print(f"[autonomous {folder.name}] {record['review']['outcome']} · {verdict}", flush=True)
             if ready:
                 break

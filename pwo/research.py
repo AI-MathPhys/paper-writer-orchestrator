@@ -353,17 +353,19 @@ def registered_handoff(root, parent, mode):
                 question=status["question"], tasks=status["tasks"], campaign=version)
 
 
-def iterate(root, *, live, local_runners, codex_only=False, allow_agy=False, rounds=3, retry=False,
+def iterate(root, *, live, local_runners, codex_only=False, allow_agy=False, rounds=None, retry=False,
             registered_only=False):
     """Exhaust the trusted catalogue before asking the team to implement new experiments."""
     consumed = []
+    if rounds is None and (codex_only or registered_only):
+        rounds = 3
     status = _registered(root, live=live, local_runners=local_runners, codex_only=codex_only,
                          allow_agy=allow_agy, rounds=rounds, retry=retry, consumed=consumed)
     if registered_only or codex_only or status["verdict"] != "NEEDS_RUNNER":
         return status
     root = root.resolve()
-    remaining = rounds - len(consumed)
-    if not remaining:
+    remaining = rounds - len(consumed) if rounds is not None else None
+    if remaining == 0:
         return _transition(root, status, dict(status, verdict="EXPLORE",
                            reason="Round budget reached. Resume for a new Python study."))
     from . import python_research
@@ -384,7 +386,7 @@ def _registered(root, *, live, local_runners, codex_only, allow_agy, rounds, ret
     """One invocation runs at most 'rounds' new experiments. Reuse completed work on restart."""
     root = root.resolve()
     check(live and local_runners, "Use --live --local-runners for trusted registered studies")
-    check(1 <= rounds <= 24, "Choose 1 to 24 research rounds")
+    check(rounds is None or 1 <= rounds <= 24, "Choose 1 to 24 research rounds or omit the limit")
     mode = "codex-only" if codex_only else "live"
     with lock(root):
         parent = _parent(root)
@@ -417,7 +419,7 @@ def _registered(root, *, live, local_runners, codex_only, allow_agy, rounds, ret
         campaign = root / "research" / version
         _extend(root, campaign, parent, mode, registry, entries)
         log, metrics, used = [], {}, set()
-        remaining = rounds
+        remaining = len(entries) if rounds is None else rounds
 
         def ask(file, role, provider, packet, validate):
             return _cached(file, [role, provider, packet],

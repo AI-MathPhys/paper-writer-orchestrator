@@ -33,11 +33,11 @@ The planner gets the schema, research brief, prior protocols, outcomes and actua
 ## Resume
 
 ```sh
-python -m pwo review-tex REVIEW.json OUTPUT --resume --live --allow-agy --local-runners --rounds 2
-python -m pwo iterate PROJECT --live --allow-agy --local-runners --rounds 2
+python -m pwo review-tex REVIEW.json OUTPUT --resume --live --allow-agy --local-runners
+python -m pwo iterate PROJECT --live --allow-agy --local-runners
 ```
 
-Use the first form for an imported review and the second for a frozen project. Only pass `--local-runners` for trusted native programs. Add `--registered-only` to stop after that catalogue. A live mixed import with a pinned Python table can omit `--local-runners` and skip native execution altogether. An advisory Codex-only profile never starts the mixed Python loop. Other publication tracks keep their own research workflows.
+These commands [continue automatically](continuous-research.md) while there are promising experiments. Add `--rounds 2` for a two-study limit. Use the first form for an imported review and the second for a frozen project. Only pass `--local-runners` for trusted native programs. Add `--registered-only` to stop after that catalogue. A live mixed import with a pinned Python table can omit `--local-runners` and skip native execution altogether. An advisory Codex-only profile never starts the mixed Python loop. Other publication tracks keep their own research workflows.
 
 ## What happens
 

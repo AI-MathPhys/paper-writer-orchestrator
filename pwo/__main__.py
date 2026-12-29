@@ -113,7 +113,6 @@ def main():
     imported.add_argument("--allow-agy", action="store_true", help="Confirm mixed-provider review")
     imported.add_argument("--codex-only", action="store_true", help="Reduced advisory review")
     imported.add_argument("--resume", action="store_true", help="Reuse unchanged review inputs")
-    imported.add_argument("--rounds", type=int, choices=range(1, 25), default=3, metavar="1..24")
     imported.add_argument("--local-runners", action="store_true",
                           help="Trust registered studies in OUTPUT/research-workspace on a scientific pivot")
     imported.add_argument("--stop-after-review", action="store_true", help="Skip pivot experiments")
@@ -174,7 +173,8 @@ def main():
     for cmd in (execute, imported, loop):
         cmd.add_argument("--registered-only", action="store_true",
                          help="With --local-runners, stop when the approved catalogue is exhausted")
-    loop.add_argument("--rounds", type=int, choices=range(1, 25), default=3, metavar="1..24")
+        cmd.add_argument("--rounds", type=int, choices=range(1, 25), metavar="1..24",
+                         help="Limit new experiments. Mixed ML research continues while promising by default.")
     source = loop.add_mutually_exclusive_group(required=True)
     source.add_argument("--local-runners", action="store_true", help="Trust registered research programs")
     source.add_argument("--autonomous", action="store_true", help="Generate and test new numerical studies")
@@ -189,8 +189,7 @@ def main():
     confirm.add_argument("projects", type=Path, nargs="+")
     confirm.set_defaults(jobs=1, consolidate_only=True)
     confirm.add_argument("--batch-size", type=int, help="Limit new matched jobs, retaining completed receipts")
-    for cmd in (execute, explore):
-        cmd.add_argument("--rounds", type=int, choices=range(1, 25), default=3, metavar="1..24")
+    explore.add_argument("--rounds", type=int, choices=range(1, 25), default=3, metavar="1..24")
     execute.add_argument("projects", type=Path, nargs="+")
     provenance.options(execute)
     provenance.options(imported)
@@ -332,6 +331,9 @@ def main():
         try:
             from . import research
             opts = options.copy()
+            research_rounds = opts.get("rounds")
+            if args.command == "run" and research_rounds is None:
+                opts["rounds"] = 3  # Original screening and non-ML track defaults.
             stop = opts.pop("stop_after_review", False)
             registered_only = opts.pop("registered_only", False)
             check(not registered_only or opts.get("local_runners"), "--registered-only requires --local-runners")
@@ -373,6 +375,7 @@ def main():
             if result is None or (auto and result["verdict"] == "PIVOT_TO_RESEARCH"
                                   and result.get("cycle") and result.get("open")):
                 settings = {k: opts[k] for k in ("rounds", "live", "retry", "codex_only", "allow_agy")}
+                settings["rounds"] = research_rounds
                 if autonomous and (path / "python-study.json").exists() and not opts.get("codex_only"):
                     from . import python_research
                     result = python_research.iterate(path, **settings)

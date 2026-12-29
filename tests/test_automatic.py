@@ -113,6 +113,25 @@ class Automatic(unittest.TestCase):
     def go(self, rounds=1):
         return automatic.iterate(self.root, live=True, codex_only=True, rounds=rounds)
 
+    def test_mixed_autonomous_keeps_exploring_until_panel_ready(self):
+        parent = dict(self.parent,mode="live")
+        calls = []
+        def ask(role,folder,packet,provider,retry):
+            if role=="research-continuation":
+                n=packet["completed"]
+                return dict(action="CONTINUE",direction=f"lead_{n}",value=5,test=f"Study {n+1}",
+                            rival="Reference",falsifier="Tied",reason="Decisive")
+            if role=="experiment-plan":
+                return dict(plan="Test",gaps=[])
+            if role=="study-design":
+                calls.append(packet.get("direction",{}).get("test"))
+                self.ready=len(calls)==4
+            return self.ask(role,folder,packet,provider,retry)
+        with patch("pwo.research._parent",return_value=parent),patch("pwo.agents.ask",side_effect=ask):
+            status=automatic.iterate(self.root,live=True,allow_agy=True)
+        self.assertEqual(status["verdict"],"PLAN_CONFIRMATION")
+        self.assertEqual(calls,[None,"Study 2","Study 3","Study 4"])
+
     def test_archive_never_falls_back_to_an_unrelated_simulation(self):
         self.parent.update(opportunity=demo.reply(opportunity.ROLE))
         with patch("pwo.research._parent", return_value=self.parent):
@@ -293,6 +312,8 @@ class Automatic(unittest.TestCase):
                     patch("pwo.research.iterate", side_effect=AssertionError):
                 self.assertEqual(cli.main(), 0)
                 self.assertEqual(iterate.called, expected)
+                if expected:
+                    self.assertIsNone(iterate.call_args.kwargs["rounds"])
 
     def test_no_scientific_pivot(self):
         with patch("pwo.research._parent",return_value=dict(self.parent,verdict=decision.REVISE)):

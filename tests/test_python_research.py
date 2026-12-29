@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from pwo import decision, python_research as py, research
+from pwo import continuation, decision, python_research as py, research
 from pwo.common import Stop, digest, read, write
 
 
@@ -33,6 +33,13 @@ class PythonResearch(unittest.TestCase):
 
     def ask(self, role, folder, packet, provider, *args):
         self.calls.append(role)
+        if role == "research-continuation":
+            n = packet["completed"]
+            if n >= getattr(self,"stop_at",5) or provider != "neon":
+                return dict(action="EXHAUSTED",reason="Already tested")
+            return dict(action="CONTINUE",direction=f"contrast_{n}",value=5,
+                        test=f"next comparison {n}",rival="adaptive",falsifier="Null",
+                        reason="Different mechanism")
         if role == "experiment-plan":
             return dict(plan="Test", gaps=[])
         if role == "python-design":
@@ -102,6 +109,56 @@ class PythonResearch(unittest.TestCase):
             self.assertEqual(self.go(rounds=1)["verdict"],"EXPLORE")
         self.assertEqual(read(self.root / "research/latest.json")["verdict"], "EXPLORE")
         self.assertFalse(self.calls)
+
+    def test_resume_from_two_continues_until_out_of_directions(self):
+        first = self.go(rounds=2)
+        self.assertNotIn("research-continuation", self.calls)
+        write(self.root/"research-update.json", dict(summary="Another archive failed",sources=["A"],suggestions=[]))
+        status = self.go()
+        self.assertEqual(first["rounds"],status["rounds"][:2])
+        self.assertEqual(status["verdict"],"STALLED")
+        self.assertEqual(len(status["rounds"]),5)
+        self.assertEqual(self.eval_calls,10)
+        self.assertEqual(self.calls.count("research-continuation"),12)
+        self.assertEqual(status["rounds"][-1]["direction"]["model"],"neon")
+        self.assertEqual(read(self.root/"research/progress.json")["completed"],5)
+        saved = list(self.calls)
+        self.assertEqual(self.go(),status)
+        self.assertEqual(self.calls,saved)
+        self.assertEqual(research.handoff(self.root,self.parent,"live")["measurements"]["py5_b"]["raw"],1)
+
+    def test_pause_preserves_completed_work_and_resumes(self):
+        self.go(rounds=1)
+        flag=self.root/"research/PAUSE"
+        write(flag,"pause")
+        self.assertEqual(self.go()["verdict"],"PAUSED")
+        self.assertEqual(self.eval_calls,2)
+        flag.unlink()
+        self.stop_at=2
+        self.assertEqual(len(self.go()["rounds"]),2)
+        self.assertEqual(self.eval_calls,4)
+
+    def test_repeat_is_not_progress_even_with_a_new_id(self):
+        history = [dict(direction="previous",test="Change the budget")]
+        vote = dict(direction="renamed",test="Change the budget!",action="CONTINUE",
+                    reason="New",value=5,rival="Control",falsifier="Fail")
+        self.assertEqual(continuation.select({"neon":vote},history)["action"],"STALLED")
+        more = dict(action="NEEDS_EVIDENCE",reason="Missing data")
+        self.assertEqual(continuation.select({"neon":vote,"astra":more},history)["action"],"NEEDS_EVIDENCE")
+        with self.assertRaises(Stop):
+            continuation.select({"neon":dict(vote,falsifier="")},history)
+
+    def test_confirmation_stops_before_another_plan(self):
+        def respond(role,*args):
+            row = self.ask(role,*args)
+            if role=="research-panel":
+                row.update(recommendation="CONSOLIDATE",oral_case=True)
+            return row
+        with patch("pwo.agents.ask",side_effect=respond):
+            self.assertEqual(self.go()["verdict"],"PLAN_CONFIRMATION")
+            self.assertEqual(self.go()["verdict"],"PLAN_CONFIRMATION")
+        self.assertEqual(self.eval_calls,2)
+        self.assertNotIn("research-continuation",self.calls)
 
     def test_archive_requires_data_and_input_drift_blocks(self):
         write(self.table, [[0,1,1]])

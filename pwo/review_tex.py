@@ -111,7 +111,7 @@ def continue_research(config, root, *, local_runners, rounds, codex_only, allow_
 
 
 def run(config, root, *, live=False, resume=False, story_only=False, codex_only=False, allow_agy=False,
-        local_runners=False, rounds=3, stop_after_review=False, registered_only=False):
+        local_runners=False, rounds=None, stop_after_review=False, registered_only=False):
     config, root = config.resolve(), root.resolve()
     check(resume or not root.exists(), "Use a new output directory or --resume")
     if not resume:

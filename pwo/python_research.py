@@ -5,7 +5,7 @@ import random
 import secrets
 from pathlib import Path
 
-from . import agents, automatic, evidence, exploration, python_guest, research, team
+from . import agents, automatic, continuation, evidence, exploration, python_guest, research, team
 from .common import Stop, check, digest, manifest, nonempty, read, slug, strings, write
 
 CONTRACT = """Offline CPython 3.13 in Pyodide, NumPy 2.2.5 and SciPy 1.14.1. No network,
@@ -110,11 +110,18 @@ def _round(folder, context, splits, log, previous, retry):
     packet = dict(context)
     if previous:
         packet["tasks"] = previous["tasks"]
+        if "direction" in packet:
+            lead = packet["direction"]
+            packet["tasks"] = [lead["test"], lead["rival"], lead["falsifier"]]
+            packet["priority"] = ("Implement the selected direction. Treat earlier budgets and estimates as "
+                                  "historical controls. Address new negative evidence and avoid repeating past tests.")
+            packet["earlier_ids"] = [s["plan"]["study"] for s in log[:-6]]
         packet["preceding_studies"] = context["preceding_studies"] + [
             dict(study=s["plan"]["study"], protocol=s["protocol"], metrics=s["result"]["metrics"],
-                 outcome=s["review"]["outcome"]) for s in log]
+                 outcome=s["review"]["outcome"]) for s in (log[-6:] if "direction" in packet else log)]
         packet["caution"] = "The archive was evaluated previously. Treat all further designs as exploratory."
     plan = _plan(folder, packet, retry)
+    check(plan["study"] not in packet.get("earlier_ids", []), "Repeated earlier Python study")
     result = _measure(folder, plan, packet, splits, retry)
     study = dict(plan=plan, protocol=plan["protocol"], addresses=plan["addresses"],
                  labels=plan["metrics"], result=result, receipt=digest(folder / "result.json"))
@@ -130,14 +137,16 @@ def _round(folder, context, splits, log, previous, retry):
         request = dict(question=context["question"], objections=context["objections"], lens=lens,
                        prior=context["preceding_studies"], experiments=experiments[-3:],
                        anchors="Use exact metric keys from the last study only.")
+        if context.get("research_update"):
+            request["additional_evidence"] = context["research_update"]["summary"]
         return automatic._ask(folder, name, "research-panel", model, request,
                               lambda r: research._review(r, plan["metrics"], True), retry)
     return study, research.scientific_panel(False, judge)
 
 
-def iterate(root, *, live, allow_agy, rounds=1, retry=False, codex_only=False):
-    check(live and allow_agy and not codex_only and 1 <= rounds <= 24,
-          "Python research requires the live mixed team and 1–24 rounds")
+def iterate(root, *, live, allow_agy, rounds=None, retry=False, codex_only=False):
+    check(live and allow_agy and not codex_only and (rounds is None or 1 <= rounds <= 24),
+          "Python research requires the live mixed team and an optional limit of 1–24 rounds")
     root = root.resolve()
     with research.lock(root):
         parent = research._parent(root)
@@ -158,9 +167,15 @@ def iterate(root, *, live, allow_agy, rounds=1, retry=False, codex_only=False):
             agents.auth(model)
         log = list(previous["rounds"]) if previous else []
         files = list(previous["files"]) if previous else []
-        for _ in range(rounds):
+        start = len(log)
+        while rounds is None or len(log)-start < rounds:
             folder = path / f"{len(log)+1:03d}"
-            study, panel = _round(folder, context, splits, log, previous, retry)
+            packet, stop = continuation.before(root,path,context,previous,rounds is None,retry)
+            if stop:
+                return stop
+            study, panel = _round(folder, packet, splits, log, previous, retry)
+            if "direction" in packet:
+                study["direction"] = packet["direction"]
             check(parent == research._parent(root) and path == _settings(root, parent, "live")[0],
                   "Python study inputs changed during execution")
             log.append(study)
@@ -173,6 +188,7 @@ def iterate(root, *, live, allow_agy, rounds=1, retry=False, codex_only=False):
                             reason="Independent confirmation recommended." if ready else
                             "Research remains open. The next Python design uses the panel's findings.")
             automatic._publish(path, previous)
+            continuation.after(root,path,study,previous)
             if ready:
                 break
         return previous
