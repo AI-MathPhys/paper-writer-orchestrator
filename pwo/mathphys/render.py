@@ -1,11 +1,12 @@
-"""Single-source AMS working manuscript. Only the host supplies TeX commands."""
+"""Single-source mathematical physics article. Only the host supplies TeX commands."""
 import math
 import re
 import subprocess
 
 from .. import paper
 from ..common import check, clean_env, nonempty, write
-from .research import RIGOROUS, OTHER
+from .engine import GUIDES
+from .research import RIGOROUS
 
 COMMANDS = paper.MATH | set(("mathfrak mathbf operatorname mathsf mathrm mathit mathscr "
     "equiv sim simeq cong perp circ oplus otimes int iint oint nabla partial "
@@ -23,6 +24,8 @@ COMMANDS = paper.MATH | set(("mathfrak mathbf operatorname mathsf mathrm mathit 
     "parallel limits nolimits dots dotsb dotsc overrightarrow mod pmod bmod "
     "boldsymbol triangleq triangle diamond smallsetminus Re Im ln biggl biggr Biggl Biggr space").split())
 TOKENS = re.compile(r"\$\$([^$\n]+)\$\$|\$([^$\n]+)\$|\[@([a-z][a-z0-9_-]*)\]|\[\[([a-z][a-z0-9_]*)\]\]")
+RESULT = re.compile(r"\{\{([a-z][a-z0-9_]*)\}\}")
+HEADING = re.compile(r"\{\{(subsection|paragraph):([^{}\\$\[\]\r\n]{1,140})\}\}")
 
 
 def math_text(s):
@@ -43,7 +46,7 @@ def escape(s):
     return paper.escape(s) if s.strip() else s
 
 
-def text(s, claims, refs, order):
+def text(s, claims, refs, order, *, journal=False):
     check(nonempty(s), "Empty paragraph")
     parts, last = [], 0
     for token in TOKENS.finditer(s):
@@ -53,7 +56,10 @@ def text(s, claims, refs, order):
         display, inline, cite, ref = token.groups()
         if display or inline:
             expr = math_text(display or inline)
-            parts.append(r"\[" + expr + r"\]" if display else "$" + expr + "$")
+            if display and journal:
+                parts.append(r"\begin{equation}" + expr + r"\end{equation}")
+            else:
+                parts.append(r"\[" + expr + r"\]" if display else "$" + expr + "$")
         elif cite:
             check(cite in refs, "Unknown citation " + cite)
             if cite not in order:
@@ -61,7 +67,8 @@ def text(s, claims, refs, order):
             parts.append(r"\cite{" + cite + "}")
         else:
             check(ref in claims, "Unknown result reference")
-            parts.append(claims[ref]["kind"].capitalize() + r"~\ref{cl:" + ref + "}")
+            parts.append(r"\Cref{cl:" + ref + "}" if journal else
+                         claims[ref]["kind"].capitalize() + r"~\ref{cl:" + ref + "}")
         last = token.end()
     check(not any(t in s[last:] for t in ("$", "[@", "[[", "{{")), "Broken manuscript marker")
     return "".join(parts) + escape(s[last:])
@@ -104,25 +111,51 @@ def diagram(scene, index, prose):
     return "\n".join(out)
 
 
+def byline(data):
+    check(isinstance(data, dict), "Expected byline fields")
+    name, email = data.get("author", ""), data.get("correspondence", "")
+    check(isinstance(name, str) and isinstance(email, str) and "\n" not in name, "Invalid byline")
+    author = escape(name.strip())
+    if not email:
+        return author, author
+    check(author and re.fullmatch(r"[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", email),
+          "Supply an author and a plain correspondence address")
+    address = escape(email)
+    return (author + r"$^{\dagger}$\\" + "\n" + r"{\small $^{\dagger}$Correspondence: \href{mailto:"
+            + address + "}{" + address + "}}", author)
+
+
 def article(article, claims, refs):
     order = []
     def prose(s):
-        return text(s, claims, refs, order)
-    out = [r"\documentclass[11pt,reqno]{amsart}", r"\usepackage{amsmath,amssymb,tikz}",
-           r"\newtheorem{theorem}{Theorem}[section]"]
-    for k in sorted((RIGOROUS | OTHER) - {"theorem"}):
-        out.append(r"\newtheorem{" + k + "}[theorem]{" + k.capitalize() + "}")
-    out += [r"\title{" + prose(article["title"]) + "}", r"\begin{document}",
-            r"\begin{abstract}", prose(article["abstract"]), r"\end{abstract}", r"\maketitle"]
+        return text(s, claims, refs, order, journal=True)
+    author, pdfauthor = byline(article.get("byline", {}))
+    title = prose(article["title"])
+    fields = dict(GRAPHICS=r"\usepackage{tikz}" if article["figures"] else "",
+                  TITLE=title, PDFTITLE=escape(article["title"].replace("$", "")),
+                  AUTHOR=author, PDFAUTHOR=pdfauthor, ABSTRACT=prose(article["abstract"]), KEYWORDS="")
+    if article.get("keywords"):
+        fields["KEYWORDS"] = ("\n" + r"\medskip" + "\n" + r"\noindent\textbf{Keywords.} "
+                              + "; ".join(escape(k) for k in article["keywords"]).rstrip(".") + ".")
+    out = []
     seen = set()
-    appendix = False
+    appendix = None
     for unit in article["units"]:
-        if unit["kind"] == "appendix" and not appendix:
-            out.append(r"\appendix")
-            appendix = True
-        out.append(r"\section{" + prose(unit["heading"]) + "}")
+        if unit["kind"] == "appendix" and appendix is None:
+            appendix = len(out)
+            out.extend([r"\clearpage", r"\appendix", r"\crefalias{section}{appendix}",
+                        r"\crefname{appendix}{Appendix}{Appendices}", r"\Crefname{appendix}{Appendix}{Appendices}"])
+        if unit.get("guide"):
+            out.extend([r"\section*{Guide to the appendices}",
+                        r"\addcontentsline{toc}{section}{Guide to the appendices}"])
+        else:
+            out.append(r"\section{" + prose(unit["heading"]) + "}")
         for p in unit["paragraphs"]:
-            match = re.fullmatch(r"\{\{([a-z][a-z0-9_]*)\}\}", p)
+            heading = HEADING.fullmatch(p)
+            if heading:
+                out.append("\\" + heading[1] + "{" + escape(heading[2].strip()) + "}")
+                continue
+            match = RESULT.fullmatch(p)
             if not match:
                 out.append(prose(p))
                 continue
@@ -132,7 +165,7 @@ def article(article, claims, refs):
             seen.add(key)
             c = claims[key]
             kind = c["kind"]
-            out.append(r"\begin{" + kind + r"}\label{cl:" + key + "}\n" +
+            out.append(r"\Needspace{4\baselineskip}" + "\n" + r"\begin{" + kind + r"}\label{cl:" + key + "}\n" +
                        prose(c["statement"]) + "\n" + r"\end{" + kind + "}")
             if c["kind"] in RIGOROUS:
                 out.append(r"\begin{proof}" + prose(c["proof"]) + r"\end{proof}")
@@ -141,22 +174,33 @@ def article(article, claims, refs):
                     out.append(prose(fig["scene"]["lead"]).rstrip(".") + r" (Figure~\ref{mpfig" + str(i) + "}).")
                     out.append(diagram(fig["scene"], i, prose))
     check(seen == claims.keys(), "Omitted mathematical claim")
+    note = article.get("verification_note")
+    if note is not None:
+        check(nonempty(note), "Supply a plain verification note or omit it")
+        out.insert(appendix if appendix is not None else len(out),
+                   r"\section*{Formal Verification and Code Availability}" + "\n" + escape(note))
     if order:
+        out.append(r"\clearpage")
         out.append(paper.bibliography(order, {k: refs[k] for k in order}))
-    out.append(r"\end{document}")
-    return "\n\n".join(out) + "\n", order
+    fields["BODY"] = "\n\n".join(out)
+    template = (GUIDES / "article.tex").read_text(encoding="utf8")
+    return re.sub(r"%PWO_([A-Z]+)%", lambda m: fields[m[1]], template), order
 
 
 def compile_paper(folder, article_data, claims, refs):
     tex, cited = article(article_data, claims, refs)
     write(folder / "main.tex", tex)
     write(folder / "citations.json", cited)
-    for _ in range(2):
+    for run in range(4):
         proc = subprocess.run(["pdflatex", "-no-shell-escape", "-halt-on-error", "-interaction=nonstopmode", "main.tex"],
                               cwd=folder, env=clean_env(), stdin=subprocess.DEVNULL, timeout=120,
                               capture_output=True, encoding="utf8", errors="replace")
         check(proc.returncode == 0, "TeX compilation failed " + proc.stdout[-1600:])
-    log = (folder/"main.log").read_text(encoding="utf8", errors="replace")
+        log = (folder/"main.log").read_text(encoding="utf8", errors="replace")
+        if run and "Rerun to get cross-references right" not in log and "Rerun to get outlines right" not in log:
+            break
+    else:
+        check(False, "TeX references did not stabilize")
     check("undefined references" not in log and "undefined citations" not in log, "Unresolved TeX references")
     aux = (folder/"main.aux").read_text(encoding="utf8")
     images = []

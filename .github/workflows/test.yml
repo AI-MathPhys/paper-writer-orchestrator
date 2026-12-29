@@ -19,7 +19,7 @@ jobs:
       - name: Install NeurIPS and AMS template dependencies and PDF tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install --no-install-recommends -y texlive-latex-base texlive-fonts-recommended texlive-latex-recommended texlive-latex-extra texlive-pictures poppler-utils
+          sudo apt-get install --no-install-recommends -y texlive-latex-base texlive-fonts-recommended texlive-latex-recommended texlive-latex-extra texlive-pictures lmodern poppler-utils
       - name: Test without model credentials
         env:
           PWO_TEX_TEST: "1"

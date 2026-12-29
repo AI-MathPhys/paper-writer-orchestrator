@@ -1,6 +1,6 @@
 """Separate writing sessions, local critical readings and rendered figure checks."""
 import re
-from ..common import check, nonempty, strings, write, read
+from ..common import Stop, check, nonempty, strings, write, read
 from . import render
 from .engine import parallel
 
@@ -9,6 +9,9 @@ def validate_plan(plan, claims):
     body, apps = plan["sections"], plan["appendices"]
     check(isinstance(body, list) and body and isinstance(apps, list) and type(plan["conclusion"]) is bool
           and all(nonempty(plan[k]) for k in ("title", "rationale", "notation")), "Incomplete outline")
+    keywords = plan.get("keywords")
+    check(strings(keywords) and keywords and all(not re.search(r"[\\$;\[\]{}\r\n]", k) for k in keywords),
+          "Provide keywords as a nonempty list of plain phrases")
     seen = set()
     for s in body + apps:
         check(nonempty(s["heading"]) and nonempty(s["purpose"]) and strings(s["claims"]), "Incomplete section")
@@ -36,16 +39,20 @@ def split_existing(content):
     content = re.sub(r"(?im)^[ \t]*abstract[.:]?[ \t]+(?=\S)", "## Abstract\n", content)
     content = re.split(r"(?im)^[ \t]*(?:\\begin\{thebibliography\}|\\bibliography\{|(?:#+ +)?references\s*$)", content)[0]
     parts = re.split(r"(?im)^[ \t]*(?:#{1,2} +|(?:\d{1,2}|[A-Z])\. +(?=[A-Z]))"
-                     r"([^\n]{1,118})[ \t]*$|^[ \t]*(abstract|introduction|conclusions?|outlook)[. ]*$", content)
+                     r"([^\n]{1,118})[ \t]*$|^[ \t]*(abstract|introduction|conclusions?|outlook|"
+                     r"(?:interpretation and )?discussion)[. ]*$", content)
     result = []
     appendix = False
     for i in range(1, len(parts), 3):
         heading = (parts[i] or parts[i+1]).strip()
         body = parts[i+2].strip()
         appendix |= heading.lower().startswith("appendix")
+        if heading.casefold() == "formal verification and code availability":
+            continue
         kind = ("appendix" if appendix else "abstract" if heading.lower() == "abstract" else
                 "introduction" if heading.lower().startswith("intro") else
-                "conclusion" if re.search(r"conclusion|outlook", heading, re.I) else "mathematics")
+                "conclusion" if re.search(r"conclusion|outlook|discussion|^interpretation$", heading, re.I)
+                else "mathematics")
         if body:
             result.append((kind, heading, body))
     return result or [("mathematics", "Supplied text", content)]
@@ -73,10 +80,53 @@ def review_existing(session, packet):
 def validate_unit(unit):
     paras = unit["paragraphs"]
     check(strings(paras) and paras, "Empty manuscript section")
-    markers = [m[1] for p in paras if (m := re.fullmatch(r"\{\{([a-z][a-z0-9_]*)\}\}", p))]
+    markers = []
+    previous = None
+    for p in paras:
+        result, heading = render.RESULT.fullmatch(p), render.HEADING.fullmatch(p)
+        if result:
+            markers.append(result[1])
+        if heading:
+            check(nonempty(heading[2]) and unit["kind"] != "abstract", "Use a short, plain heading")
+        if result or heading:
+            check(previous == "prose", "Explain the transition before each heading or result")
+            previous = "marker"
+        else:
+            check(not p.lstrip().startswith("{{"), "Invalid marker or heading")
+            prose = any(c.isalpha() for c in render.TOKENS.sub("", p))
+            check(prose or previous != "marker", "Explain each heading or result in prose")
+            previous = "prose" if prose else "formula"
+    check(previous == "prose", "Close the section with an interpretation in prose")
     check(markers == unit["claims"], "Keep every assigned claim in the agreed position")
     if unit["kind"] == "abstract":
         check(len(paras) == 1 and not re.search(r"\[@|\[\[|\{\{", paras[0]), "Use a standalone abstract")
+
+
+def transitions(units):
+    """Show the actual joins to the alignment reader without resending whole sections."""
+    return [dict(left=a["heading"], closing=a["paragraphs"][-1],
+                 right=b["heading"], opening=b["paragraphs"][0])
+            for a, b in zip(units, units[1:])]
+
+
+def assignments(plan, thesis):
+    def section(s, kind):
+        return dict(kind=kind, heading=s["heading"], purpose=s["purpose"], claims=s["claims"])
+
+    specs = {"introduction": dict(kind="introduction", heading="Introduction", purpose=thesis, claims=[])}
+    for i, s in enumerate(plan["sections"], 1):
+        specs[f"math-{i}"] = section(s, "mathematics")
+    if plan["conclusion"]:
+        specs["conclusion"] = dict(kind="conclusion", heading="Interpretation and discussion",
+                                   purpose=thesis, claims=[])
+    else:
+        specs[f"math-{len(plan['sections'])}"]["integrated_discussion"] = True
+    if len(plan["appendices"]) > 1:
+        specs["appendix-guide"] = dict(kind="appendix", guide=True, heading="Guide to the appendices",
+                                      purpose="Connect each appendix to the main argument it supports.", claims=[])
+    for i, s in enumerate(plan["appendices"], 1):
+        specs[f"appendix-{i}"] = section(s, "appendix")
+    return specs
 
 
 def build(session, packet, thesis, claims, folder, feedback):
@@ -84,24 +134,31 @@ def build(session, packet, thesis, claims, folder, feedback):
     plan = session.ask("outline", context)
     validate_plan(plan, claims)
     write(folder / "outline.json", plan)
-    units = [dict(kind="introduction", heading="Introduction", purpose=thesis, claims=[])]
-    units += [dict(s, kind="mathematics") for s in plan["sections"]]
-    if plan["conclusion"]:
-        units.append(dict(kind="conclusion", heading="Conclusion", purpose=thesis, claims=[]))
-    units += [dict(s, kind="appendix") for s in plan["appendices"]]
+    specs = assignments(plan, thesis)
+    keys, units = list(specs), list(specs.values())
     reports, targets = {}, {}
     shared = dict(thesis=thesis, title=plan["title"], notation=plan["notation"])
-    def compose(spec, key, full=None):
+    def compose(spec, key, full=None, neighbors=None):
         kind = spec["kind"]
         task = dict(context, outline=plan, assigned=spec, target=key)
+        if neighbors:
+            task["neighbors"] = neighbors
         if full:
             task["completed"] = full
         for attempt in range(2):
             result = session.ask(kind, task, model="neon" if not attempt else "astra")
             unit = dict(spec, paragraphs=result["paragraphs"])
-            validate_unit(unit)
+            try:
+                validate_unit(unit)
+            except Stop as error:
+                if attempt:
+                    raise
+                task.update(previous=unit, correction=str(error))
+                continue
             target = dict(shared, target=key, kind=kind, section=unit, claims={k: claims[k] for k in spec["claims"]},
                           references=packet["references"])
+            if neighbors:
+                target["neighbors"] = neighbors
             review = reviewed(session.ask("review", target))
             write(folder / "reviews" / f"{key}-{attempt}.json", review)
             if review["verdict"] == "PASS":
@@ -110,18 +167,29 @@ def build(session, packet, thesis, claims, folder, feedback):
         targets[key], reports[key] = target, review
         return unit
     def one(i):
-        k = units[i]["kind"]
-        return compose(units[i], "math-" + str(i) if k == "mathematics" else
-                       "appendix-" + str(i - len(units) + len(plan["appendices"]) + 1) if k == "appendix" else k)
-    body = list(parallel(range(len(units)), one).values())
+        neighbors = {side: {field: units[j][field] for field in ("heading", "purpose")}
+                     for side, j in [("before", i-1), ("after", i+1)] if 0 <= j < len(units)}
+        return compose(units[i], keys[i], neighbors=neighbors)
+    # Give the discussion writer actual outcomes of the parallel section drafts.
+    drafts = parallel([i for i, u in enumerate(units) if u["kind"] != "conclusion"], one)
+    last = len(plan["sections"])
+    if plan["conclusion"]:
+        completed = dict(introduction=drafts[0]["paragraphs"],
+                         outcomes=[dict(heading=drafts[i]["heading"], closing=drafts[i]["paragraphs"][-1])
+                                   for i in range(1, last+1)])
+        drafts[last+1] = compose(units[last+1], "conclusion", completed)
+    body = [drafts[i] for i in range(len(units))]
     abstract = compose(dict(kind="abstract", heading="Abstract", claims=[], purpose=thesis), "abstract", body)
-    article = dict(title=plan["title"], abstract=abstract["paragraphs"][0], units=body, figures=[])
+    article = dict(title=plan["title"], keywords=plan["keywords"], abstract=abstract["paragraphs"][0],
+                   units=body, figures=[])
     opening = dict(title=article["title"], abstract=article["abstract"], introduction=body[0]["paragraphs"])
     first = session.ask("reader", opening)
     check(all(nonempty(first.get(k)) for k in ("question", "claim", "scope", "consequence", "uncertainty")),
           "Incomplete independent reading")
     write(folder / "reading.json", first)
-    targets["alignment"] = dict(opening=opening, reading=first, claims=claims, thesis=thesis)
+    closing = body[last + int(plan["conclusion"])]["paragraphs"]
+    targets["alignment"] = dict(opening=opening, reading=first, claims=claims, thesis=thesis,
+                                transitions=transitions(body), discussion=closing if plan["conclusion"] else closing[-2:])
     reports["alignment"] = reviewed(session.ask("alignment", targets["alignment"], model="fable"))
     director = session.ask("director", dict(article=article, claims=claims))
     jobs = director["figures"]
@@ -137,7 +205,9 @@ def build(session, packet, thesis, claims, folder, feedback):
         return dict(job=jobs[i], scene=session.ask("figure", tasks[i]))
     article["figures"] = list(parallel(range(len(tasks)), make).values())
     for attempt in range(2):
-        images = render.compile_paper(folder / "paper", article, claims, packet["references"])
+        printable = dict(article, byline=session.cfg.get("byline", {}),
+                         verification_note=session.cfg.get("verification_note"))
+        images = render.compile_paper(folder / "paper", printable, claims, packet["references"])
         rejected = []
         for i, image in enumerate(images):
             key = f"figure-{i+1}"
@@ -153,8 +223,7 @@ def build(session, packet, thesis, claims, folder, feedback):
         for i in rejected:
             article["figures"][i] = make(i)
     write(folder / "article.json", article)
-    sequence = ["abstract", "introduction", *[f"math-{i}" for i in range(1, len(plan["sections"])+1)]]
-    sequence += ["conclusion", *[f"appendix-{i}" for i in range(1, len(plan["appendices"])+1)], "alignment"]
+    sequence = ["abstract", *keys, "alignment"]
     sequence.extend(f"figure-{i}" for i in range(1, len(jobs)+1))
     targets = {k:targets[k] for k in sequence if k in targets}
     write(folder / "targets.json", targets)

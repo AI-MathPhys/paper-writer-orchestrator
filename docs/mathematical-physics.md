@@ -4,7 +4,7 @@ The existing ML commands and unmarked projects keep their original routing. The 
 
 ## Start here
 
-Run from the repository root with dependencies from requirements.txt. For PDF production install pdfLaTeX with AMS classes and TikZ, plus Poppler's pdftoppm. Importing a PDF uses pdftotext. A Git identity for the machine is unnecessary. The workspace supplies a local identity for its own commits.
+Run from the repository root with dependencies from requirements.txt. PDF production uses pdfLaTeX, Latin Modern, the AMS packages, TikZ, cleveref, aliascnt, needspace and Poppler. On Debian install texlive-latex-base, texlive-fonts-recommended, texlive-latex-recommended, texlive-latex-extra, texlive-pictures, lmodern and poppler-utils. A Git identity for the machine is unnecessary. The workspace supplies a local identity for its own commits.
 
 ```sh
 python -m pwo init local/geometry --profile mathematical-physics --venue ATMP --formalization off --source notes.tex
@@ -34,7 +34,7 @@ python -m pwo consolidate local/dynamics --live --allow-agy
 python -m pwo run local/dynamics --live --allow-agy --refresh
 ```
 
-For an existing manuscript, polish, finalize or run --review-only returns section-specific feedback in intake/section-reviews.json without altering the source. This path is an editorial review only. Prose extraction is heuristic. Long sections are chunked and source previews are capped at 56,000 characters divided across imported documents. A long or highly technical project may need focused inputs. Model packets are limited to 240 kB. The manuscript format is a self-contained AMS working document, not an official publisher template.
+For an existing manuscript, polish, finalize or run --review-only returns section-specific feedback in intake/section-reviews.json without altering the source. This path is an editorial review only. Prose extraction is heuristic. Long sections are chunked and source previews are capped at 56,000 characters divided across imported documents. A long or highly technical project may need focused inputs. Model packets are limited to 240 kB. New manuscripts use the shared author template below.
 
 For live citations, populate project.json references and references.lock.json using the existing bibliographic schema. The --refresh option queries the registered DOI or arXiv identifiers. The --discover option sends only an explicit public_query from project.json to Crossref and supplies leads. Metadata does not establish that a reference supports a claim. The scientific referee must check that separately.
 
@@ -55,11 +55,27 @@ The supervisor checks for repeated or alternating proof states and asks whether 
 
 Under `work/monitor/`, the local event log records starts, finishes, cached replies, failures and decisions. The status command rebuilds `status.md`, `status.json` and `calls.csv`. The reports distinguish exploration rounds from editorial cycles, show overlapping call durations and record the actual model route and agent assignments. Elapsed time starts with the first launch and includes interruptions. Per-agent durations can add up to more than elapsed time. Review the hashed cycle snapshots for full derivations and the manuscript. Re-running a model call after a formatting problem counts as another call, while reading a cached answer does not.
 
-## v0.15 · Writing and review
+## Article layout
 
-Read the [article sample](mathphys-sample.md). [ATMP](../profiles/mathematical-physics/ATMP.md) and [CMP](../profiles/mathematical-physics/CMP.md) share a [section guide](../profiles/mathematical-physics/writing.md). The planner proposes the structure and explains its length. Four mathematical sections are a starting point. A final theorem, worked example or separate closing discussion can finish the argument. There is no ML page target, checklist, compulsory simulation, graphical abstract or application count.
+Both journals use the [author template](../profiles/mathematical-physics/article.tex). The renderer fills its fields and writes a single self-contained main.tex. The layout uses 11-point article, Latin Modern, 1.02-inch margins, a bold title, no date, an abstract, keywords and blue links. Results share a counter within each section. Display equations have their own section-based counter. The inline bibliography follows any appendices. This is a working manuscript layout. Check the publisher's requirements before submission.
 
-A different model session writes each passage. The host inserts the consolidated statements and proofs without rewriting them. The abstract comes after the body. Each section receives an isolated reading and a targeted revision when needed. An independent reader sees only the opening, then an alignment reviewer compares that reading with the claim graph.
+The default byline is empty. To reproduce the author and correspondence block, add a top-level field like this to project.json before starting a project.
+
+~~~json
+"byline": {"author": "Example Author", "correspondence": "author@example.org"}
+~~~
+
+Omit correspondence to print just the name. The renderer reads these plain text fields locally. The byline appears in the project configuration and output files and can be visible on a rendered page sent for figure review. The template supplies no identities, manuscript-specific notation, verification claims or repository URLs.
+
+An optional plain text verification_note in project.json fills the unnumbered Formal Verification and Code Availability section before the appendices. Only include a statement the authors have checked. The renderer never infers coverage or publication status from the Lean setting.
+
+## Writing and review
+
+Read the [article sample](mathphys-sample.md). [ATMP](../profiles/mathematical-physics/ATMP.md) and [CMP](../profiles/mathematical-physics/CMP.md) share a [section guide](../profiles/mathematical-physics/writing.md). The introduction starts with the wider question and explains the obstruction, earlier approaches and the main advance before introducing machinery. The planner chooses keywords and explains how the sections depend on one another. Four mathematical sections are a starting point. There is no ML page target, checklist, compulsory simulation, graphical abstract or application count.
+
+Each writing session receives its own task and the purposes of adjacent sections. Writers can place a numbered subsection with {{subsection:Conservation along an orbit}} or a run-in heading with {{paragraph:Scope and outlook.}} as a separate paragraph string. The renderer inserts consolidated statements and proofs at their exact markers. Prose must lead into and follow each heading and result. A local reviewer checks the reasoning and interpretation at these transitions. Several appendices trigger a separately reviewed guide.
+
+The writer of Interpretation and discussion receives the actual introduction and each mathematical section's closing paragraph. For a short paper the outline may justify integrating that discussion into the final mathematical section. The abstract comes last. A blind reader sees only the opening. The alignment reviewer compares that reading to the claims and closing interpretation and checks the actual prose on both sides of each section break. Required edits return through the existing revision cycle. Use the feedback command with --section alignment, --section conclusion or --section appendix-guide when those targets are present.
 
 The director selects up to three useful local illustrations. Each receives a maker and a visual reviewer. The host renders vector drawings from validated coordinates, curves, regions, arrows and labels, checks the actual figure pages and allows one repair pass. A zero-figure article is valid. The trusted renderer supports common inline and display mathematics and keyed citations. It rejects arbitrary TeX programs, unregistered commands and free-form environments.
 
