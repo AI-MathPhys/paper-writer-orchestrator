@@ -6,7 +6,7 @@ import re
 import shutil
 import tempfile
 
-from .. import agents, provenance
+from .. import agents, lengths, provenance
 from ..common import Stop, check, digest, read, write
 from ..formal import fingerprint
 
@@ -29,7 +29,14 @@ def guidelines(venue, role, target=None):
     parts = re.split(r"^## (.+)$", load(page), flags=re.M)
     rules = dict(zip(parts[1::2], parts[2::2]))
     focus = rules[target] if role == "review" and target in WRITERS else ""
-    return "\n".join([load(venue), parts[0], load("schema"), focus, "Your role is " + role, rules[role]])
+    space = ""
+    if page == "writing" and role not in ("reader", "figure", "figure-review"):
+        space = lengths.MATH_GUIDE
+        kind = target if role == "review" else role
+        if kind in lengths.MATH:
+            low, high = lengths.MATH[kind]
+            space += f" For {kind} aim for {low}–{high} words."
+    return "\n".join([load(venue), parts[0], load("schema"), space, focus, "Your role is " + role, rules[role]])
 
 
 class Session:

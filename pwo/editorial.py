@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import re
 
-from . import agents, policy
+from . import agents, lengths, policy
 from .common import Stop, check, nonempty, read, strings, write
 
 WRITING = Path(__file__).resolve().parents[1] / "writing"
@@ -15,8 +15,11 @@ DISPLAY_KINDS = {"Graphical abstract", "Figures", "Supporting figure", "Tables"}
 
 
 def guide():
-    return {name: (WRITING / (name + ".md")).read_text(encoding="utf-8")
-            for name in ("STYLE", "RUBRICS")}
+    rules = {name: (WRITING / (name + ".md")).read_text(encoding="utf-8")
+             for name in ("STYLE", "RUBRICS")}
+    estimates = ", ".join(f"{k} {a}–{b}" for k, (a,b) in lengths.ML.items())
+    rules["STYLE"] += "\n\n" + lengths.ML_GUIDE + "\nApproximate prose words by section — " + estimates + "."
+    return rules
 
 
 def rubric(text, heading):
@@ -147,10 +150,16 @@ def targets(snapshot, draft=None):
     question = {k: spec["story"][k] for k in ("question", "contribution")}
     main, appendix = draft["sections"], draft["appendix"]
     items = {}
+    budget_file = snapshot / "paper/section-budget.json"
+    measured = read(budget_file)["sections"] if frozen and budget_file.is_file() else {}
 
     def add(key, kind, content, *, data=False, literature=False):
         task = dict(target=key, kind=kind, title=draft["title"], story=question,
                     scope=scope, content=content)
+        if key in measured:
+            task["section_budget"] = measured[key]
+            if kind == "Experiments":
+                task["all_experiments_including_setup"] = measured["experiments"]
         if data:
             task["measurements"] = metrics
         if literature:

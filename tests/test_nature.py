@@ -299,6 +299,11 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(len(read(out/"reviews.json")),17)
         article = read(out/"article.json")
         self.assertGreater(article["words"]["results"],article["words"]["discussion"])
+        budget = read(out/"paper/section-budget.json")
+        self.assertEqual(budget["totals"], article["words"])
+        self.assertEqual(budget, read(out/"targets.json")["balance"]["section_budget"])
+        self.assertEqual(budget["body_words"], sum(article["words"][k] for k in
+                                                   ("introduction","results","discussion")))
         self.assertGreater(len(article["sections"]["discussion"]),2)
         self.assertEqual((out/"paper/structure.tex").read_bytes(),(style.PROFILE/"structure.tex").read_bytes())
         tex = (out/"paper/main.tex").read_text(encoding="utf8")

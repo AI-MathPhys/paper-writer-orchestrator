@@ -146,6 +146,9 @@ class Profile(unittest.TestCase):
         for filename in ("main.tex", paper.STYLE.name):
             shutil.copyfile(self.out / filename, isolated / filename)
         paper.compile_pdf(isolated)
+        starts = read(isolated / "layout.json")["section_pages"]
+        self.assertEqual(set(starts), {"introduction", "methods", "experiments", "discussion", "outlook"})
+        self.assertLessEqual(starts["experiments"], starts["outlook"])
         first = subprocess.check_output(["pdftotext", "-f", "1", "-l", "1",
                                          str(isolated/"main.pdf"), "-"], encoding="utf8")
         self.assertIn("Code:", first)

@@ -146,6 +146,9 @@ class Article(unittest.TestCase):
     @unittest.skipUnless(os.getenv("PWO_TEX_TEST"), "Requires pdfLaTeX and Poppler")
     def test_real_numbering_and_links(self):
         render.compile_paper(self.root, self.sample(), self.graph, self.refs)
+        budget = read(self.root / "section-budget.json")
+        self.assertLess(budget["main_pages"], budget["sections"]["section-4"]["starts_on"])
+        self.assertGreater(budget["sections"]["section-2"]["proof_words"], 0)
         pdf = subprocess.check_output(["pdftotext", str(self.root/"main.pdf"), "-"], encoding="utf8")
         text = " ".join(pdf.split())
         for label in ("Lemma 2.1", "Theorem 2.2", "(2.1)", "References", "[1]"):

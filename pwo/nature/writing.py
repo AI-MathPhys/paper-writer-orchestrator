@@ -4,7 +4,7 @@ import shutil
 import subprocess
 from string import ascii_lowercase
 
-from .. import paper, provenance
+from .. import lengths, paper, provenance
 from ..common import Stop, clean_env, check, nonempty, strings, write
 from ..mathphys.engine import parallel
 from ..mathphys.render import text
@@ -153,15 +153,17 @@ def outline_for(session,packet,plan):
 
 
 def build(session, packet, data, folder):
-    plan = session.ask("director",packet)
+    target = packet["target"]
+    plan = session.ask("director", dict(packet, section_budget=lengths.nature_plan(target)))
     write(folder/"plan.json",plan)
     if nonempty(plan.get("gap")):
         return None,[plan["gap"]]
     check(nonempty(plan["title"]) and nonempty(plan["story"]), "Missing article thesis")
     jobs = art.layout(plan,data)
+    budget = lengths.nature_plan(target, len(jobs))
+    packet = dict(packet, section_budget=budget)
     outline = outline_for(session,packet,plan)
     write(folder/"outline.json",outline)
-    target = packet["target"]
     paper_dir = folder/"paper"
     keys = {f"figure-{i}":j for i,j in enumerate(jobs,1)}
     figs = parallel(keys,lambda key: art.make(session,paper_dir/key,keys[key],data,target,packet["objections"]))
@@ -173,7 +175,7 @@ def build(session, packet, data, folder):
     context = dict(packet,plan=plan,outline=outline,captions=[item["scene"] for item in figs.values()])
 
     def passage(key, focus, body):
-        base = dict(context, kind=key, focus=focus)
+        base = dict(context, kind=key, focus=focus, allocation=lengths.nature_unit(budget, key, outline))
         task = dict(base, body=body)
         for attempt in range(3):
             reply = session.ask("write",task,model="astra" if key in ("abstract","discussion") else "neon")
@@ -184,7 +186,7 @@ def build(session, packet, data, folder):
                     raise
                 task.update(previous=reply,repair=str(error))
                 continue
-            review_task = dict(base, section=paras, leads=headings)
+            review_task = dict(base, section=paras, leads=headings, passage_words=lengths.words([*paras, *headings]))
             review = reviewed(session.ask("review",review_task))
             write(folder/"passes"/f"{key}-{attempt}.json",dict(section=paras,leads=headings,review=review))
             if review["verdict"]=="PASS":
@@ -211,10 +213,11 @@ def build(session, packet, data, folder):
     reader = session.ask("reader",dict(target=target,title=plan["title"],abstract=sections["abstract"],
                                        introduction=sections["introduction"]))
     check(all(nonempty(reader[k]) for k in ("claim","consequence","uncertainty")), "Incomplete first reading")
-    counts = {k:len(" ".join(v).split()) for k,v in sections.items()}
-    totals = {group:sum(counts[k] for k in style.units(outline,group)) for group,_ in style.GROUPS}
-    totals.update({k:counts[k] for k in ("abstract","introduction","discussion")})
+    report = lengths.nature_report(budget, outline, sections, leads)
+    write(paper_dir/"section-budget.json", report)
+    totals = report["totals"]
     targets["balance"] = dict(target=target,outline=outline,words=totals,reader=reader,
+                              section_budget=report,
                               transitions={k:[v[0][:450],v[-1][-450:]] for k,v in sections.items()})
     reviews["balance"] = reviewed(session.ask("balance",targets["balance"],model="fable"))
     article = dict(title=plan["title"],story=plan["story"],outline=outline,sections=sections,leads=leads,
@@ -223,8 +226,6 @@ def build(session, packet, data, folder):
     write(folder/"reviews.json",reviews)
     write(folder/"targets.json",targets)
     edits = [f"{key} – {e}" for key,row in reviews.items() for e in row["edits"]]
-    if totals["results"] <= max(totals[k] for k in ("introduction","discussion","methods")):
-        edits.append("Rebalance the main text around the findings. Move secondary detail to the supplement.")
     if len(sections["discussion"]) < 3:
         edits.append("Develop limitations, next tests and the forward-looking implication in Discussion.")
     author = "Offline demonstration" if session.mode=="example" else session.cfg.get("author","")

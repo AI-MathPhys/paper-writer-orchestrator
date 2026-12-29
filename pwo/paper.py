@@ -4,7 +4,7 @@ import re
 import subprocess
 import shutil
 
-from . import benchmarks, embedded, provenance
+from . import benchmarks, embedded, lengths, provenance
 from .common import check, clean_env, digest, nonempty, read, slug, strings, write
 from .evidence import extract
 from .editorial import WRITING, validate
@@ -332,6 +332,8 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None, p
         heading = "Data and experimental details" if location == "appendix 3" else block["heading"]
         title = inline(heading, f"{location} heading")
         tex.append("\\" + level + "{" + title + "}")
+        if level == "section" and location.startswith("main "):
+            tex.append(lengths.marker(lengths.ML_KEYS[int(location.split()[1])-1]))
         for j, para in enumerate(block["paragraphs"], 1):
             tex.append(inline(para, f"{location} paragraph {j}") + r"\par")
         for eq in block.get("equations", []):
@@ -354,7 +356,7 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None, p
         if location == "main 1":
             tex.append(r"\paragraph{Our contribution.} " + inline(block["contribution"], "contribution") + r"\par")
         if location == "main 4":
-            tex.append(r"\paragraph{Outlook.}")
+            tex.append(r"\paragraph{Outlook.}" + lengths.marker("outlook"))
             tex.extend(inline(p, "outlook") + r"\par" for p in block["outlook"])
 
     for i, block in enumerate(draft["sections"], 1):
@@ -423,6 +425,7 @@ def compile_pdf(paper):
               "Graphical abstract must fit on page one")
     pages = main_pages(log)
     write(paper / "layout.json", {"main_pages": pages, "main_min": MIN_PAGES, "main_limit": MAX_PAGES,
+                                  "section_pages": lengths.pages(log),
                                   "main_figures": tex.partition(r"\appendix")[0].count(r"\begin{figure}"),
                                   "in_range": not length_edit(pages)})
     check(pages <= MAX_PAGES, length_edit(pages))
