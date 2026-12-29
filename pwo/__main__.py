@@ -422,6 +422,11 @@ def main():
 
 
 if __name__ == "__main__":
+    # A redirected Windows console may use a legacy encoding. A mathematical
+    # symbol in a reviewer proposal must never abort the next experiment.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
     try:
         sys.exit(main())
     except (OSError, ValueError, Stop, subprocess.TimeoutExpired) as exc:

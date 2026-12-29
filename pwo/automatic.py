@@ -287,7 +287,10 @@ def _judge(folder, context, rounds, reduced, retry):
     # Deliberately exclude previous opinions, planner preferences and code audit votes.
     experiments, metrics = [], {}
     compact = "breadth" in context and len(rounds) > FULL_STUDIES
-    for i, item in enumerate(rounds, 1):
+    # Keep the IDs in the complete ledger stable even after older full result
+    # packets would overflow the per-provider input limit.
+    offset = max(0, len(rounds)-10) if context.get("direction") else 0
+    for i, item in enumerate(rounds[offset:], offset+1):
         plan = item["plan"]
         prefix = f"auto{i}_"
         labels = {prefix + k: v for k, v in item["labels"].items()}
@@ -320,6 +323,10 @@ def _judge(folder, context, rounds, reduced, retry):
         packet = dict(question=context["question"], objections=context["objections"], lens=lens,
                       prior=context["preceding_studies"], experiments=experiments,
                       anchors="Cite only keys prefixed auto and the study number, e.g. auto1_name.")
+        if offset:
+            packet["older_studies_omitted"] = offset
+        if context.get("research_update"):
+            packet["additional_evidence"] = context["research_update"]["summary"]
         if context.get("opportunity"):
             packet["opportunity"] = context["opportunity"]
         if "breadth" in context:

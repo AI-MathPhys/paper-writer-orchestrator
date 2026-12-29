@@ -43,7 +43,7 @@ class PythonResearch(unittest.TestCase):
         if role == "experiment-plan":
             return dict(plan="Test", gaps=[])
         if role == "python-design":
-            count = len(packet["preceding_studies"])
+            count = len(packet["preceding_studies"])+len(packet.get("earlier_ids", []))
             if count:
                 self.assertIn("next comparison", str(packet["tasks"]))
             return dict(study=f"study{count}", addresses=["objection"], question="Test", why="Reason",
@@ -137,6 +137,15 @@ class PythonResearch(unittest.TestCase):
         self.stop_at=2
         self.assertEqual(len(self.go()["rounds"]),2)
         self.assertEqual(self.eval_calls,4)
+
+    def test_continuous_run_crosses_the_old_cli_ceiling(self):
+        self.stop_at=25
+        status=self.go()
+        self.assertEqual(status["verdict"],"STALLED")
+        self.assertEqual(len(status["rounds"]),25)
+        self.assertEqual(self.eval_calls,50)
+        self.assertEqual(status["rounds"][-1]["plan"]["study"],"study24")
+        self.assertEqual(len(research.handoff(self.root,self.parent,"live")["measurements"]),75)
 
     def test_repeat_is_not_progress_even_with_a_new_id(self):
         history = [dict(direction="previous",test="Change the budget")]

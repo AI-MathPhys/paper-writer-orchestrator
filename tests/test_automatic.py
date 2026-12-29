@@ -132,6 +132,23 @@ class Automatic(unittest.TestCase):
         self.assertEqual(status["verdict"],"PLAN_CONFIRMATION")
         self.assertEqual(calls,[None,"Study 2","Study 3","Study 4"])
 
+    def test_long_panel_history_keeps_original_metric_numbers(self):
+        context=dict(question="Question",objections={},preceding_studies=[],direction={"test":"New"},
+                     research_update={"summary":"External replication"})
+        record=dict(plan=dict(study="study",question="Q",protocol="P",prediction="Prediction",
+                              falsifier="Failure"), labels={"gain":"Gain"},
+                    result=dict(metrics={"gain":0},details={}))
+        def inspect(folder,name,role,model,packet,validate,retry):
+            items=packet["experiments"]
+            self.assertEqual(packet["older_studies_omitted"],15)
+            self.assertEqual(packet["additional_evidence"],"External replication")
+            self.assertEqual(len(items),10)
+            self.assertIn("auto16_gain",items[0]["metrics"])
+            self.assertIn("auto25_gain",items[-1]["metrics"])
+            return {}
+        with patch("pwo.automatic._ask",side_effect=inspect):
+            automatic._judge(self.root,context,[record]*25,True,False)
+
     def test_archive_never_falls_back_to_an_unrelated_simulation(self):
         self.parent.update(opportunity=demo.reply(opportunity.ROLE))
         with patch("pwo.research._parent", return_value=self.parent):
