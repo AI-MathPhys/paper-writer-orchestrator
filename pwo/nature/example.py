@@ -150,7 +150,7 @@ PASSAGES = {
         "A second contrast measures this broader concentration by weighting each site with a cosine that peaks at the point of release and reaches its minimum on the opposite side. Increasing the chance of a pause slows the decay of this contrast. At the opposite site, for example, the gaps in occupancy disappear while the initial rise in probability is delayed. The two contrasts therefore favour different choices of the waiting probability."
     ],
     "result-3":[
-        "Which of these effects determines the approach to equilibrium? We first compared the distance from uniformity after a fixed number of steps. At early times even a walker that never pauses has explored only a small part of the larger rings. Increasing the chance of a pause further limits its range. As the observation window grows, the benefit of breaking the alternation becomes apparent over a wider range of waiting probabilities [fig:3].",
+        "To determine which effect dominates at a given time, we compared the distance from uniformity after a fixed number of steps. At early times even a walker that never pauses has explored only a small part of the larger rings. Increasing the chance of a pause further limits its range. As the observation window grows, the benefit of breaking the alternation becomes apparent over a wider range of waiting probabilities [fig:3].",
         "A comparison at a single time can obscure how the balance changes with size. We therefore calculated the fraction of each contrast retained per step. A move always reverses the colour of the walker, irrespective of the circumference. By contrast, the same move covers a smaller fraction of a spatial wavelength on a larger ring. The rate at which the two colours exchange mass is thus independent of size, while the broad spatial pattern becomes progressively slower to relax.",
         "The two decay factors cross where neither contrast persists longer than the other [fig:4]. Below the crossing, more frequent pauses reduce the larger factor. Above it, further pauses increase that factor by slowing the spatial wave. The intersection shifts towards rarer pauses as the ring grows. A rule chosen to remove visible alternation as quickly as possible can consequently delay the loss of the last remaining trace of the starting site."
     ],
@@ -170,7 +170,7 @@ PASSAGES = {
         "We projected the distribution onto the alternating signs and the first cosine wave, each normalised to unity at the origin. We compared absolute one-step multipliers to measure persistence independently of sign changes. The supplementary derivation gives the crossing used in the size comparison."
     ],
     "supplementary":[
-        "How can a pause change the distribution while leaving its equilibrium unchanged? We first derive the two contrasts directly from the transition rule. Their decay rates determine the crossing, which we then relate to the numerical comparisons."
+        "Pausing changes the rate at which the walk approaches equilibrium while preserving the uniform equilibrium distribution. We derive the two contrasts directly from the transition rule. Their decay rates determine the crossing, which we then relate to the numerical comparisons."
     ],
     "supplementary-1":[
         "Consider a walk on an even ring with a fixed probability of remaining at the current site. A uniform distribution remains uniform because each site receives exactly as much probability from its neighbours as it sends them.",

@@ -81,7 +81,8 @@ def answer(role, p):
                     "Velocity reversal illustrates the distinction between a conserved quantity and a stationary state."],
         "introduction":["Reversing a particle's velocity changes its direction of motion while leaving its kinetic energy "
                         "unchanged. A measurement of energy alone therefore gives little information about the state "
-                        "from which the next step begins. Why can we still predict the next energy reading?",
+                        "from which the next step begins. Predicting the next reading therefore depends on "
+                        "which states obey the conservation law.",
                         "Agreement at a single initial state would leave the next step unconstrained. "
                         "A conservation law valid throughout the state space resolves the difficulty. "
                         "We isolate the point at which this stronger hypothesis enters the argument."],

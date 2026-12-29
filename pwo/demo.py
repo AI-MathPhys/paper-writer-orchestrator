@@ -26,9 +26,9 @@ def reply(role):
                 "gaps": ["No broader literature search in fixture mode."]}
     if role == "writer":
         return {
-            "title": "How much search does the first move require?",
-            "abstract": "How much of a search problem must we solve before we can safely make "
-                        "the first move? A search algorithm can spend much of its effort deciding "
+            "title": "The cost of certifying a first move in graph search",
+            "abstract": "A planner can sometimes justify its first move while the best destination "
+                        "remains uncertain. A search algorithm can spend much of its effort deciding "
                         "which destination is best. Yet several promising destinations may all be "
                         "reachable through the same initial move. In that case, identifying the "
                         "winner can require information that the decision itself does not need. "
@@ -41,17 +41,17 @@ def reply(role):
                         "when it changes which first moves can still be justified.",
             "sections": [
                 {"heading": "Introduction", "paragraphs": [
-                    "Suppose two routes lead to the same promising destination. Learning which "
-                    "destination is best may be expensive, even when one route already reaches "
-                    "every plausible winner. How much search does the first turn require?",
+                    "Several routes can share an initial turn and then lead to different "
+                    "destinations. If every plausible winner lies along one of these routes, "
+                    "the planner can take that turn before it knows which destination is best.",
                     "In sequential planning, a search procedure evaluates possible outcomes "
                     "to decide which action to take now. Searching for the best terminal outcome "
                     "answers that question, but may keep the planner waiting while it compares "
                     "destinations that would all justify the same action.",
                     "Joint Root Certification formalizes when the available information justifies "
-                    "an initial action [@dag]. The existence of a certificate leaves a practical "
-                    "question open. How much work does finding it save when both policies "
-                    "eventually reach a decision?"],
+                    "an initial action [@dag]. To measure the practical benefit of certification, "
+                    "we compare the search effort of two policies that both reach a decision "
+                    "on every campaign."],
                  "contribution": "We separate the cost of justifying a move from the chance of "
                                  "finishing the search. This distinction lets a planner ask which "
                                  "uncertainties still matter to the next action, even when the "
@@ -94,8 +94,8 @@ def reply(role):
             ],
             "appendix": [
                 {"heading": "Extended related work", "paragraphs": [
-                    "A planner has to choose a first move before it knows which destination "
-                    "will prove best. When can it stop searching? Pelissier studies how the "
+                    "A planner can stop searching once it has enough evidence to justify "
+                    "a first move. Pelissier studies how the "
                     "cost of certifying a move changes as the search graph grows [@dag]. "
                     "Here we hold the depth fixed and ask how the stopping objective affects "
                     "the work required.",

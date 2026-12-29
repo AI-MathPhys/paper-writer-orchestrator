@@ -4,6 +4,7 @@
 
 | Concern | Edit here | When it applies |
 |---|---|---|
+| Declarative academic prose | [Academic tone](../writing/TONE.md) | All three tracks, including drafting, polishing, section review and display revisions. Reviewers flag rhetorical questions and offer specific rewrites. Internal research questions remain part of exploration. |
 | Voice, scope, narrative, comparisons, typography | [Shared style](../writing/STYLE.md) | Outline, writing and individual reviews |
 | What each part needs to accomplish | [Review rubrics](../writing/RUBRICS.md) | Outline and writer see all criteria. Each local reviewer sees its own entry. |
 | The scientific question, materials, limitations, approved displays | The paper's [project.json](../examples/commuting/project.json) | One paper only |
