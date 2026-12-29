@@ -64,6 +64,21 @@ class Contracts(unittest.TestCase):
         self.assertEqual(render.text(expr,{}, {},[]),expr)
         with self.assertRaisesRegex(Stop,"Unsupported math command.*input"):
             render.text(r"$\Pr(\input{test})$",{}, {},[])
+
+    def test_display_continuation_and_bounded_repair(self):
+        import json
+        self.assertEqual(render.math_text(r"\phantom{f(x)-9a^2}{}+b"),r"\quad{}+b")
+        self.assertEqual(render.math_text(r"\phantom{b-\lambda}{}-a"),r"\quad{}-a")
+        with self.assertRaises(Stop):
+            render.math_text(r"\phantom{\input{doc}}{}+b")
+        repair = dict(previous_invalid_answer={"claims":["a"*90000]}, correction="repair math",
+                      references={"ref":"article"}, objections=["retain hypotheses"])
+        original = dict(branches="b"*175000,documents={"source":"proof"},**repair)
+        self.assertEqual(json.loads(engine.packet_text("synthesis",original)),repair)
+        with self.assertRaises(Stop):
+            engine.packet_text("synthesis",dict(documents="a"*250000))
+        with self.assertRaises(Stop):
+            engine.packet_text("audit",original)
         for term in ("by sorry","rfl\n#eval 3","sorryAx --", "native_decide", "rfl /-x-/"):
             with self.assertRaises(Stop):
                 lean.expression(term)

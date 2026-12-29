@@ -29,6 +29,12 @@ HEADING = re.compile(r"\{\{(subsection|paragraph):([^{}\\$\[\]\r\n]{1,140})\}\}"
 
 
 def math_text(s):
+    # Discard only a leading alignment placeholder on a continued expression.
+    # Never pass hidden material or general-purpose spacing commands to TeX.
+    spacing = re.match(r"^\\phantom\{([A-Za-z0-9() +^_=.'\\-]{1,64})\}\{\}(?=[+-])",s)
+    if spacing:
+        math_text(spacing[1])
+        s = r"\quad{}"+s[spacing.end():]
     unknown = sorted(set(re.findall(r"\\([a-zA-Z]+)", s)) - COMMANDS)
     check(not unknown, "Unsupported math command(s): " + ", ".join(unknown)[:160])
     check(re.fullmatch(r"[a-zA-Z0-9.,:+*/;! =<>()[\]{}|\\^_'?-]+", s) and "^^" not in s
