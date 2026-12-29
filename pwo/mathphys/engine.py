@@ -89,7 +89,8 @@ class Session:
             model = "astra"
         rules = ((agents.SKILLS/f"paper-{role}/SKILL.md").read_text(encoding="utf8")
                  if role in ("layout","display-director","display-maker","display-reviewer")
-                 else self.instructions(role, task)) + agents.prior_guidance(task)
+                 else self.instructions(role, task))
+        rules += agents.manuscript_tone(role) + agents.prior_guidance(task)
         if "layout_feedback" in task:
             rules += "\n" + task["layout_feedback"]["instructions"]
         if "previous_invalid_answer" in task:

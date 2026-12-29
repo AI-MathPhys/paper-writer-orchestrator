@@ -42,6 +42,17 @@ def family(provider):
 READER_FIELDS = {"abstract", "introduction", "figure_caption"}
 
 
+def manuscript_tone(role):
+    """Shared by both runners. Leave research ideation and blind reading independent."""
+    if role in {"outline", "writer", "polish", "section", "layout-writer",
+                "figure-director", "figure-maker", "figure-reviewer",
+                "abstract", "introduction", "mathematics", "conclusion", "appendix",
+                "write", "review", "balance", "director", "figure", "figure-review",
+                "display-director", "display-maker", "display-reviewer"}:
+        return "\n" + (SKILLS.parent / "writing/TONE.md").read_text(encoding="utf8")
+    return ""
+
+
 def prior_guidance(task):
     if not isinstance(task,dict) or not (isinstance(task.get("prior_work"),dict) or "author_instructions" in task):
         return ""
@@ -232,7 +243,7 @@ def ask(role, source, context, provider, retry=False, *, images=()):
     if role == "figure-reviewer":
         check(len(images) == 1, "One rendered figure per review")
     skill = (SKILLS / f"paper-{role}" / "SKILL.md").read_text(encoding="utf-8")
-    skill += prior_guidance(context)
+    skill += manuscript_tone(role) + prior_guidance(context)
     skill += "\n" + (SKILLS / "paper-scope.md").read_text(encoding="utf-8")
     if role in RESEARCH:
         skill += "\n" + (SKILLS / "research-data.md").read_text(encoding="utf-8")

@@ -94,9 +94,9 @@ def scripted(role, task):
         return dict(opening="Certify a route even when the winner is unknown.",
                     rationale="Keep the contrast in search effort visible and reserve exact lookups for the supplement.",
                     main_tables=[],
-                    supplement_lead="How precisely can we distinguish the costs of the policies? "
-                                    "The two intervals overlap slightly. Each describes an individual mean, "
-                                    "so neither gives the uncertainty in the difference between policies.",
+                    supplement_lead="The two policies differ in mean search cost. Their reported intervals "
+                                    "overlap slightly. Each describes an individual mean, so neither gives "
+                                    "the uncertainty in the difference between policies.",
                     figures=[dict(finding=1, claim="Evaluation costs differ at equal completion.",
                                   placement="main", why_visual="Aligned panels show the cost gap relative to the "
                                                                "width of the marginal intervals at equal completion.",
