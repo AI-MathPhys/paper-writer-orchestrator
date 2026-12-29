@@ -42,6 +42,7 @@ def answer(role, p):
         return dict(exact=True, reason="Scripted type correspondence for the teaching example.")
     if role == "outline":
         return dict(title="A conserved observable under repeated updates", rationale="One substitution and its consequence.",
+                    keywords=["discrete dynamics", "conservation laws", "level sets"],
                     notation="T updates a state and q observes it.", conclusion=True, appendices=[],
                     sections=[dict(heading="The intermediate state", purpose="Propagate equality.", claims=["step"]),
                               dict(heading="Conservation over two steps", purpose="Compose the two equalities.", claims=["pair"])])
@@ -72,11 +73,35 @@ def answer(role, p):
                     lead="The middle state plays two roles.",
                     caption="Each arrow applies the same update. The first output becomes the next input.")
     paragraphs = {
-        "abstract":["An observable conserved by a discrete evolution takes the same value before and after two updates. We isolate the role of the intermediate state in this elementary argument."],
-        "introduction":[r"A state can change while its measured energy remains fixed. For instance, reversing a velocity changes its sign and preserves its square. What ensures that a second update also preserves the measurement?",
-                        r"Agreement at a single initial state would leave the next step unconstrained. A conservation law imposed at every state resolves this issue because it also applies at the intermediate one."],
-        "conclusion":[r"The argument only needs the conservation law at the two inputs encountered along the orbit. This observation suggests asking which region of state space is visited when a local conservation law is iterated."],
-        "step":[r"Write $T$ for one time step and $q$ for the observable. We first compare the last two points of a short orbit.", "{{step}}"],
-        "pair":[r"It remains to connect the intermediate value to the initial measurement.", "{{pair}}"]}
+        "abstract":["A measurement can remain constant while the underlying state changes. "
+                    "We examine when a conservation law for a single update can be used twice. "
+                    "The key is that the law must still apply at the intermediate state. "
+                    "Velocity reversal illustrates the distinction between a conserved quantity and a stationary state."],
+        "introduction":["Reversing a particle's velocity changes its direction of motion while leaving its kinetic energy "
+                        "unchanged. A measurement of energy alone therefore gives little information about the state "
+                        "from which the next step begins. Why can we still predict the next energy reading?",
+                        "Agreement at a single initial state would leave the next step unconstrained. "
+                        "A conservation law valid throughout the state space resolves the difficulty. "
+                        "We isolate the point at which this stronger hypothesis enters the argument."],
+        "step":["Write $T$ for one time step and $q$ for the observable. Starting from $x$, the first measurement "
+                "we can predict is $q(Tx)$. To predict the next one, we have to regard $Tx$ as an initial state in its own right.",
+                "{{step}}",
+                "The lemma compares the last two measurements. It leaves open how to express their common value "
+                "in terms of the original input."],
+        "pair":["The intermediate reading provides the missing link. It occurs once as the output of the first "
+                "step and again as the input measurement for the second.",
+                "{{pair}}",
+                "Both steps thus stay within the level set of the initial measurement. The shape of that set "
+                "determines how much motion can go undetected.",
+                "{{subsection:Velocity reversal}}",
+                "Take $q(v)=v^2$ and $T(v)=-v$. For a nonzero velocity the level set consists of two points. "
+                "The update exchanges them, so the measurement cannot reveal which point the particle occupies."],
+        "conclusion":["The energy reading remains predictable because the conservation law holds at either possible "
+                      "velocity. The return to the initial velocity after two reversals is a separate property of this "
+                      "particular update. The theorem makes no such prediction for a general evolution.",
+                      "{{paragraph:Scope and outlook.}}",
+                      "The proof uses the conservation law only at the two inputs encountered along the orbit. "
+                      "When the law is known only in a restricted region, the next question is whether the evolution "
+                      "keeps those inputs inside that region."]}
     key = p["assigned"]["claims"][0] if role == "mathematics" else role
     return dict(paragraphs=paragraphs[key])
