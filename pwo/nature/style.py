@@ -1,6 +1,7 @@
 """Nature-specific structure and feedback, independent of the mathematical paper outline."""
 from pathlib import Path
 import re
+from .. import lengths
 
 from ..common import check, nonempty, read, write
 from ..policy import reserved_heading
@@ -97,14 +98,17 @@ def split_existing(source):
 
 def review_existing(session, packet):
     targets = {}
+    budget = lengths.nature_plan(packet["target"])
     for key, item in read(session.root/"intake/sources.json")["artifacts"].items():
         if item["kind"] != "document" or item.get("brief") or item.get("inventory"):
             continue
         path = (session.root/"inputs"/item["file"]).resolve()
         check(path.parent == session.root/"inputs", "Invalid article path")
         for i,(kind,heading,body) in enumerate(split_existing(path.read_text(encoding="utf8")),1):
+            estimate = lengths.words(body)
             for j in range(0,len(body),40000):
                 targets[f"{key}-{i}-{kind}-{j//40000+1}"] = dict(kind=kind, heading=heading,
+                    whole_passage_words=estimate, section_budget=budget,
                     section=body[j:j+40000], target=packet["target"], references=packet["references"],
                     imported=True)
     check(targets, "Import an article with --source for local reviews")

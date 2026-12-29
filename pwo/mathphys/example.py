@@ -43,7 +43,7 @@ def answer(role, p):
     if role == "outline":
         return dict(title="A conserved observable under repeated updates", rationale="One substitution and its consequence.",
                     keywords=["discrete dynamics", "conservation laws", "level sets"],
-                    notation="T updates a state and q observes it.", conclusion=True, appendices=[],
+                    notation="T updates a state and q observes it.", conclusion=True, appendices=[], central_claims=["pair"],
                     sections=[dict(heading="The intermediate state", purpose="Propagate equality.", claims=["step"]),
                               dict(heading="Conservation over two steps", purpose="Compose the two equalities.", claims=["pair"])])
     if role == "reader":

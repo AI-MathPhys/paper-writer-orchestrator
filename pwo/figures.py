@@ -5,7 +5,7 @@ import re
 import shutil
 from .formal import fingerprint
 
-from . import agents, editorial, narrative, tiles
+from . import agents, editorial, lengths, narrative, tiles
 from .common import Stop, check, digest, manifest, nonempty, read, strings, write
 
 STYLE = Path(__file__).resolve().parents[1] / "writing/FIGURES.md"
@@ -153,7 +153,7 @@ def produce(folder, draft, metrics, story, live=False, retry=False, previous=Non
         return agents.ask(role, folder, dict(task, style=style), ROUTES[role], retry, images=images)
 
     brief = dict(draft=draft, findings=findings, story=story, metrics=measures, tables=tables or [],
-                 main_pages=[9, 10], prior_visual_feedback=previous or {})
+                 main_pages=[9, 10], page_plan=lengths.ML_GUIDE, prior_visual_feedback=previous or {})
     for attempt in range(2):
         plan = ask("figure-director", brief)
         try:

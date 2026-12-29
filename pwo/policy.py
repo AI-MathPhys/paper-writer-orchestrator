@@ -107,6 +107,7 @@ def previous_work(previous):
 
 def review_text(text):
     """Omit dedicated administrative sections. Retain the scientific reproducibility appendix."""
+    text = re.sub(r"\\write16\{PWO-SECTION:[a-z0-9-]+:\\thepage\}", "", text)
     text = re.sub(r"(?m)^.*?\\write16\{PWO-CODE-PAGE:\\thepage\}.*\n", "", text)
     return re.sub(r"(?ims)^[ \t]*\\(?:sub)*section\*?\{(?:code availability|data availability|"
                   r"formal verification and code availability|reproducibility statement|ai use|ai use statement|"

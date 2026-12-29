@@ -3,7 +3,7 @@ import math
 import re
 import subprocess
 
-from .. import paper, provenance
+from .. import lengths, paper, provenance
 from ..common import check, clean_env, nonempty, write
 from .engine import GUIDES
 from .research import RIGOROUS
@@ -147,8 +147,9 @@ def article(article, claims, refs):
     out = []
     seen = set()
     appendix = None
-    for unit in article["units"]:
+    for index, unit in enumerate(article["units"], 1):
         if unit["kind"] == "appendix" and appendix is None:
+            out.append(lengths.marker("body-end"))
             appendix = len(out)
             out.extend([r"\clearpage", r"\appendix", r"\crefalias{section}{appendix}",
                         r"\crefname{appendix}{Appendix}{Appendices}", r"\Crefname{appendix}{Appendix}{Appendices}"])
@@ -157,6 +158,7 @@ def article(article, claims, refs):
                         r"\addcontentsline{toc}{section}{Guide to the appendices}"])
         else:
             out.append(r"\section{" + prose(unit["heading"]) + "}")
+        out.append(lengths.marker(f"section-{index}"))
         for p in unit["paragraphs"]:
             heading = HEADING.fullmatch(p)
             if heading:
@@ -181,6 +183,8 @@ def article(article, claims, refs):
                     out.append(prose(fig["scene"]["lead"]).rstrip(".") + r" (Figure~\ref{mpfig" + str(i) + "}).")
                     out.append(diagram(fig["scene"], i, prose))
     check(seen == claims.keys(), "Omitted mathematical claim")
+    if appendix is None:
+        out.append(lengths.marker("body-end"))
     if auto:
         fields["GRAPHICS"] += "\n" + r"\hypersetup{pdfcreator={Paper Writer Orchestrator}}"
         out.extend([r"\clearpage", paper.ai_use_statement(publication, record)])
@@ -221,4 +225,5 @@ def compile_paper(folder, article_data, claims, refs):
                        capture_output=True, timeout=90, env=clean_env())
         images.append(folder / (stem + ".png"))
     write(folder / "layout.json", dict(overfull=[s for s in log.splitlines() if "Overfull" in s]))
+    write(folder / "section-budget.json", lengths.math_report(article_data, claims, lengths.pages(log)))
     return images

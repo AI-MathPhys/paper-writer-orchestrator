@@ -8,7 +8,7 @@ import subprocess
 from . import agents, consolidation, demo, editorial, evidence, exploration, figures, formal, narrative, paper, policy, team
 from .common import Stop, check, clean_env, git, manifest, nonempty, read, strings, write
 from .decision import audit, decide
-from . import provenance
+from . import lengths, provenance
 
 SAMPLE = Path(__file__).resolve().parents[1] / "examples/commuting"
 
@@ -321,6 +321,9 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                                       config.get("tables"), visuals, publication=config.get("publication"))
                 paper.verify_inputs(snapshot, dict(config, metrics=measures))
                 warnings = paper.compile_pdf(snapshot / "paper")
+                layout = snapshot / "paper/layout.json"
+                if layout.is_file():
+                    write(snapshot / "paper/section-budget.json", lengths.ml_report(draft, read(layout)))
                 lean = config.get("lean", {})
                 formal.run(snapshot / "paper/main.tex", snapshot / "formal", lean, root,
                            live=bool(live and lean and not review_only and not codex_only),

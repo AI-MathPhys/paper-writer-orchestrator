@@ -37,6 +37,8 @@ The [writer](skills/paper-writer/SKILL.md) gives the abstract a single qualitati
 
 Every role follows the [shared research and review scope](skills/paper-scope.md). Reviewers focus on the scientific advance, its strongest rival explanations, evidence and communication. They ignore author counts, affiliations, email details, availability statements and AI use declarations. They still check how the study was conducted and whether the reported evidence supports its conclusions.
 
+The [section budgets](docs/section-budgets.md) explain how each track allocates space. Inspect `section-budget.json` beside the snapshot PDF for measured lengths and editorial guidance. The ML track plans around rendered pages, Nature uses journal-specific word counts, and CMP and ATMP protect the central proofs.
+
 A generated ML paper needs only `main.tex` and `neurips_2026.sty`. The [writing workflow](docs/writing-workflow.md#manuscript-format) covers the 9–10 page target, embedded figures and numeric citations. See [publication statements](docs/publication-statements.md) for the first-page code link, Nature archive and licence fields, and the AI use text shared by all tracks.
 
 ## Start with what you have

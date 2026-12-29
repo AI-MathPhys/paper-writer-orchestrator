@@ -1,9 +1,11 @@
 """Separate writing sessions, local critical readings and rendered figure checks."""
 import re
+from .. import lengths
 from ..common import Stop, check, nonempty, strings, write, read
 from ..policy import reserved_heading
 from . import render
 from .engine import parallel
+from .research import RIGOROUS
 
 
 def validate_plan(plan, claims):
@@ -22,8 +24,11 @@ def validate_plan(plan, claims):
                   "Order the claims by their dependencies and place each once")
             seen.add(key)
     check(seen == claims.keys(), "Outline did not place all claims")
-    check(any(claims[k]["kind"] in ("theorem", "lemma", "proposition", "corollary")
-              for s in body for k in s["claims"]), "Keep the main result in the body")
+    central = plan.get("central_claims")
+    check(strings(central) and central and len(set(central)) == len(central),
+          "Identify the central proved claims by ID in central_claims")
+    main = {k for s in body for k in s["claims"] if claims[k]["kind"] in RIGOROUS}
+    check(set(central) <= main, "Keep each central claim and its complete proof in the body")
 
 
 def reviewed(row):
@@ -71,8 +76,10 @@ def review_existing(session, packet):
         path = (session.root / "inputs" / item["file"]).resolve()
         check(path.parent == session.root / "inputs", "Invalid article path")
         for i, (kind, heading, body) in enumerate(split_existing(path.read_text(encoding="utf8")), 1):
+            estimate = lengths.line(lengths.words(body), lengths.MATH.get(kind))
             for j in range(0, len(body), 40000):
                 targets[f"{key}-{i}-{kind}-{j//40000+1}"] = dict(kind=kind, heading=heading,
+                    whole_section_estimate=estimate,
                     section=body[j:j+40000], question=packet["question"], references=packet["references"])
     check(targets, "Import an article with --source for local reviews")
     reviews = parallel(targets, lambda key: reviewed(session.ask("review", targets[key])))
@@ -136,8 +143,16 @@ def assignments(plan, thesis):
 
 def build(session, packet, thesis, claims, folder, feedback):
     context = dict(packet, thesis=thesis, claims=claims, feedback=feedback)
-    plan = session.ask("outline", context)
-    validate_plan(plan, claims)
+    task = context.copy()
+    for attempt in range(2):
+        plan = session.ask("outline", task)
+        try:
+            validate_plan(plan, claims)
+            break
+        except (Stop, TypeError, KeyError) as error:
+            if attempt:
+                raise
+            task.update(previous=plan, repair=str(error))
     write(folder / "outline.json", plan)
     specs = assignments(plan, thesis)
     keys, units = list(specs), list(specs.values())
@@ -146,6 +161,8 @@ def build(session, packet, thesis, claims, folder, feedback):
     def compose(spec, key, full=None, neighbors=None):
         kind = spec["kind"]
         task = dict(context, outline=plan, assigned=spec, target=key)
+        if spec["claims"]:
+            task["host_inserted"] = lengths.math_counts(dict(spec, paragraphs=[]), claims)
         if neighbors:
             task["neighbors"] = neighbors
         if full:
@@ -161,6 +178,7 @@ def build(session, packet, thesis, claims, folder, feedback):
                 task.update(previous=unit, correction=str(error))
                 continue
             target = dict(shared, target=key, kind=kind, section=unit, claims={k: claims[k] for k in spec["claims"]},
+                          section_budget=lengths.math_counts(unit, claims),
                           references=packet["references"])
             if neighbors:
                 target["neighbors"] = neighbors
@@ -195,7 +213,6 @@ def build(session, packet, thesis, claims, folder, feedback):
     closing = body[last + int(plan["conclusion"])]["paragraphs"]
     targets["alignment"] = dict(opening=opening, reading=first, claims=claims, thesis=thesis,
                                 transitions=transitions(body), discussion=closing if plan["conclusion"] else closing[-2:])
-    reports["alignment"] = reviewed(session.ask("alignment", targets["alignment"], model="fable"))
     director = session.ask("director", dict(article=article, claims=claims))
     jobs = director["figures"]
     check(nonempty(director["reason"]) and isinstance(jobs, list) and len(jobs) <= 3, "Select up to three figures")
@@ -227,6 +244,10 @@ def build(session, packet, thesis, claims, folder, feedback):
             break
         for i in rejected:
             article["figures"][i] = make(i)
+    measured = folder / "paper/section-budget.json"
+    report = read(measured) if measured.exists() else lengths.math_report(article, claims, {})
+    targets["alignment"].update(central_claims=plan["central_claims"], section_budget=report)
+    reports["alignment"] = reviewed(session.ask("alignment", targets["alignment"], model="fable"))
     write(folder / "article.json", article)
     sequence = ["abstract", *keys, "alignment"]
     sequence.extend(f"figure-{i}" for i in range(1, len(jobs)+1))
