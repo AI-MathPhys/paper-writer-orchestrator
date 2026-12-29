@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from pwo import decision, python_research as py, research
-from pwo.common import Stop, digest, write
+from pwo.common import Stop, digest, read, write
 
 
 class PythonResearch(unittest.TestCase):
@@ -73,6 +73,10 @@ class PythonResearch(unittest.TestCase):
         status = self.go(rounds=2)
         self.assertEqual(status["tag"],"python")
         self.assertEqual(status["verdict"],"EXPLORE")
+        summary = read(self.root / "research/latest.json")
+        self.assertEqual(summary.pop("catalogue")["verdict"], "NEEDS_RUNNER")
+        self.assertEqual(summary, status)
+        self.assertIn("python/report.md", (self.root / "research/report.md").read_text(encoding="utf8"))
         self.assertEqual(len(status["rounds"]),2)
         self.assertEqual(self.calls.count("python-code"),4)
         self.assertEqual(self.calls.count("research-panel"),18)
@@ -92,18 +96,22 @@ class PythonResearch(unittest.TestCase):
             py.iterate(self.root, live=True,allow_agy=False)
         def completed(*args, **kwargs):
             kwargs["consumed"].append("registered")
-            return dict(verdict="NEEDS_RUNNER")
+            return research._publish(self.root, dict(verdict="NEEDS_RUNNER", reason="Done",
+                                     cycle="0001", question="Test", rounds=[], panel={}))
         with patch("pwo.research._registered",side_effect=completed):
             self.assertEqual(self.go(rounds=1)["verdict"],"EXPLORE")
+        self.assertEqual(read(self.root / "research/latest.json")["verdict"], "EXPLORE")
         self.assertFalse(self.calls)
 
     def test_archive_requires_data_and_input_drift_blocks(self):
         write(self.table, [[0,1,1]])
         with self.assertRaisesRegex(Stop,"changed"):
             self.go()
+        self.assertEqual(read(self.root / "research/latest.json")["verdict"], "INTERRUPTED")
         (self.root / py.CONFIG).unlink()
         self.parent["opportunity"] = {"route":"ARCHIVE"}
         self.assertEqual(self.go()["verdict"],"NEEDS_EVIDENCE")
+        self.assertEqual(read(self.root / "research/latest.json")["verdict"], "NEEDS_EVIDENCE")
         self.assertFalse(self.calls)
 
     def test_missing_duplicate_nonfinite_rows_fail(self):

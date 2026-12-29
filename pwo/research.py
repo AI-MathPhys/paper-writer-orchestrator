@@ -1,4 +1,4 @@
-"""Bounded re-exploration from a frozen paper verdict. Models never provide executable input."""
+"""Trusted catalogue studies and an optional handoff to isolated Python research."""
 from concurrent.futures import ThreadPoolExecutor
 import json
 import math
@@ -243,6 +243,28 @@ def _publish(root, status):
     return status
 
 
+def _catalogue_status(latest):
+    # Historical projects have a single, unwrapped catalogue checkpoint.
+    status = read(latest)
+    return status.get("catalogue", status)
+
+
+def _transition(root, catalogue, status):
+    """Expose the actual scheduler outcome while preserving the exact native receipt."""
+    folder = root / "research"
+    if status.get("tag") == "python":
+        report = ("# Review-driven Python research\n\n**" + status["verdict"] + "**\n\n"
+                  + status["reason"] + "\n\n[Python studies and reviews](python/report.md)\n")
+    else:
+        report = _report(status)
+    with lock(root):
+        latest = folder / "latest.json"
+        check(_catalogue_status(latest) == catalogue, "Catalogue changed during Python handoff")
+        write(latest, dict(status, catalogue=catalogue))
+        write(folder / "report.md", report)
+    return status
+
+
 def _version(parent, mode, registry, entries):
     return exploration._hash([parent, mode, registry, entries, agents.MODELS,
         *(manifest(agents.SKILLS / ("paper-" + r)) for r in ROLES),
@@ -254,7 +276,7 @@ def _extend(root, campaign, parent, mode, registry, entries):
     latest = root / "research/latest.json"
     if campaign.exists() or not latest.is_file():
         return
-    previous = read(latest)
+    previous = _catalogue_status(latest)
     rows = previous.get("rounds", [])
     if not rows or previous["mode"] != mode or previous["cycle"] != parent["cycle"]:
         return
@@ -295,7 +317,7 @@ def registered_handoff(root, parent, mode):
     latest = root / "research/latest.json"
     if not latest.is_file():
         return None
-    status = read(latest)
+    status = _catalogue_status(latest)
     if (not status.get("rounds") or status["mode"] != mode or status["cycle"] != parent.get("cycle")):
         return None
     registry = read(root / "research.json")
@@ -339,15 +361,23 @@ def iterate(root, *, live, local_runners, codex_only=False, allow_agy=False, rou
                          allow_agy=allow_agy, rounds=rounds, retry=retry, consumed=consumed)
     if registered_only or codex_only or status["verdict"] != "NEEDS_RUNNER":
         return status
+    root = root.resolve()
     remaining = rounds - len(consumed)
     if not remaining:
-        return dict(status, verdict="EXPLORE", reason="Round budget reached. Resume for a new Python study.")
+        return _transition(root, status, dict(status, verdict="EXPLORE",
+                           reason="Round budget reached. Resume for a new Python study."))
     from . import python_research
     print("Catalogue exhausted. Continuing with review-driven Python research.", flush=True)
-    result = python_research.iterate(root, live=live, allow_agy=allow_agy, rounds=remaining, retry=retry)
+    _transition(root, status, dict(status, verdict="EXPLORING", reason="The Python team is continuing research."))
+    try:
+        result = python_research.iterate(root, live=live, allow_agy=allow_agy, rounds=remaining, retry=retry)
+    except (Exception, KeyboardInterrupt):
+        _transition(root, status, dict(status, verdict="INTERRUPTED",
+                    reason="Resume the Python studies to continue from verified checkpoints."))
+        raise
     if result["verdict"] == "NEEDS_EVIDENCE":
-        return dict(status, **result)
-    return result
+        result = dict(status, **result)
+    return _transition(root, status, result)
 
 
 def _registered(root, *, live, local_runners, codex_only, allow_agy, rounds, retry, consumed):
