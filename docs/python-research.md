@@ -41,6 +41,8 @@ Use the first form for an imported review and the second for a frozen project. O
 
 ## What happens
 
+For offline replay, run `python -m pwo replay-study PROJECT 1 --python` from the checkout. For an imported review, substitute `OUTPUT/research-workspace` for PROJECT. This refits the frozen source and checks every evaluation row in fresh guests without provider calls.
+
 Astra, Neon and Fable propose tests. Neon specifies a falsifiable design and writes a new module containing `fit(data, seed)` and `score(state, data)`. The pilot splits a single development group, then Fable checks the program against the plan. A failed pilot, blocked audit or failed development fit returns diagnostics to Neon for up to four implementations. The full development fit must replay. The host freezes the module, seed, audit, table and learned state before scoring. Evaluation runs twice in separate processes. Scores must match and include exactly the planned finite metrics for every group. The guest is never given held-out rows during code repair.
 
 Fable checks the prediction. Three models assess novelty, theory and empirical evidence independently. The next round uses their objections and the measured result. A prior holdout becomes exploratory once its results have informed another design. Acquire separate evidence before presenting an improvement as confirmed.

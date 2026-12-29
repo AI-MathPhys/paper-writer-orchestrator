@@ -79,6 +79,7 @@ class PythonResearch(unittest.TestCase):
         self.assertEqual(self.eval_calls,4)
         data = research.handoff(self.root,self.parent,"live")
         self.assertEqual(data["measurements"]["py2_a"]["raw"],-2)
+        self.assertEqual(py.replay(self.root, 2), dict(study="study1", groups=1, metrics=3))
         folder = self.root / "research/python" / status["campaign"] / "001"
         write(folder / "experiment.py", "changed")
         with self.assertRaisesRegex(Stop,"drift"):

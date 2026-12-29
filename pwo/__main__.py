@@ -151,6 +151,7 @@ def main():
     replay = commands.add_parser("replay-study", help="Check a completed numerical study offline")
     replay.add_argument("root", type=Path)
     replay.add_argument("number", type=int)
+    replay.add_argument("--python", action="store_true", help="Check the frozen Python study in the offline guest")
     review = commands.add_parser("feedback", help="List, read or independently recheck one section")
     review.add_argument("root", type=Path)
     review.add_argument("--cycle")
@@ -307,8 +308,9 @@ def main():
         verify(args.root, args.cycle)
         return 0
     if args.command == "replay-study":
-        from . import automatic
-        print("Exact replay matched", automatic.replay(args.root, args.number))
+        from . import automatic, python_research
+        backend = python_research if args.python else automatic
+        print("Exact replay matched", backend.replay(args.root, args.number))
         return 0
     if args.command == "feedback":
         feedback(args)

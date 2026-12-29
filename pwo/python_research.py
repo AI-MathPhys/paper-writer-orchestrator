@@ -299,3 +299,28 @@ def _measure(folder, plan, packet, splits, retry):
     automatic._frozen(folder / "result.json", dict(result=result, raw_sha256=digest(rowsfile),
                                                   freeze_sha256=digest(freeze)))
     return result
+
+
+def replay(root, number):
+    """Recompute the accepted fit and all held-out rows without using any model."""
+    root = root.resolve()
+    with research.lock(root):
+        parent = research._parent(root)
+        path, _, splits = _settings(root, parent, parent["mode"])
+        status = automatic._resume(path, parent, parent["mode"])
+        check(status and 1 <= number <= len(status["rounds"]), "Choose an existing Python study")
+        folder = path / f"{number:03d}"
+        freeze = read(folder / "freeze.json")
+        attempt = freeze["attempt"]
+        source = (folder / "experiment.py").read_text(encoding="utf8")
+        fit = read(folder / f"fit-{attempt}.json")["output"]
+        check(freeze["runtime"] == python_guest.engine() and freeze["data_hash"] == exploration._hash(splits)
+              and digest(folder / "experiment.py") == freeze["source_hash"]
+              and freeze["fit_hash"] == exploration._hash(fit), "Changed Python replay inputs")
+        state = python_guest.execute(source, "fit", splits[0], seed=freeze["seed"], seconds=300)
+        check(state == fit["state"], "Python replay disagrees with frozen fit")
+        rows = python_guest.execute(source, "score", splits[1], state=state)
+        plan = freeze["design"]
+        check(rows == read(folder / "rows.json") and _summary(rows, plan["metrics"], splits[1])
+              == status["rounds"][number-1]["result"], "Python replay disagrees with held-out measurements")
+        return dict(study=plan["study"], groups=len(rows), metrics=len(plan["metrics"]))
