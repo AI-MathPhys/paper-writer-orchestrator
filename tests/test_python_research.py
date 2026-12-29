@@ -145,6 +145,38 @@ class PythonResearch(unittest.TestCase):
         self.assertEqual(len(self.go()["rounds"]),2)
         self.assertEqual(self.eval_calls,4)
 
+    def test_followup_elects_and_replays_another_domain_after_two_primary_rounds(self):
+        self.go(rounds=2)
+        folder=self.root/"applications/load"
+        table=folder/"study-data.json"
+        write(table,[[0,1,6],[0,1,8],[1,1,209]])
+        write(folder/py.CONFIG,dict(schema="group,power",brief="Different decision",data_sha256=digest(table)))
+        write(self.root/"application-branches.json",dict(primary_domain="images",branches=dict(
+            load=dict(domain="forecasting",source="Load archive",decision="Choose capacity"))))
+        self.stop_at=3
+        observed=[]
+        def request(role,folder,packet,provider,*args):
+            row=self.ask(role,folder,packet,provider,*args)
+            if role=="research-continuation" and row["action"]=="CONTINUE":
+                self.assertIn("load",packet["alternate_tables"])
+                row["application"]="load"
+            if role=="python-design":
+                self.assertEqual(packet["schema"],"group,power")
+            return row
+        def guest(source,phase,data,**kw):
+            if phase=="score" and data[0][1] >= 100:
+                observed.append(data[0][1])
+            return self.execute(source,phase,data,**kw)
+        with patch("pwo.agents.ask",side_effect=request),patch("pwo.python_guest.execute",side_effect=guest):
+            status=self.go()
+            self.assertEqual(status["rounds"][-1]["direction"]["application"],"load")
+            py.replay(self.root,3)
+            self.assertEqual(observed,[209,209,209])
+            self.assertEqual(research.handoff(self.root,self.parent,"live")["numbers"]["py3"]["application"],"load")
+            write(table,[[0,1,4],[1,1,101]])
+            with self.assertRaisesRegex(Stop,"changed"):
+                py.replay(self.root,3)
+
     def test_continuous_run_crosses_the_old_cli_ceiling(self):
         self.stop_at=25
         status=self.go()
