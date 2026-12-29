@@ -67,7 +67,7 @@ The default byline is empty. To reproduce the author and correspondence block, a
 
 Omit correspondence to print just the name. The renderer reads these plain text fields locally. The byline appears in the project configuration and output files and can be visible on a rendered page sent for figure review. The template supplies no identities, manuscript-specific notation, verification claims or repository URLs.
 
-An optional plain text verification_note in project.json fills the unnumbered Formal Verification and Code Availability section before the appendices. Only include a statement the authors have checked. The renderer never infers coverage or publication status from the Lean setting.
+The only publication statement is [AI use](publication-statements.md). It follows the main argument and precedes any appendices and references. A legacy verification_note is ignored. Lean checking and verification records continue to work independently of the printed statement.
 
 ## Writing and review
 

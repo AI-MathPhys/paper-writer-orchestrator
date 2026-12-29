@@ -3,6 +3,7 @@ from pathlib import Path
 import re
 
 from ..common import check, nonempty, read, write
+from ..policy import reserved_heading
 from ..mathphys.engine import parallel
 from ..mathphys.writing import reviewed
 
@@ -26,6 +27,7 @@ def validate(outline, count):
               "Each part needs a heading and purpose in " + group)
         check(len({p["heading"].strip().casefold() for p in parts}) == len(parts),
               "Duplicate heading in " + group)
+        check(not any(reserved_heading(p["heading"]) for p in parts), "Leave statements to the renderer")
     check(all(isinstance(p["figures"], list) for p in results), "Assign figure lists to findings")
     ids = [i for p in results for i in p["figures"]]
     check(all(type(i) is int for i in ids) and ids == list(range(1, count+1)),

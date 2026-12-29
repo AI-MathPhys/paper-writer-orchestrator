@@ -9,6 +9,7 @@ from ..common import Stop, clean_env, check, nonempty, strings, write
 from ..mathphys.engine import parallel
 from ..mathphys.render import text
 from ..mathphys.writing import reviewed
+from ..policy import reserved_heading
 from . import art, style
 
 METRIC = re.compile(r"\{\{([a-z][a-z0-9_-]*)\}\}")
@@ -36,6 +37,7 @@ def check_passage(key, reply, focus, packet):
     leads = reply.get("leads", [""] * len(paras))
     check(isinstance(leads,list) and len(leads)==len(paras) and all(isinstance(l,str) for l in leads)
           and (not any(leads) or "-" in key), "Align optional run-in headings with paragraphs")
+    check(not any(reserved_heading(lead) for lead in leads), "Leave statements to the renderer")
     markers = FIGURE.findall(" ".join(paras))
     expected = focus["figures"] if key.startswith("result-") else []
     check(markers == list(map(str,expected)), "Use only these figure markers in order " +
@@ -61,7 +63,34 @@ def plate(i, fig, packet):
                       r"\caption{"+" ".join(caption)+"}", rf"\label{{fig:{i}}}", r"\end{figure}"])
 
 
-def compose(article, packet, author):
+def statements(publication, packet, order):
+    """Only the author can attest to access terms, a licence or complete Lean coverage."""
+    def field(key, default=None):
+        return paper.publication_text(publication, key, default)
+
+    data = field("data_intro", "The data supporting this study are archived at")
+    data += " " + paper.publication_url(publication, "data_url") + "."
+    if "data_details" in publication:
+        data += " " + field("data_details")
+    code = field("code_intro", "The analysis and visualization code and experimental protocols are available")
+    if "code_licence" in publication:
+        code += " under " + field("code_licence")
+    code += " at " + paper.publication_url(publication, "code_url") + "."
+    verified = publication.get("lean_verified", False)
+    check(type(verified) is bool, "Use true or false for publication.lean_verified")
+    if verified:
+        key = publication.get("lean_reference", "demoura2021lean4")
+        check(isinstance(key, str) and re.fullmatch(r"[a-z][a-z0-9_-]*", key) and key in packet["references"],
+              "Register the cited Lean reference")
+        code += (r" All mathematical results presented in the main text and Supplementary Information have been "
+                 r"formalized and machine-verified in Lean~4" + text("[@" + key + "]", {}, packet["references"], order)
+                 + r". The complete formalization, together with verification instructions and a detailed correspondence "
+                 r"between manuscript statements and formal proofs, is available in the \texttt{lean/} directory "
+                 r"of the repository.")
+    return dict(DATA=data, CODE=code, AI=paper.ai_use_statement(publication))
+
+
+def compose(article, packet, author, publication=None):
     order = []
     def paragraphs(key):
         return "\n\n".join((r"\paragraph*{"+paper.escape(lead.rstrip("."))+".} " if lead else "")
@@ -81,15 +110,16 @@ def compose(article, packet, author):
 
     fields = dict(TITLE=paper.escape(article["title"]), AUTHOR=paper.escape(author) if author else "",
                   ABSTRACT=paragraphs("abstract"), INTRODUCTION=paragraphs("introduction"),
-                  RESULTS=group("results"), DISCUSSION=paragraphs("discussion"), METHODS=group("methods"),
-                  GUIDE=paragraphs("supplementary"), SUPPLEMENT=group("supplements"))
+                  RESULTS=group("results"), DISCUSSION=paragraphs("discussion"), METHODS=group("methods"))
+    fields.update(statements({} if publication is None else publication, packet, order))
+    fields.update(GUIDE=paragraphs("supplementary"), SUPPLEMENT=group("supplements"))
     fields["REFERENCES"] = paper.bibliography(order,{k:packet["references"][k] for k in order}) if order else ""
     template = (style.PROFILE/"main.tex.in").read_text(encoding="utf8")
     return re.sub(r"@@([A-Z]+)@@",lambda m: fields[m[1]],template), order
 
 
-def render(folder, article, packet, author):
-    tex, order = compose(article,packet,author)
+def render(folder, article, packet, author, publication=None):
+    tex, order = compose(article,packet,author,publication)
     shutil.copyfile(style.PROFILE/"structure.tex",folder/"structure.tex")
     write(folder/"main.tex",tex)
     write(folder/"citations.json",order)
@@ -191,5 +221,5 @@ def build(session, packet, data, folder):
     if len(sections["discussion"]) < 3:
         edits.append("Develop limitations, next tests and the forward-looking implication in Discussion.")
     author = "Offline demonstration" if session.mode=="example" else session.cfg.get("author","")
-    edits.extend(render(paper_dir,article,packet,author))
+    edits.extend(render(paper_dir,article,packet,author,session.cfg.get("publication")))
     return article,edits

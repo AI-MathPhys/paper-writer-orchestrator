@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from pwo import policy
 from pwo.common import Stop, read
 from pwo.mathphys import engine, example, render, research, supervise, writing
 
@@ -32,6 +33,8 @@ class Article(unittest.TestCase):
         self.assertNotIn("appendix-guide", specs)
         self.assertEqual(writing.split_existing(r"\section{Interpretation and discussion}Meaning.")[0][0],
                          "conclusion")
+        parts = writing.split_existing("Discussion\nMeaning.\nAI use statement\nAdministrative text.")
+        self.assertEqual(parts, [("conclusion", "Discussion", "Meaning.")])
 
     def test_prose_encloses_each_marker_including_on_supervised_runs(self):
         task = dict(assigned=dict(kind="mathematics", claims=["step"]), claims=self.graph, references={})
@@ -124,14 +127,20 @@ class Article(unittest.TestCase):
         with self.assertRaises(Stop):
             render.byline(dict(author="Someone", correspondence=r"x}\input{file}"))
 
-    def test_optional_author_note(self):
+    def test_ai_only_even_with_legacy_note_or_repository(self):
         for appendix in (True, False):
-            article = dict(self.sample(), verification_note="Scope & limitations.")
+            article = dict(self.sample(), verification_note="Old note.",
+                           publication=dict(code_url="https://example.org/source", lean_verified=True))
             if not appendix:
                 article["units"].pop()
             tex, _ = render.article(article, self.graph, self.refs)
-            self.assertEqual(tex.count(r"\section*{Formal Verification and Code Availability}"), 1)
-            self.assertLess(tex.index(r"Scope \& limitations."), tex.index(
+            self.assertEqual(tex.count(r"\section*{AI use statement}"), 1)
+            self.assertEqual(tex.count(policy.AI_USE), 1)
+            self.assertNotIn("availability", tex.lower())
+            self.assertNotIn("Old note.", tex)
+            self.assertNotIn("example.org/source", tex)
+            self.assertNotIn(policy.AI_USE, str(writing.split_existing(tex)))
+            self.assertLess(tex.index(policy.AI_USE), tex.index(
                 r"\appendix" if appendix else r"\begin{thebibliography}"))
 
     @unittest.skipUnless(os.getenv("PWO_TEX_TEST"), "Requires pdfLaTeX and Poppler")

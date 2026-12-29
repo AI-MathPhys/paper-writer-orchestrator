@@ -73,11 +73,12 @@
 @@METHODS@@
 
 \section*{Data availability}
-[XXX - will tell you later]
+@@DATA@@
+
 \section*{Code availability}
-[XXX - will tell you later]
-\section*{AI use statement}
-[XXX - will tell you later]
+@@CODE@@
+
+@@AI@@
 
 @@REFERENCES@@
 

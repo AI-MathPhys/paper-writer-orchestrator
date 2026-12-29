@@ -8,7 +8,7 @@ from . import benchmarks, embedded
 from .common import check, clean_env, digest, nonempty, read, slug, strings, write
 from .evidence import extract
 from .editorial import WRITING, validate
-from .policy import MIN_PAGES, MAX_PAGES, length_edit, STATEMENTS, PLACEHOLDER
+from .policy import AI_USE, MIN_PAGES, MAX_PAGES, length_edit, PLACEHOLDER, reserved_heading
 
 STYLE = WRITING / "neurips_2026.sty"
 
@@ -24,6 +24,34 @@ MATH = set(("alpha beta gamma delta epsilon varepsilon eta theta lambda mu nu pi
 def escape(text):
     check(nonempty(text) and "\x00" not in text, "Missing or invalid text")
     return "".join(ESCAPE.get(char, char) for char in text)
+
+
+def publication_text(publication, key, default):
+    check(isinstance(publication, dict), "Use a publication object in project.json")
+    value = publication.get(key, default)
+    check(nonempty(value) and not re.search(r"[\x00-\x1f\x7f]", value), f"Use plain text for publication.{key}")
+    return escape(value.strip())
+
+
+def publication_url(publication, key):
+    """Only typeset public links. Do not infer a paper repository from a Git remote or fetch it."""
+    check(isinstance(publication, dict), "Use a publication object in project.json")
+    value = publication.get(key)
+    if value in (None, "", PLACEHOLDER):
+        return PLACEHOLDER
+    check(isinstance(value, str) and re.fullmatch(
+          r"https://[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/[A-Za-z0-9_./+~:-]+", value),
+          f"Use a public HTTPS link without credentials or query parameters for publication.{key}")
+    return r"\url{" + value + "}"
+
+
+def ai_use_statement(publication):
+    return r"\section*{AI use statement}" + "\n" + publication_text(publication, "ai_use", AI_USE)
+
+
+def code_line(publication):
+    return (r"{\centering\small\textbf{Code:} " + publication_url(publication, "code_url")
+            + r"\write16{PWO-CODE-PAGE:\thepage}\par}")
 
 
 def formula(eq):
@@ -196,7 +224,8 @@ def bibliography(order, refs):
     return "\n".join([*lines, r"\end{thebibliography}"])
 
 
-def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None):
+def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None, publication=None):
+    publication = {} if publication is None else publication
     validate(draft)
     check(not (chart and visuals), "Use one figure planner")
     all_items = arrange(display_plan(metrics, chart, tables, supplement(paper.parent)), visuals)
@@ -247,6 +276,7 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None):
     shutil.copyfile(STYLE, paper / STYLE.name)
     tex = [r"\documentclass{article}", r"\usepackage[T1]{fontenc}",
            r"\usepackage[preprint,nonatbib]{neurips_2026}", r"\usepackage{amsmath,amssymb,graphicx}",
+           r"\usepackage{xurl}", r"\usepackage[hidelinks,bookmarks=false]{hyperref}", r"\urlstyle{same}",
            r"\newsavebox{\displaybox}",
            r"\newcommand{\fitdisplay}{\ifdim\wd\displaybox>1.03\linewidth"
            r"\PackageError{pwo}{Display too wide. Split columns or shorten labels}{}\fi"
@@ -264,7 +294,7 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None):
             check(digest(src) == row["pdf_sha256"], "Reviewed figure changed")
             tex.append(embedded.definition(key, src))
     tex.extend([r"\title{" + inline(draft["title"], "title") + "}", r"\author{Anonymous authors}",
-                r"\begin{document}", r"\maketitle",
+                r"\begin{document}", r"\maketitle", code_line(publication),
                 r"\begin{abstract}" + inline(draft["abstract"], "abstract") + r"\end{abstract}"])
     if visuals:
         tex.append(r"\par\noindent\hbox{\pwoGraphic{opening}"
@@ -287,7 +317,8 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None):
         tex.append(r"\end{" + kind + "}")
 
     def section(block, location, level="section"):
-        title = inline(block["heading"], f"{location} heading")
+        heading = "Data and experimental details" if location == "appendix 3" else block["heading"]
+        title = inline(heading, f"{location} heading")
         tex.append("\\" + level + "{" + title + "}")
         for j, para in enumerate(block["paragraphs"], 1):
             tex.append(inline(para, f"{location} paragraph {j}") + r"\par")
@@ -342,8 +373,7 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None):
                 tex.append(inline(text, "supplementary figure") + r"\par")
             display(item)
     tex.insert(reference_position, bibliography(cited, refs))
-    for heading in STATEMENTS:
-        tex += [r"\section*{" + heading + "}", PLACEHOLDER]
+    tex.append(ai_use_statement(publication))
     tex.append(r"\end{document}")
     write(paper / "main.tex", "\n".join(tex) + "\n")
     write(paper / "bindings.json", bindings)
@@ -372,6 +402,8 @@ def compile_pdf(paper):
     check(not re.search(r"undefined|multiply defined|Rerun to get|^! |Missing character:",
                         log, re.MULTILINE | re.I), "Unresolved TeX reference, glyph or error")
     tex = (paper / "main.tex").read_text(encoding="utf-8")
+    if "PWO-CODE-PAGE:" in tex:
+        check(re.findall(r"^PWO-CODE-PAGE:(\d+)", log, re.M) == ["1"], "Code link must fit on page one")
     if r"\pwoGraphic{opening}" in tex:
         check(re.findall(r"^PWO-OPENING-PAGE:(\d+)", log, re.M) == ["1"],
               "Graphical abstract must fit on page one")
@@ -395,9 +427,12 @@ def verify_inputs(snapshot, config):
     check(digest(snapshot / "paper" / STYLE.name) == digest(STYLE), "NeurIPS style drift")
     order = dict.fromkeys(re.findall(r"\\cite\{([^}]+)\}", tex))
     check(bibliography(order, config["references"]) in tex, "Reference order or metadata drift")
-    check(tex.count(PLACEHOLDER) == len(STATEMENTS) and all(
-        "\\section*{" + heading + "}\n" + PLACEHOLDER in tex for heading in STATEMENTS),
-        "Fixed statement drift")
+    publication = config.get("publication", {})
+    headings = re.findall(r"\\(?:sub)*section\*?\{([^{}]*)\}", tex)
+    check([s for s in headings if reserved_heading(s)] == ["AI use statement"]
+          and tex.endswith(ai_use_statement(publication) + "\n" + r"\end{document}" + "\n")
+          and tex.count("PWO-CODE-PAGE:") == 1
+          and code_line(publication) in tex.partition(r"\begin{abstract}")[0], "Publication statement drift")
     plan = display_plan(metrics, config.get("chart"), config.get("tables"), supplement(snapshot))
     if (snapshot / "visuals/index.json").exists():
         plan = arrange(plan, read(snapshot / "visuals/index.json")["records"])

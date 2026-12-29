@@ -27,7 +27,7 @@ Write the supplement as a companion article. Start by giving an independent read
 
 ## Production and review scope
 
-Keep all text, display data, figures, citations and supplementary material in main.tex alongside the NeurIPS style file. Cite numerically in order of first appearance. Put references before the supplement. Omit the checklist. The renderer owns the code availability, data availability and AI use statements. Each is fixed to [XXX - will tell you later]. Reviewers ignore these fields and author counts, affiliations and emails. Review the scientific methods, evidence, reproducibility, argument and writing in depth.
+Keep all text, display data, figures, citations and supplementary material in main.tex alongside the NeurIPS style file. Cite numerically in order of first appearance. Put references before the supplement. Omit the checklist. The renderer places a code link on the first page and appends an AI use statement. Omit separate availability and reproducibility statements. Reviewers ignore these fields and author counts, affiliations and emails. Review the scientific methods, evidence, reproducibility, argument and writing in depth.
 
 ## Visuals
 

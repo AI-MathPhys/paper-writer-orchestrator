@@ -170,7 +170,7 @@ def appendix_kind(part):
     title = argument(part, "section").casefold()
     if any(x in title for x in ("proof", "theory", "corollar", "formalization", "certificates")):
         return "Extended theory"
-    if any(x in title for x in ("reproduc", "preprocess", "provenance", "quality control")):
+    if any(x in title for x in ("reproduc", "preprocess", "provenance", "quality control", "data and experimental details")):
         return "Reproducibility"
     if "related work" in title:
         return "Extended related work"

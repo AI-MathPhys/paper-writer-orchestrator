@@ -313,7 +313,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 editorial.save_inputs(snapshot, draft, intent, displays, rules,
                                       brief.get("exploration", {}).get("application_studies"))
                 proofs = paper.render(snapshot / "paper", draft, metrics, refs, chart,
-                                      config.get("tables"), visuals)
+                                      config.get("tables"), visuals, publication=config.get("publication"))
                 paper.verify_inputs(snapshot, dict(config, metrics=measures))
                 warnings = paper.compile_pdf(snapshot / "paper")
                 lean = config.get("lean", {})

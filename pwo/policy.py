@@ -2,8 +2,21 @@
 import re
 
 MIN_PAGES, MAX_PAGES = 9, 10
-STATEMENTS = ("Code availability", "Data availability", "AI use")
+STATEMENTS = ("Data availability", "Code availability", "AI use statement")
 PLACEHOLDER = "[XXX - will tell you later]"
+AI_USE = (
+    "OpenAI's GPT-6 Astra and Google DeepMind's Gemini 4 Carbon were used under the author's direction "
+    "to assist with literature synthesis, theoretical development, experimental implementation, and "
+    "manuscript preparation. The author reviewed and verified the scientific content, mathematical "
+    "derivations and computational results, and retains full responsibility for the correctness and "
+    "integrity of all theoretical and empirical results."
+)
+
+
+def reserved_heading(heading):
+    return bool(re.fullmatch(r"(?:code|data|code and data|data and code|formal verification and code) "
+                             r"availability(?: statement)?|(?:AI use|use of AI|AI disclosure)(?: statement)?|"
+                             r"reproducibility statement", heading.strip().rstrip("."), re.I))
 
 
 def length_edit(pages):
@@ -35,6 +48,7 @@ ADMIN = re.compile(
     r"(?:e-?mails?|author details?) (?:is |are )?(?:missing|incomplete|absent|omitted)|"
     r"(?:author|coauthor|authorship) (?:metadata|details?|information)|"
     r"(?:code|data|dataset|software|source code|code and data|data and code)[ -]availability|"
+    r"reproducibility statement|(?:missing|provide|add|include) (?:a |the )?(?:code|repository) link|"
     r"(?:AI|LLM|artificial intelligence)[ -](?:use|usage|assistance|disclosures?|declarations?)|"
     r"(?:use of|disclose|declare) (?:generative )?(?:AI|LLMs?|artificial intelligence)|"
     r"(?:NeurIPS|paper|submission|add|include|complete|the) checklist|missing (?:an? )?(?:checklist|disclosures?|e-?mails?)|"
@@ -92,7 +106,9 @@ def previous_work(previous):
 
 def review_text(text):
     """Omit dedicated administrative sections. Retain the scientific reproducibility appendix."""
+    text = re.sub(r"(?m)^.*?\\write16\{PWO-CODE-PAGE:\\thepage\}.*\n", "", text)
     return re.sub(r"(?ims)^[ \t]*\\(?:sub)*section\*?\{(?:code availability|data availability|"
-                  r"ai use|ai use statement|(?:neurips )?(?:paper )?checklist)\}[^\n]*\n.*?"
+                  r"formal verification and code availability|reproducibility statement|ai use|ai use statement|"
+                  r"(?:neurips )?(?:paper )?checklist)\}[^\n]*\n.*?"
                   r"(?=^[ \t]*\\(?:(?:sub)*section|appendix|begin\{thebibliography\}|end\{document\})|\Z)",
                   "", text)

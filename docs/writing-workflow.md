@@ -77,7 +77,7 @@ Copy `main.tex` and `neurips_2026.sty` from the snapshot's paper directory and r
 
 The main text includes the graphical abstract, tables and figures. After Discussion the renderer flushes floats and records the number of printed pages. References start on a fresh page. A 9- or 10-page body meets the length requirement. Longer bodies stop the build for shortening. Shorter bodies remain reviewable and require substantive revision before final readiness. The short public example deliberately exercises this path. Avoid padding, invented experiments or smaller type. An abstract outside 130–170 words produces a warning.
 
-The host appends Code availability, Data availability and AI use with the exact text `[XXX - will tell you later]` in each. Exclude these topics and author details from review and revision. Continue to audit actual methodology, claims, provenance, statistical evidence, implementation and reproducibility. The internal readiness decision measures scientific and writing quality. Submission logistics remain separate.
+The host places the [project code link](publication-statements.md) on page one and appends the AI use statement. It omits separate availability and reproducibility statements. The draft's Reproducibility field remains the source for the scientific appendix Data and experimental details. Continue to audit actual methodology, claims, provenance, statistical evidence, implementation and reproducibility.
 
 ## Sources of the guidance
 
