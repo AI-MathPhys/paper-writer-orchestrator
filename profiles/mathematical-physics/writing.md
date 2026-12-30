@@ -8,6 +8,8 @@ Write for a mathematical physicist who may know only one side of the subject. Ca
 
 The host typesets the article. In new text outside the abstract, a standalone paragraph string "{{subsection:Meaning of the invariant}}" creates a numbered subsection. "{{paragraph:Scope and outlook.}}" creates a run-in heading. Use short plain headings without math, braces, commands or citations only at conceptual turns. Begin and end each section in prose. Put prose immediately before and after every heading and every result marker. A single sentence connecting successive results can do both jobs. Use the neighbors' purposes to connect the argument without repeating their contents.
 
+When source_reviews are supplied, integrate the closest prior theorems into the argument with registered citation keys. Compare assumptions, resources and conclusions. Identify the version and theorem or section when necessary. Avoid reproducing anchors. Respect uncertainty about edition changes, missing sources and priority.
+
 ## outline
 Return central_claims as a nonempty array of proved claim IDs that deliver the thesis. Include every headline result. If a key insight occurs in a lemma, include it too. Retain their proofs and dependencies in the main sections. Explain in rationale which step needs the most pages and why. Estimate the space for each mathematical section in its purpose including displays and proofs. Keep planning notes out of the manuscript.
 

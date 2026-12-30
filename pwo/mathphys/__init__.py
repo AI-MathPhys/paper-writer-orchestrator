@@ -134,6 +134,9 @@ def run(root, command="run", **opts):
             # Keep partial files for diagnosis. Reuse only input-bound role receipts.
             snap.rename(workspace / ("interrupted-" + uuid.uuid4().hex))
         write(snap / "config.json", config)
+        if opts.get("supervised"):
+            from . import literature
+            literature.attach(session, packet, prior.get("tasks", []), snap)
         write(snap / "sources.json", packet)
         write(snap / "intake.json", assessment)
         feedback = prior.get("tasks", [])

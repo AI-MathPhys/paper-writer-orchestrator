@@ -12,6 +12,17 @@ from . import run, selected, telemetry
 
 
 def validate_answer(role,task,reply):
+    if role == "source-scout":
+        import re
+        from .literature import ARXIV
+        rows = reply["papers"]
+        check(isinstance(rows,list) and len(rows)<=4 and all(
+            isinstance(r,dict) and re.fullmatch(ARXIV,r["arxiv"]) and nonempty(r["title"])
+            for r in rows), "Return up to four public arXiv identifiers and titles")
+        return
+    if role == "source-reader":
+        from .literature import validate
+        return validate(task, reply)
     from . import research, render, writing
     from .engine import WRITERS
     if role in ("challenge", "opportunity"):

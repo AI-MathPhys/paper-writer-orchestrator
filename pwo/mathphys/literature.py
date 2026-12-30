@@ -1,0 +1,249 @@
+"""Read public papers for supervised journal reviews. Never search with project text."""
+import copy
+from difflib import SequenceMatcher
+from html.parser import HTMLParser
+import json
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import unicodedata
+from urllib.parse import quote
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from ..common import Stop, check, clean_env, digest, nonempty, read, slug, write
+from ..formal import fingerprint
+
+ARXIV = r"(?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?/\d{7})(?:v\d+)?"
+LIMIT = 25_000_000
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def fetch(url, limit):
+    # Only constructed HTTPS addresses. Never follow a URL supplied by a paper,
+    # a model, or a DOI resolver to a third-party host.
+    req = Request(url, headers={"User-Agent":"paper-writer-orchestrator/1.0"})
+    with build_opener(NoRedirect).open(req, timeout=30) as response:
+        data = response.read(limit+1)
+    check(len(data) <= limit, "Public record exceeds download limit")
+    return data
+
+
+def locate(identifier):
+    if identifier.startswith("arxiv:"):
+        return identifier[6:]
+    check(re.fullmatch(r"doi:10\.\d{4,9}/[-A-Za-z0-9._;()/:%+]+", identifier), "Unsupported DOI")
+    doi = quote(identifier[4:], safe="")
+    try:
+        data = json.loads(fetch("https://api.openalex.org/works/https://doi.org/"+doi, 2_000_000))
+        for location in data.get("locations", []):
+            for field in ("landing_page_url","pdf_url"):
+                found = re.fullmatch(r"https?://(?:www\.)?arxiv\.org/(?:abs|pdf)/("+ARXIV+r")(?:\.pdf)?",
+                                     location.get(field) or "")
+                if found:
+                    return found[1]
+    except (OSError, ValueError, TypeError, AttributeError, Stop):
+        pass
+    result = json.loads(fetch("https://api.semanticscholar.org/graph/v1/paper/DOI:"+doi+
+                              "?fields=externalIds", 500_000))
+    return result.get("externalIds",{}).get("ArXiv")
+
+
+def normalized(text):
+    return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", text).casefold())
+
+
+class Metadata(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.values = {}
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "meta" and attrs.get("name","").startswith("citation_") and attrs.get("content"):
+            self.values.setdefault(attrs["name"],[]).append(attrs["content"])
+
+
+def resolve_candidate(row):
+    code = row["arxiv"]
+    check(re.fullmatch(ARXIV,code) and len(code)<=40, "Invalid public identifier")
+    metadata = Metadata()
+    metadata.feed(fetch("https://arxiv.org/abs/"+code, 2_000_000).decode("utf8"))
+    m = metadata.values
+    check(m["citation_arxiv_id"][0]==re.sub(r"v\d+$","",code),"Mismatched arXiv ID")
+    title = " ".join(m["citation_title"][0].split())
+    check(SequenceMatcher(None,normalized(title),normalized(row["title"])).ratio()>=.93,
+          "Proposed title differs from arXiv")
+    return dict(id="arxiv:"+code,title=title,authors=m["citation_author"],
+                year=int(m["citation_date"][0][:4]),venue="arXiv")
+
+
+def identify(ref, front):
+    """Allow OCR damage and subtitle reordering. Reject unrelated documents."""
+    words = re.findall(r"[a-z0-9]+", unicodedata.normalize("NFKD", front[:5000]).casefold())
+    title = [w for w in re.findall(r"[a-z0-9]+", ref["title"].casefold()) if len(w) >= 4]
+    surnames = [normalized(name.split()[-1]) for name in ref["authors"] if name.split()]
+    def matches(token):
+        return any(token == w or (len(token)>=5 and SequenceMatcher(None,token,w).ratio() >= .80)
+                   for w in words)
+    check(title and sum(map(matches,title)) >= .8*len(title) and any(map(matches,surnames)),
+          "Title or author not matched on opening pages")
+
+
+def pages_of(pdf, ref):
+    check(pdf.stat().st_size <= LIMIT, "PDF too large")
+    with pdf.open("rb") as stream:
+        check(stream.read(5)==b"%PDF-", "Expected PDF")
+    proc = subprocess.run(["pdftotext","-f","1","-l","300","-enc","UTF-8",str(pdf),"-"],
+                          stdin=subprocess.DEVNULL,capture_output=True,timeout=75,env=clean_env())
+    check(proc.returncode == 0 and 600 < len(proc.stdout) <= 4_000_000, "Unreadable PDF text")
+    raw = proc.stdout.decode("utf8").split("\f")
+    pages = {str(i):" ".join(text.split()) for i,text in enumerate(raw,1) if text.strip()}
+    identify(ref, " ".join(list(pages.values())[:2]))
+    return pages
+
+
+def acquire(base, ref, pin):
+    check(isinstance(pin,dict), "Invalid public source pin")
+    key = fingerprint([ref, pin])
+    folder = base/"cache"/key
+    folder.mkdir(parents=True,exist_ok=True)
+    pdf, receipt = folder/"public.pdf", folder/"receipt.json"
+    if receipt.is_file():
+        record = read(receipt)
+        check(record["reference"]==ref and record["sha256"]==digest(pdf), "Changed public source")
+    else:
+        if "file" in pin:
+            name = pin["file"]
+            check(isinstance(name,str) and re.fullmatch(r"[a-zA-Z0-9_-]+\.pdf",name),
+                  "Use a plain PDF filename")
+            file = base/name
+            check(file.resolve().parent==base.resolve() and not file.is_symlink()
+                  and file.stat().st_size<=LIMIT and digest(file)==pin["sha256"], "Invalid pinned PDF")
+            url = pin["url"]
+            check(url.startswith("https://") and nonempty(pin["edition"]), "Label public source and edition")
+            data, edition = file.read_bytes(), pin["edition"]
+        else:
+            code = pin.get("arxiv") or locate(ref["id"])
+            check(isinstance(code,str) and re.fullmatch(ARXIV,code), "No public arXiv copy located")
+            if ref["id"].startswith("arxiv:"):
+                check(code==ref["id"][6:], "Unexpected arXiv version")
+            url = "https://arxiv.org/pdf/"+code
+            data = fetch(url,LIMIT)
+            edition = "arXiv "+code+(" (preprint of registered DOI)" if ref["id"].startswith("doi:") else "")
+        with tempfile.TemporaryDirectory(dir=folder) as tmp:
+            part = Path(tmp)/"download.pdf"
+            part.write_bytes(data)
+            pages = pages_of(part,ref)
+            part.replace(pdf)
+        record = dict(reference=ref,sha256=digest(pdf),url=url,edition=edition)
+        write(receipt, record)
+        return record,pages
+    return record,pages_of(pdf,ref)
+
+
+def chunks(pages):
+    batch, size = {}, 0
+    for n, text in pages.items():
+        count = len(json.dumps(text,ensure_ascii=False).encode())
+        check(count<=145000,"Oversize PDF page")
+        if size+count>145000:
+            yield batch
+            batch, size = {}, 0
+        batch[n] = text
+        size += count
+    if batch:
+        yield batch
+
+
+def validate(task, answer):
+    rows = answer.get("results")
+    check(isinstance(rows,list) and len(rows)<=4 and nonempty(answer.get("limits")),
+          "Return up to four supported results and limits")
+    check(len(json.dumps(answer,ensure_ascii=False).encode())<=4500, "Shorten source report to 4500 bytes")
+    for r in rows:
+        check(isinstance(r,dict) and all(nonempty(r.get(k)) for k in
+              ("locator","anchor","hypotheses","conclusion","comparison")), "Incomplete source report")
+        page = task["pages"].get(str(r["page"]), "")
+        anchor = " ".join(r["anchor"].split())
+        check(3 <= len(anchor.split()) <= 12 and anchor in page, "Use a verbatim short anchor on that PDF page")
+    check(sum(len(r["anchor"].split()) for r in rows)<=24, "Use at most 24 anchor words per batch")
+
+
+def collect(session, packet, feedback, *, keys=None):
+    base = session.root/"work/literature"
+    pins = read(base/"links.json") if (base/"links.json").is_file() else {}
+    reader = copy.copy(session)
+    reader.work = base/"readers"
+    reader.contributions = []
+    original = packet["references"]
+    refs = dict(original)
+    # Reuse a stable first reading across paraphrases of the intake question.
+    request = base/("scope-"+fingerprint([original,packet.get("documents",{})])+".json")
+    if not request.exists():
+        write(request,dict(question=packet["question"],objections=feedback[:24]))
+    scope = read(request)
+    if pins.get("_discover") is True and keys is None:
+        leads = reader.ask("source-scout", dict(scope, references=original),model="astra")
+        rejected = []
+        for row in leads["papers"]:
+            try:
+                ref = resolve_candidate(row)
+                if any(normalized(r["title"])==normalized(ref["title"]) for r in refs.values()):
+                    continue
+                refs["lit"+fingerprint(ref)[:10]] = ref
+            except (OSError, Stop, KeyError, TypeError, ValueError, IndexError) as exc:
+                rejected.append(dict(candidate=row,error=type(exc).__name__))
+        write(base/"unresolved.json",rejected)
+    mentioned = list(dict.fromkeys(re.findall(r"\[@([a-z0-9_-]+)\]", " ".join(feedback))))
+    order = list(dict.fromkeys([*(k for k in mentioned if k in refs), *refs]))
+    reports = {}
+    for k in (order[:12] if keys is None else keys):
+        slug(k)
+        ref = refs[k]
+        try:
+            record, pages = acquire(base, ref, pins.get(k,{}))
+        except (OSError, Stop, KeyError, TypeError, ValueError, AttributeError, subprocess.TimeoutExpired) as exc:
+            reports[k] = dict(status="unavailable", reason=str(exc)[:140] if isinstance(exc,Stop) else type(exc).__name__)
+            continue
+        report = dict(status="read", edition=record["edition"], url=record["url"],
+                      sha256=record["sha256"], pages_extracted=len(pages), readings=[])
+        for batch in list(chunks(pages))[:4]:
+            task = dict(lens="source "+k, question=scope["question"], citation=k,
+                        objections=[s[:750] for s in scope["objections"] if "[@"+k+"]" in s][:3],
+                        source=record, pages=batch)
+            answer = reader.ask("source-reader",task,model="astra")
+            validate(task,answer)
+            report["readings"].append(dict(first=min(map(int,batch)), last=max(map(int,batch)),
+                                            results=answer["results"], limits=answer["limits"]))
+        if report["readings"][-1]["last"] < max(map(int,pages)) or max(map(int,pages)) >= 300:
+            report["status"]="partial"
+        reports[k] = report
+        if k not in original and any(r["results"] for r in report["readings"]):
+            packet["references"] = dict(packet["references"], **{k:ref})
+        write(base/"reports"/(k+".json"), report)
+    if hasattr(session,"contributions"):
+        session.contributions.extend(reader.contributions)
+    return reports
+
+
+def attach(session, packet, feedback, snapshot):
+    if not getattr(session,"tracker",None) or session.mode=="example" or not packet.get("references"):
+        return
+    # A new live project opts in. Reviewed projects can pin other public editions.
+    if not session.cfg.get("public_literature") and not (session.root/"work/literature/links.json").is_file():
+        return
+    reports = collect(session, packet, feedback)
+    write(snapshot/"source-reviews.json", reports)
+    selected = {}
+    for k, v in reports.items():
+        if len(json.dumps(dict(selected,**{k:v}),ensure_ascii=False).encode()) <= 49000:
+            selected[k] = v
+    packet["source_reviews"] = selected
+    session.tracker.event("literature",read=[k for k,v in selected.items() if v["status"]=="read"],
+                          unavailable=[k for k,v in reports.items() if v["status"]=="unavailable"],
+                          omitted=sorted(set(reports)-set(selected)))

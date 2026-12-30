@@ -20,6 +20,14 @@ def packet_text(role, task, *, codex_only=False):
     def encode(value):
         return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",",":"))
     text = encode(task)
+    # Page-anchored reports are bounded separately from the scientific packet.
+    if (codex_only and "source_reviews" in task and len(text.encode()) > 240000
+            and len(encode(task["source_reviews"]).encode()) <= 50000):
+        body = {k:v for k,v in task.items() if k != "source_reviews"}
+        body_text = packet_text(role,body,codex_only=True)
+        if body_text == encode(body):
+            return text
+        return encode(dict(json.loads(body_text),source_reviews=task["source_reviews"]))
     # The supervisor appends its own round history to the evidence and proposals.
     # Reserve a bounded allowance for it without trimming or rewriting the packet.
     if (codex_only and role in ("branch", "investigate", "synthesis")
