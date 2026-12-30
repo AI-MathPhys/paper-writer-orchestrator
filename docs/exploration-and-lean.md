@@ -193,3 +193,9 @@ For a manual binding use the following shape. Copy `statement_sha256` from the i
 ```
 
 An article can still be drafted and reviewed with mathematical work outstanding. Open items block the final acceptance recommendation. The scripted example exercises the local inventory with no subscription calls or dependency downloads.
+
+### Large Lean reviews
+
+Formalization, repair and coverage agents accept up to 520,000 UTF-8 bytes of compact JSON in a single task. The review sees the exact checked declarations, active source, diagnostics, and proof obligations without a second layer of JSON escaping. Only kernel-checked theorem bodies may be hidden by the existing interface extractor. Compilation still uses the entire source. The unrelated 240 kB editorial limit is unchanged.
+
+Resume interrupted jobs with `verify-theory PROJECT --live --lean-only` after upgrading. Existing receipts are reused. A task beyond the proof budget stops before the provider call with its byte count. Split that proof into smaller modules before retrying. A formatting retry cannot repair an oversized input.

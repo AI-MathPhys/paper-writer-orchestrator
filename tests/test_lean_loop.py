@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -33,6 +34,32 @@ class RestrictedCompiler(TestCase):
         for extra in ("#eval 42", "theorem other : False := by decide", "import Lean",
                       "theorem bad : True := by run_tac pure ()"):
             self.assertFalse(check_source(extra)["passed"], extra)
+
+
+class ProofDelivery(TestCase):
+    def test_large_proofs_are_transmitted_once_without_loss(self):
+        task = dict(target="example", checked_prefix="theorem α : True\n"*14000,
+                    current=dict(source='\nexample : "α" = "α" := rfl\n'),
+                    diagnostics="end of log", review={"remaining":"Check this"})
+        with TemporaryDirectory() as temp, patch.object(loop.agents, "assigned_call", return_value={}) as model:
+            for role in loop.agents.PROOF_ROLES:
+                loop.agents.ask(role, Path(temp), task, "astra")
+                prompt = model.call_args.args[3]
+                payload = prompt.split("\n")[1]
+                self.assertGreater(len(payload.encode()), 240_000)
+                self.assertEqual(json.loads(payload), task)
+                self.assertEqual(prompt.count(payload), 1)
+
+    def test_oversize_proof_fails_before_invocation_or_retry(self):
+        task = dict(target="example", current={"source":"α"*(loop.agents.PROOF_LIMIT//2)})
+        with TemporaryDirectory() as temp, patch.object(loop.agents,"auth"), \
+                patch.object(loop.agents,"assigned_call") as model, \
+                patch.object(loop.agents,"ask",wraps=loop.agents.ask) as ask:
+            with self.assertRaisesRegex(loop.agents.ProofSizeError, "bytes"):
+                loop._agent(Path(temp), "repair", task, lambda row: None)
+            model.assert_not_called()
+            ask.assert_called_once()
+            self.assertFalse((Path(temp)/"repair.json").exists())
 
 
 class ProofLoop(TestCase):

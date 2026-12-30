@@ -130,6 +130,8 @@ def _step(root, name, record, step, problem=None, independent=None, *, run=False
                 reply = agents.ask(role, folder, message, model)
                 validate(reply)
                 return reply
+            except agents.ProofSizeError:
+                raise
             except (Stop, ValueError, TypeError, subprocess.TimeoutExpired) as exc:
                 # A normal timeout already included the driver's same-thread
                 # recovery. Allow only one fresh, compact restart on timeout.

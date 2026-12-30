@@ -139,6 +139,8 @@ def _agent(folder, key, packet, validate):
                     row = agents.ask(role, folder, message, model)
                 validate(row)
                 return row
+            except agents.ProofSizeError:
+                raise
             except (Stop, KeyError, ValueError, TypeError, subprocess.TimeoutExpired) as exc:
                 # invoke already tries a continuation. Allow one fresh, smaller
                 # assignment after a double timeout, never an unbounded retry.
