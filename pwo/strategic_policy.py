@@ -1,0 +1,153 @@
+"""Deterministic allocation of exploratory effort from independent scientific judgments."""
+from statistics import median
+
+from . import team
+from .applications import _key
+from .common import check, nonempty, slug, strings
+
+ROLES = {"ambition":"astra", "consolidation":"fable", "coherence":"astra", "investment":"neon"}
+TIERS = ("BELOW_ACCEPTANCE", "ACCEPTANCE", "STRONG_ACCEPTANCE", "SPOTLIGHT", "ORAL")
+SCOPES = {"CORE", "EXTENSION", "WILDCARD", "SPINOFF", "DISTRACTION"}
+VALUES = ("NONE", "LOW", "MODERATE", "HIGH", "TRANSFORMATIVE")
+COSTS = ("LOW", "MEDIUM", "HIGH")
+LIMIT = 5
+
+
+def _anchored(row, packet):
+    keys = row.get("anchors")
+    check(strings(keys) and keys and set(keys) <= packet["evidence"].keys(), "Anchor the assessment to measured studies")
+
+
+def specialist(row, role, packet):
+    _anchored(row, packet)
+    check(nonempty(row.get("brief")) and isinstance(row.get("bets"), list)
+          and len(row["bets"]) <= (3 if role == "ambition" else 2), "Invalid strategy brief")
+    if role == "coherence":
+        check(isinstance(row.get("placements"), dict) and row["placements"].keys() == packet["leads"].keys(),
+              "Classify each outstanding lead")
+        for item in row["placements"].values():
+            check(item.get("scope") in SCOPES and nonempty(item.get("reason")), "Unclear scope")
+    if role == "investment":
+        check(isinstance(row.get("returns"), dict) and row["returns"].keys() == packet["evidence"].keys(),
+              "Assess every completed study")
+        for item in row["returns"].values():
+            check(slug(item.get("family")) and item.get("value") in VALUES and nonempty(item.get("reason")),
+                  "Unclear scientific return")
+    for b in row["bets"]:
+        check(isinstance(b,dict) and all(len(slug(b.get(k))) <= 32 for k in ("direction","domain","family"))
+              and b.get("application") in packet["routes"] and b.get("scope") in SCOPES
+              and type(b.get("value")) is int and 1 <= b["value"] <= 5 and b.get("cost") in COSTS
+              and all(nonempty(b.get(k)) for k in ("why","test","rival","falsifier","positive","negative")),
+              "Each strategy bet needs an available route, mechanism, comparison and falsifier")
+
+
+def ballot(row, packet):
+    _anchored(row, packet)
+    check(row.get("tier") in TIERS and row.get("vote") in ("EXPLORE","CONSOLIDATE","WAIT","REFRAME")
+          and all(type(row.get(k)) is bool for k in ("coherent","diminishing"))
+          and all(nonempty(row.get(k)) for k in ("claim","risk","reason","stop_when")), "Incomplete strategy vote")
+    funded = row.get("fund")
+    check(strings(funded) and set(funded) <= packet["candidates"].keys() and len(set(funded)) == len(funded)
+          and bool(funded) == (row["vote"] == "EXPLORE"), "Vote must identify specific funded bets")
+    if row.get("reopen") is not None:
+        change = row["reopen"]
+        check(isinstance(change,dict) and change.get("evidence") in packet["new_evidence"]
+              and nonempty(change.get("reason")), "An extension requires a new measured finding")
+
+
+def returns(evidence, rows):
+    """Count mechanisms once, preserving a later change of understanding on a repeated test."""
+    unique = {}
+    for key in evidence:
+        item = rows[key]
+        family = _key(item["family"])
+        value = VALUES.index(item["value"])
+        if family not in unique or value >= 3:
+            unique.pop(family, None)
+            unique[family] = key
+    recent = list(unique.values())[-6:]
+    return dict(distinct=len(unique), recent=recent,
+                trigger=len(unique) >= 12 and all(VALUES.index(rows[k]["value"]) < 3 for k in recent))
+
+
+def shortlist(packet, briefs):
+    spent = {_key(s["direction"]) for s in packet["history"]}
+    tests = {_key(s["test"]) for s in packet["history"]}
+    out, backlog = {}, {}
+    placements = briefs["coherence"]["placements"]
+    for k, item in placements.items():
+        if item["scope"] == "SPINOFF":
+            backlog[k] = dict(packet["leads"][k], reason=item["reason"])
+    for role in ROLES:
+        for i, idea in enumerate(briefs[role]["bets"], 1):
+            b = dict(idea)
+            key = b["direction"]
+            if key in placements:
+                b["scope"] = placements[key]["scope"]
+            if b["scope"] == "SPINOFF":
+                backlog[key] = b
+            if (b["scope"] in ("SPINOFF","DISTRACTION") or _key(key) in spent or _key(b["test"]) in tests
+                    or packet["leads"].get(key, {}).get("phase","QUEUED") != "QUEUED"):
+                continue
+            out[f"{role}_{i}"] = b
+    return out, backlog
+
+
+def decide(packet, votes):
+    check(votes.keys() == set(team.TRIO), "Three independent strategy votes required")
+    for row in votes.values():
+        ballot(row,packet)
+    rows = list(votes.values())
+    tier = int(median(TIERS.index(v["tier"]) for v in rows))
+    coherent = sum(v["coherent"] for v in rows) >= 2
+    diminishing = sum(v["diminishing"] for v in rows) >= 2
+    ready = sum(v["coherent"] and TIERS.index(v["tier"]) >= 3 for v in rows) >= 2
+    challenge = packet["challenge"]
+    active = ready or challenge["started"]
+    reopen = next((k for k in packet["new_evidence"]
+                   if sum((v.get("reopen") or {}).get("evidence")==k and v["vote"]=="EXPLORE"
+                          for v in rows) >= 2), None)
+    remaining = max(0, LIMIT - challenge["spent"])
+    extension = None
+    if active and not remaining and reopen:
+        extension, remaining = reopen, 1
+    size = min(remaining, 2) if active else (5 if tier <= 1 else 4)
+    floor = 5 if active else (4 if tier==2 else 3)
+    ranked = []
+    for k,b in packet["candidates"].items():
+        support = [v["fund"].index(k) for v in rows if k in v["fund"]]
+        if len(support) < (2 if active or tier>=2 else 1) or b["value"] < floor:
+            continue
+        if (active or not coherent) and b["scope"] == "WILDCARD":
+            continue
+        rank = (-len(support), -b["value"], sum(support), COSTS.index(b["cost"]), k)
+        ranked.append((rank, k))
+    selected = []
+    occupied = set()
+    for _, k in sorted(ranked):
+        b = packet["candidates"][k]
+        lane = "public_"+_key(b["domain"]) if b["application"]=="public" else (
+            "theory" if b["application"]=="theory" else "primary")
+        keys = {lane, "family_"+_key(b["family"]), "id_"+_key(b["direction"]), "test_"+_key(b["test"])}
+        if b["scope"]=="WILDCARD":
+            keys.add("wildcard")
+        if len(selected) < size and not occupied.intersection(keys):
+            selected.append(k)
+            occupied.update(keys)
+    mature = sum(v["vote"]=="CONSOLIDATE" and v["coherent"] and v["diminishing"]
+                 and TIERS.index(v["tier"])>=3 for v in rows) >= 2
+    pending = packet["pending"]
+    if selected:
+        action, reason = "EXPLORE", "Fund the named tests, then assess their realized scientific return."
+    elif pending:
+        action, reason = "WAIT", "Review the outstanding work before starting or retiring any direction."
+    elif mature and not ranked:
+        action, reason = "CONSOLIDATE", "A coherent spotlight case survives and no further test clears the investment threshold."
+    else:
+        action, reason = "REFRAME", "Insufficient support to consolidate or fund a further test. Revisit the claim."
+    phase = ("CONFIRMATION" if action=="CONSOLIDATE" else "FINAL_CHALLENGE" if active else
+             "TARGETED" if tier>=2 else "OPEN")
+    return dict(action=action, reason=reason, tier=TIERS[tier], phase=phase, coherent=coherent,
+                diminishing=diminishing, spotlight_ready=ready, funded=selected, extension=extension,
+                challenge=dict(started=active, spent=challenge["spent"], available=remaining),
+                saturation=packet["saturation"], pending=pending)

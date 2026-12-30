@@ -1,0 +1,31 @@
+# When to stop exploring
+
+The strategic review asks whether another discovery would change the central contribution. A project can support an important negative result even when the original prediction failed. Publication tiers are internal scientific targets. No vote estimates acceptance odds.
+
+## Run a review
+
+Use a live mixed ML project with at least one completed generated Python study. For an imported paper, PROJECT is the review output's `research-workspace`. The first command reviews an immutable snapshot. It can run during an experiment. The last two commands allocate work and require the previous schedulers to have drained.
+
+```sh
+python -m pwo strategy PROJECT --live --allow-agy
+python -m pwo strategy PROJECT --status
+python -m pwo strategy PROJECT --live --allow-agy --apply
+python -m pwo strategy PROJECT --live --allow-agy --follow
+```
+
+Use either `--apply` for one allocation or `--follow` for successive waves. Stop previous continuous and branch schedulers at experiment boundaries with `PROJECT/research/PAUSE`, then remove that marker after they finish. Use the same marker to pause strategic discovery between waves. A control receipt prevents the original Python and public-data schedulers from launching competing work. Use `python -m pwo strategy PROJECT --release` to return control after a completed wave. The strategic ledger survives release. Unchanged reviews reuse verified receipts.
+
+The first applied review fixes the scientific question, innovation, intended audience and boundaries from the reviewed storyline and author brief. To supply an explicit charter before activation, put these four nonempty text fields in `PROJECT/research-charter.json` with keys `question`, `innovation`, `audience` and `boundaries`. The answer can evolve. Use a fresh campaign for a different research question.
+
+## How the decision works
+
+* Astra argues for the highest-impact feasible discovery and separately assesses coherence. Fable makes the strongest consolidation case. Neon groups completed studies by mechanism and assesses what each taught us. Each role works from the same evidence without seeing the other briefs.
+* Astra, Neon and Fable then independently judge the strongest paper supported today. Each provides a tier, scientific rationale, strongest remaining risk, stopping condition and ranked tests worth funding. The three ballots remain separate. No missing ballot is imputed.
+* Each proposed study must name a comparison, feasible input, cheapest decisive test, falsifier and implications of both outcomes. The host excludes repeated directions, spin-offs, distractions and simultaneous variants of a mechanism. The same main table runner handles one study per wave. A separate slot can tackle mathematics, with an Astra extra-high derivation and three independent audits. A generated proof still requires verification. Public studies use the existing UCI pipeline when a pool is configured.
+* Open exploration permits up to five studies and one wildcard. Strong acceptance reduces the ceiling to four and requires two votes for each material test. A coherent spotlight or oral case requires two independent judgments and opens a final challenge of at most five funded studies in total. At most two run in a wave, each needs two votes and a transformative rationale. After exhaustion two judges must identify the same new result to reopen one slot. A restart cannot reset spending. Empty slots remain empty.
+* Twelve distinct mechanisms with no high-value insight in the latest six trigger a saturation warning. Repeated applications do not inflate the count. A later breakthrough can update a family's position. This warning has no automatic veto. A majority can find diminishing returns earlier with a scientific justification.
+* CONSOLIDATE requires two judges who individually find spotlight-level quality, coherence and diminishing returns, plus no remaining qualified investment. It ends discovery and hands the case to independent confirmation. It cannot certify submission readiness. WAIT protects pending work. REFRAME records insufficient support for either further investment or consolidation. Operational failure is recorded separately.
+
+## Inspect the evidence
+
+Read `research/strategy/report.md` and `latest.json` for the latest hearing, `progress.json` for execution, and `control.json` for the applied allocation. Each review directory retains its input, four briefs, three ballots and decision. Applied work also has a fixed allocation, per-job records and a separate `spinoffs.json` backlog at strategy level. Unfinished studies, unverified notes and failed program implementations cannot contribute completed evidence. A comparison shared across applications counts as a single study. Strategic review uses aggregate scientific evidence and can share that material with the configured signed-in providers. It leaves the paper and prior experiment checkpoints unchanged.

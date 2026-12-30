@@ -1,0 +1,173 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
+
+from pwo import strategy as s, strategic_policy as p, team, branch_pool
+from pwo.common import Stop, read, write
+
+
+def bet(key="experiment", app="primary", **kwargs):
+    b = dict(direction=key, application=app, domain=key, family=key, scope="CORE",
+             value=5, cost="LOW", why="A mechanism", positive="Rule in", negative="Rule out",
+             test="Test "+key, rival="refit", falsifier="tie")
+    return dict(b,**kwargs)
+
+
+def packet(bets=None):
+    return dict(campaign="c1",charter=dict(question="Q",innovation="I",audience="A",boundaries="B"),
+                evidence={"py1":{"study":"one"}}, new_evidence=["py1"], leads={}, pending=[], history=[],
+                challenge=dict(started=False,spent=0,available=5),saturation=dict(distinct=1,recent=["py1"],trigger=False),
+                candidates=bets if bets is not None else {"a":bet()},routes={"primary":"x","theory":"y"})
+
+
+def vote(tier="SPOTLIGHT", choice="EXPLORE", **kwargs):
+    return dict(dict(tier=tier, coherent=True, diminishing=True, vote=choice, anchors=["py1"],
+                     claim="claim",risk="risk",reason="science",stop_when="criterion",reopen=None,
+                     fund=["a"] if choice=="EXPLORE" else []), **kwargs)
+
+
+def votes(*rows):
+    return dict(zip(team.TRIO,rows if len(rows)==3 else rows*3))
+
+
+def advisor(role):
+    return dict(anchors=["py1"], brief="Specific scientific reasons", placements={},
+                returns={"py1":dict(family="mechanism",value="HIGH",reason="Boundary")},
+                bets=[bet()] if role=="ambition" else [])
+
+
+class StrategyTests(TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+
+    def test_material_negative_result_blocks_saturation(self):
+        rows = {f"r{i}":dict(family=f"f{i}", value="LOW") for i in range(12)}
+        self.assertTrue(p.returns(rows,rows)["trigger"])
+        rows["r11"]["value"]="HIGH"
+        self.assertFalse(p.returns(rows,rows)["trigger"])
+        for i in range(50):
+            rows["more"+str(i)] = dict(family="f0",value="LOW")
+        self.assertEqual(p.returns(rows,rows)["distinct"],12)
+        self.assertFalse(p.returns(rows,rows)["trigger"])
+        rows["new"] = dict(family="f1",value="TRANSFORMATIVE")
+        self.assertEqual(p.returns(rows,rows)["recent"][-1],"new")
+
+    def test_repeated_settings_not_a_saturation_trigger(self):
+        rows = {str(i):dict(family="same_family",value="LOW") for i in range(20)}
+        self.assertFalse(p.returns(rows,rows)["trigger"])
+
+    def test_spotlight_protection_and_dissent(self):
+        end = vote(choice="CONSOLIDATE")
+        result = p.decide(packet(),votes(end,end,vote()))
+        self.assertEqual(result["action"],"CONSOLIDATE")
+        self.assertEqual(result["phase"],"CONFIRMATION")
+        for key in ("coherent","diminishing"):
+            self.assertEqual(p.decide(packet(),votes(dict(end,**{key:False})))["action"],"REFRAME")
+        self.assertEqual(p.decide(packet(),votes(dict(end,tier="STRONG_ACCEPTANCE")))["action"],"REFRAME")
+        self.assertEqual(p.decide(dict(packet(),pending=["running"]),votes(end))["action"],"WAIT")
+
+    def test_no_automatic_stop_at_saturation(self):
+        task = dict(packet(),saturation=dict(trigger=True))
+        result = p.decide(task,votes(vote(),vote(),vote(choice="CONSOLIDATE")))
+        self.assertEqual(result["action"],"EXPLORE")
+        self.assertEqual(result["funded"],["a"])
+        task["candidates"]["a"]["value"]=4
+        self.assertEqual(p.decide(task,votes(vote()))["funded"],[])
+
+    def test_challenge_budget_and_new_evidence(self):
+        task = dict(packet(),challenge=dict(started=True,spent=5,available=0))
+        self.assertEqual(p.decide(task,votes(vote()))["funded"],[])
+        extension = vote(reopen={"evidence":"py1","reason":"Genuine new opportunity"})
+        self.assertEqual(p.decide(task,votes(extension,vote(),vote()))["funded"],[])
+        outcome = p.decide(task,votes(extension))
+        self.assertEqual(outcome["funded"],["a"])
+        self.assertEqual(outcome["extension"],"py1")
+        with self.assertRaises(Stop):
+            p.decide(dict(task,new_evidence=[]),votes(extension))
+
+    def test_one_wildcard_unique_mechanism_and_one_table(self):
+        options = dict(a=bet(),b=bet("second","air"),c=bet("third","public",scope="WILDCARD"),
+                       d=bet("four","public",scope="WILDCARD"),e=bet("five","theory",family="experiment"))
+        task = packet(options)
+        result = p.decide(task,votes(vote("ACCEPTANCE",fund=list(options))))
+        self.assertEqual(result["funded"],["a","c"])
+        result = p.decide(task,votes(vote("SPOTLIGHT",fund=list(options))))
+        self.assertEqual(result["funded"],["a"])
+
+    def test_strategic_backlog_and_excluded_repetitions(self):
+        task = packet()
+        task["leads"] = {"side":dict(phase="QUEUED")}
+        task["history"] = [dict(direction="experiment",test="old")]
+        briefs = {k:advisor(k) for k in p.ROLES}
+        briefs["ambition"]["bets"] += [bet("side"),bet("unrelated",scope="DISTRACTION")]
+        briefs["coherence"]["placements"] = {"side":dict(scope="SPINOFF",reason="new question")}
+        candidates, backlog = p.shortlist(task,briefs)
+        self.assertFalse(candidates)
+        self.assertIn("side",backlog)
+
+    def test_incomplete_votes_and_illegal_actions(self):
+        for item in [vote(anchors=["fabricated"]),vote(fund=["bad"]),vote(fund=[]),vote(coherent=1)]:
+            with self.assertRaises(Stop):
+                p.ballot(item,packet())
+        with self.assertRaises(Stop):
+            p.decide(packet(), {"astra":vote()})
+        with self.assertRaises(Stop):
+            p.specialist(dict(advisor("ambition"),bets=[bet(app="../secrets")]),"ambition",packet())
+
+    def test_seven_independent_calls_resume_and_persistent_challenge(self):
+        task = packet()
+        calls=[]
+        def ask(role, folder, context, model, retry):
+            calls.append((role,model))
+            self.assertNotIn("votes",context)
+            if "role" in context:
+                self.assertNotIn("briefs",context)
+                return advisor(context["role"])
+            return vote(fund=["ambition_1"])
+        with patch.object(s.agents,"ask",side_effect=ask):
+            result = s.assess(self.root,task)
+            self.assertEqual(s.assess(self.root,task),result)
+        self.assertEqual(len(calls),7)
+        self.assertCountEqual([m for r,m in calls if r=="strategy-vote"],team.TRIO)
+        self.assertFalse((self.root/s.BASE/"control.json").exists())
+        allocation = s._allocate(self.root,result)
+        self.assertEqual(allocation["challenge"]["spent"],1)
+        self.assertEqual(s._history(self.root),allocation)
+        with patch.object(s,"_start_primary",return_value=dict(rounds=[{"direction":s._direction(bet())}])) as run:
+            s._execute(self.root,allocation)
+            s._execute(self.root,allocation)
+            run.assert_called_once()
+        self.assertEqual(s._history(self.root)["challenge"]["spent"],1)
+        with self.assertRaises(Stop):
+            branch_pool.run(self.root,live=True,allow_agy=True)
+        write(self.root/s.BASE/result["id"]/"allocation.json",{})
+        with self.assertRaises(Stop):
+            s._history(self.root)
+
+    def test_parallel_public_theory_and_primary_jobs(self):
+        import threading
+        barrier = threading.Barrier(3,timeout=8)
+        options = dict(a=bet(),b=bet("math","theory"),c=bet("wind","public"))
+        base = self.root/"research/branches"
+        write(base/"queue.json",[])
+        write(self.root/branch_pool.CONFIG,dict(question="Q"))
+        task = dict(id="s01",action="EXPLORE",funded=list(options),candidates=options)
+        def work(*args):
+            barrier.wait()
+            return dict(phase="COMPLETE",rounds=[{"direction":s._direction(bet())}])
+        with patch.object(s,"_start_primary",work), patch.object(s,"_theory",work), \
+                patch.object(branch_pool,"_dispatch",work):
+            self.assertEqual(len(s._execute(self.root,task)),3)
+        self.assertEqual(read(base/"queue.json")[0]["id"],"wind")
+
+    def test_no_action_when_busy_or_paused(self):
+        for name in ("research/PAUSE",".running","research/branches/.running"):
+            write(self.root/name,"")
+            with patch.object(s,"snapshot") as snap:
+                s._review(self.root,True,False)
+                snap.assert_not_called()
+            (self.root/name).unlink()

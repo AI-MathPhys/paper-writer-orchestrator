@@ -167,10 +167,14 @@ def _bound_splits(root, folder, primary):
     return domains._table(root,slug(link["name"]),link["table"])
 
 
-def iterate(root, *, live, allow_agy, rounds=None, retry=False, codex_only=False):
+def iterate(root, *, live, allow_agy, rounds=None, retry=False, codex_only=False, strategic=None):
     check(live and allow_agy and not codex_only and (rounds is None or 1 <= rounds <= 24),
           "Python research requires the live mixed team and an optional limit of 1–24 rounds")
     root = root.resolve()
+    check(strategic is None or rounds == 1, "Run one authorized strategic study at a time")
+    check(strategic is not None or not (root/"research/strategy/control.json").exists() or
+          not read(root/"research/strategy/control.json")["enabled"],
+          "Strategic review controls exploration. Resume with pwo strategy --follow or explicitly release it.")
     with research.lock(root):
         parent = research._parent(root)
         check(parent["mode"] == "live" and parent["verdict"] == research.decision.PIVOT and parent["open"],
@@ -193,6 +197,11 @@ def iterate(root, *, live, allow_agy, rounds=None, retry=False, codex_only=False
         start = len(log)
         while rounds is None or len(log)-start < rounds:
             folder = path / f"{len(log)+1:03d}"
+            if strategic:
+                check(previous and strategic["strategy"]==read(root/"research/strategy/control.json")["id"],
+                      "Missing authorization for strategic direction")
+                automatic._frozen(folder/"continuation.json",dict(parent=exploration._hash(previous),
+                                  record=strategic,sha256=exploration._hash(strategic)))
             packet, stop = continuation.before(root,path,context,previous,rounds is None,retry)
             if stop:
                 return stop

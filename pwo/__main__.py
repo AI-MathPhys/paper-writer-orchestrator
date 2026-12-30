@@ -85,6 +85,10 @@ def main():
     commands.add_parser("doctor")
     from . import branch_pool
     branch_pool.arguments(commands.add_parser("branches", help="Run or inspect parallel public-data studies"))
+    strategy = commands.add_parser("strategy", help="Review the scientific case for further exploration")
+    strategy.add_argument("project",type=Path)
+    for flag in ("live","allow-agy","apply","follow","status","release"):
+        strategy.add_argument("--"+flag, action="store_true")
     collect = commands.add_parser("collect", help="Cache a catalogued public research dataset")
     collect.add_argument("root", type=Path)
     collect.add_argument("dataset")
@@ -224,6 +228,9 @@ def main():
         return 0
     if args.command == "branches":
         return branch_pool.command(args)
+    if args.command == "strategy":
+        from .strategy import command
+        return command(args)
     if args.command == "collect":
         from . import datasets
         print(json.dumps(datasets.collect(read(args.root / "project.json"), args.dataset), indent=2))

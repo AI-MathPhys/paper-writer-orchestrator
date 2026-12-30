@@ -1,0 +1,457 @@
+"""Strategic scientific review for live, mixed-provider ML research campaigns."""
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import json
+import time
+
+from . import agents, automatic, branch_pool, continuation, domains, exploration, python_research as py
+from . import research, strategic_policy as policy, team
+from .common import Stop, check, digest, nonempty, read, slug, write
+
+BASE = "research/strategy"
+
+
+def _receipt(file):
+    item = read(file)
+    check(item["sha256"] == exploration._hash(item["output"]), f"Changed {file.name}")
+    return item["output"]
+
+
+def _claim(root, parent, ctx):
+    brief = read(root/"project.json")["brief"]
+    story = {}
+    if research._imported(root):
+        story = read(root.parent/"snapshot/narrative/storyline.json")
+    fixed = dict(question=story.get("question") or ctx["question"],
+                 innovation=story.get("contribution") or brief, audience="ICLR, ICML and NeurIPS",
+                 boundaries=story.get("scope") or brief)
+    file = root/"research-charter.json"
+    if file.exists():
+        custom = read(file)
+        check(custom.keys() == fixed.keys() and all(nonempty(v) for v in custom.values()),
+              "Charter requires question, innovation, audience and boundaries")
+        fixed = custom
+    return dict(**fixed, author_goal=brief, cycle=parent["cycle"])
+
+
+def _item(study):
+    plan = study["plan"]
+    review = study["review"]
+    return dict(study=plan["study"], test=plan.get("question",study["protocol"])[:500],
+                outcome=review["outcome"], finding=review["finding"][:950],
+                limitation=review["limitation"][:460], metrics=study["result"]["metrics"])
+
+
+def _panel(folder, panel):
+    findings = {}
+    for model in team.TRIO:
+        row = _receipt(folder/(model+".json"))
+        if panel is not None:
+            check(row == panel[model], "Changed branch review")
+        findings[model] = row["finding"][:500]+" "+row["limitation"][:240]
+    return findings
+
+
+def _branch(base, key):
+    file = base/key/"completed.json"
+    item = read(file)
+    source = slug(read(file.parent/"state.json")["source"])
+    target = base/key/source
+    study = item["study"]
+    result = target/"experiment/result.json"
+    check(digest(result)==item["result_hash"] and digest(target/"study-data.json")==item["table_hash"]
+          and read(result)["result"]==study["result"], "Changed branch outcome")
+    design = read(target/"experiment/freeze.json")["design"]
+    check(design["protocol"]==study["protocol"] and design["metrics"]==study["labels"]
+          and digest(target/"experiment/freeze.json")==read(result)["freeze_sha256"]
+          and digest(target/"experiment/rows.json")==read(result)["raw_sha256"], "Changed branch design")
+    return dict(study=key, test=design["question"][:500], source=item["source"], outcome="EXPLORATORY",
+                metrics=study["result"]["metrics"], assessments=_panel(target/"panel",item["panel"]))
+
+
+def _branches(root, records, history):
+    base = root/"research/branches"
+    leads = {}
+    queue = read(base/"queue.json") if (base/"queue.json").exists() else []
+    for item in queue:
+        key = slug(item["id"])
+        folder = branch_pool._local(base,key)
+        state = read(folder/"state.json") if (folder/"state.json").is_file() else dict(phase="QUEUED")
+        if state["phase"] == "COMPLETE":
+            records.append(((folder/"completed.json").stat().st_mtime_ns, "branch_"+key, _branch(base,key)))
+            history.append(dict(direction=key, test=item["proposal"]))
+        else:
+            leads[key] = dict(domain=item["domain"], proposal=item["proposal"][:550], phase=state["phase"])
+            if state.get("metrics"):
+                leads[key]["provisional_only"] = state["metrics"]
+    return leads
+
+
+def _prior(root, path, records):
+    latest = root/"research/applications/latest.json"
+    if not latest.exists():
+        return
+    item = read(latest)
+    folder = latest.parent / item["search"]
+    check(folder.resolve().parent==latest.parent and len(item["search"])==64, "Invalid application index")
+    if not (folder/"results.json").exists():
+        return
+    cfg, tables = domains._inputs(root)
+    check(exploration._hash([path.name,cfg,tables])==item["search"], "Stale application campaign")
+    rows = domains._conduct(root,folder,{},cfg,tables,None,False)
+    pooled = dict(study="common_application_test", test=next(iter(rows.values()))["protocol"][:550],
+                  outcome="EXPLORATORY", assessments=_panel(folder/"panel",None),
+                  metrics={k:v["result"]["metrics"] for k,v in rows.items()})
+    records.append(((folder/"results.json").stat().st_mtime_ns, "common", pooled))
+
+
+def _history(root):
+    latest = root/BASE/"control.json"
+    if not latest.exists():
+        return None
+    link = read(latest)
+    folder = root/BASE/slug(link["id"])
+    result = read(folder/"allocation.json")
+    check(digest(folder/"allocation.json")==link["sha256"] and result["id"]==link["id"],
+          "Changed strategic decision")
+    return result
+
+
+def snapshot(root):
+    parent = research._parent(root)
+    check(parent["mode"]=="live", "Use a live mixed scientific review")
+    path, ctx, _ = py._settings(root, parent, "live")
+    previous = automatic._resume(path,parent,"live")
+    check(previous, "Complete at least one generated Python study before strategic review")
+    charter = _claim(root,parent,ctx)
+    records, history = [], []
+    registered = root/"research/latest.json"
+    if registered.exists():
+        # _settings verified the registered receipts through registered_handoff.
+        status = read(registered)
+        if status["cycle"]==parent["cycle"] and status["mode"]=="live":
+            for i, study in enumerate(status["rounds"],1):
+                records.append((0, f"registered{i}", _item(study)))
+    for i,study in enumerate(previous["rounds"],1):
+        records.append(((path/f"checkpoint-{i}.json").stat().st_mtime_ns, f"py{i}", _item(study)))
+    history.extend(continuation._history(previous["rounds"]))
+    _prior(root,path,records)
+    leads = _branches(root,records,history)
+    pending = [k for k,v in leads.items() if v["phase"] not in branch_pool.TERMINAL|{"QUEUED"}]
+    number = len(previous["rounds"])+1
+    bound = path/f"{number:03d}/continuation.json"
+    if bound.exists():
+        current = read(bound)["record"].get("selected")
+        if current:
+            pending.append(current["direction"])
+            history.append(dict(direction=current["direction"], test=current["test"], status="PENDING"))
+    for file in (root/BASE/"theory").glob("*/result.json"):
+        theory = read(file)
+        check(theory["sha256"]==exploration._hash(theory["output"]), "Changed theory receipt")
+        records.append((file.stat().st_mtime_ns, "math_"+file.parent.name, theory["output"]))
+    evidence = {k:v for _,k,v in sorted(records)}
+    check(len(evidence)==len(records), "Repeated scientific evidence identifier")
+    last = _history(root)
+    if last:
+        check(last["campaign"]==path.name and last["charter"]==charter, "Charter or campaign changed")
+        check(all(k in evidence and exploration._hash(evidence[k])==h for k,h in last["evidence_hashes"].items()),
+              "A previously assessed measurement changed")
+        history.extend(last["committed"])
+    new = [k for k in evidence if not last or k not in last["evidence_hashes"]]
+    update = continuation.update(root) or {}
+    summary = update.get("summary","").split("\n[Automatic application evidence]\n")[0]
+    routes = {"primary":ctx["schema"][:1500], "theory":"Self-contained proof or explicit counterexample"}
+    _, tables = domains._inputs(root)
+    routes.update({k:t["schema"][:1300] for k,t in tables.items()})
+    if (root/branch_pool.CONFIG).exists() and (root/"research/branches/queue.json").exists():
+        routes["public"] = "New UCI domain. "+read(root/branch_pool.CONFIG)["question"]
+    challenge = last["challenge"] if last else dict(started=False, spent=0, available=policy.LIMIT)
+    return dict(campaign=path.name, charter=charter, live_question=ctx["question"],
+                initial_assessment=parent.get("reason","")[:3500], planning_only=summary[:12000],
+                evidence=evidence, chronology=list(evidence), new_evidence=new, leads=leads, pending=pending,
+                routes=routes, history=history, challenge=challenge,
+                guidance="Preserve the original question. Distinguish weaker evidence outside its assumptions. "
+                         "Only completed studies count. Planning notes and pending results are context only.")
+
+
+def _ask(folder, name, role, provider, packet, validate):
+    """Persist individual responses and retry a malformed protocol response once."""
+    folder.mkdir(parents=True,exist_ok=True)
+    request = [role, provider, digest(agents.SKILLS/f"paper-{role}/SKILL.md"), packet]
+    def produce():
+        message = dict(packet)
+        for i in range(2):
+            try:
+                row = agents.ask(role, folder, message, provider, False)
+                validate(row)
+                return row
+            except (Stop, ValueError, KeyError, TypeError, AttributeError) as exc:
+                if i or ("stopped" in str(exc) or "timeout" in str(exc).lower()):
+                    raise
+                print(f"[strategy] {name} retrying format: {str(exc)[:160]}", flush=True)
+                message["correction"] = "Correct this structural error and return the full object: "+str(exc)[:250]
+    return research._cached(folder/(name+".json"), request, produce, validate)
+
+
+def _report(result):
+    lines = ["# Strategic research review", "", "## "+result["action"].replace("_"," ").title(),
+             "", result["reason"], "", "## Research charter", "", result["charter"]["question"], "",
+             result["charter"]["innovation"], "", result["charter"]["boundaries"], "",
+             "## Independent judgments", ""]
+    for model, vote in result["votes"].items():
+        lines.extend([f"### {model.title()} · {vote['tier']} · {vote['vote']}", "",
+                      vote["claim"], "", vote["risk"], "", vote["reason"], "", vote["stop_when"], ""])
+    lines.extend(["## Scientific return", "",
+                  f"{result['saturation']['distinct']} distinct directions across "
+                  f"{len(result['evidence_hashes'])} completed records. "
+                  f"Automatic saturation trigger {'met' if result['saturation']['trigger'] else 'not met'}.",
+                  "", "## Next investments", ""])
+    for key in result["funded"]:
+        bet = result["candidates"][key]
+        lines.extend(["### "+bet["direction"], "", bet["why"], "", bet["test"], "", bet["rival"],
+                      "", bet["falsifier"], "", bet["positive"], "", bet["negative"], ""])
+    if not result["funded"]:
+        lines.extend(["No new exploratory studies funded.", ""])
+    lines.extend(["## Competing perspectives", ""])
+    for role,brief in result["briefs"].items():
+        lines.extend(["### "+role.title(), "", brief["brief"], ""])
+    if result["backlog"]:
+        lines.extend(["## Separate paper ideas",""])
+        for key, entry in result["backlog"].items():
+            lines.extend([f"- {key} — "+(entry.get("proposal") or entry["test"])])
+    return "\n".join(lines)+"\n"
+
+
+def assess(root, packet):
+    config = [agents.MODELS, policy.ROLES, digest(Path(policy.__file__)),
+              *(digest(agents.SKILLS/f"paper-{r}/SKILL.md") for r in ("strategy-specialist","strategy-vote"))]
+    key = "s"+exploration._hash([packet,config])[:20]
+    folder = root/BASE/key
+    automatic._frozen(folder/"input.json",packet)
+    def brief(role):
+        print(f"[strategy] {role} · {policy.ROLES[role]}",flush=True)
+        return _ask(folder,role,"strategy-specialist",policy.ROLES[role],dict(packet,role=role),
+                    lambda r: policy.specialist(r,role,packet))
+    with ThreadPoolExecutor(max_workers=4) as workers:
+        briefs = dict(zip(policy.ROLES,workers.map(brief,policy.ROLES)))
+    saturation = policy.returns(packet["evidence"],briefs["investment"]["returns"])
+    candidates, backlog = policy.shortlist(packet,briefs)
+    hearing = dict(packet,briefs=briefs,candidates=candidates,saturation=saturation)
+    def vote(model):
+        print(f"[strategy] independent decision · {model}",flush=True)
+        return _ask(folder,model,"strategy-vote",model,hearing,lambda r: policy.ballot(r,hearing))
+    with ThreadPoolExecutor(max_workers=3) as workers:
+        votes = dict(zip(team.TRIO,workers.map(vote,team.TRIO)))
+    outcome = policy.decide(hearing,votes)
+    last = _history(root)
+    result = dict(outcome, id=key, campaign=packet["campaign"], charter=packet["charter"],
+                  briefs=briefs, votes=votes, candidates=candidates,
+                  evidence_hashes={k:exploration._hash(v) for k,v in packet["evidence"].items()},
+                  backlog={**(last["backlog"] if last else {}),**backlog},
+                  committed=last["committed"] if last else [])
+    automatic._frozen(folder/"decision.json",result)
+    write(folder/"report.md",_report(result))
+    write(root/BASE/"latest.json",result)
+    write(root/BASE/"report.md",_report(result))
+    print(f"[strategy] {outcome['action']} · {outcome['tier']} · {outcome['phase']}",flush=True)
+    return result
+
+
+def _theory(root, result, bet):
+    folder = root/BASE/"theory"/slug(bet["direction"])
+    packet = dict(charter=result["charter"], test=bet, role="author")
+    def validate(r):
+        check(r.get("status") in ("DERIVED","REFUTED","OPEN") and
+              all(nonempty(r.get(k)) for k in ("argument","limitation","impact")), "Incomplete mathematical analysis")
+    argument = _ask(folder,"author","strategy-theory","astra-math",packet,validate)
+    def audit(model):
+        return _ask(folder,model,"strategy-theory",model,dict(packet,role="auditor",submission=argument),validate)
+    with ThreadPoolExecutor(max_workers=3) as workers:
+        audits = dict(zip(team.TRIO,workers.map(audit,team.TRIO)))
+    record = dict(study=bet["direction"],test=bet["test"],outcome="PROVISIONAL MATH, NOT FORMALIZED",
+                  impact=argument["impact"],limitation=argument["limitation"],
+                  assessments={k:{f:r[f] for f in ("status","impact","limitation")} for k,r in audits.items()})
+    automatic._frozen(folder/"result.json",dict(output=record,sha256=exploration._hash(record)))
+    return record
+
+
+def _direction(bet):
+    return dict(action="CONTINUE", direction=bet["direction"], application=bet["application"],
+                test=bet["test"], rival=bet["rival"], falsifier=bet["falsifier"], reason=bet["why"],
+                value=bet["value"], positive=bet["positive"], negative=bet["negative"])
+
+
+def _start_primary(root, result, bet):
+    _, tables = domains._inputs(root)
+    direction = _direction(bet)
+    check(direction["application"] in {"primary", *tables}, "Unknown strategic table")
+    update = continuation.update(root) or dict(summary="", sources=[], suggestions=[])
+    update["tables"] = tables
+    context = dict(selected=direction, update=update, strategy=result["id"])
+    return py.iterate(root,live=True,allow_agy=True,rounds=1,strategic=context)
+
+
+def _public_leads(base, bets):
+    queue = base/"queue.json"
+    existing = read(queue)
+    out = []
+    for b in bets:
+        match = next((l for l in existing if l["id"]==b["direction"]),None)
+        if match:
+            check(not (base/match["id"]/"state.json").exists(), "Previously dispatched public study")
+        else:
+            match = dict(id=b["direction"], domain=b["domain"], proposal=b["test"],
+                         scope=" ".join([b["why"],b["rival"],b["falsifier"]]), value=b["value"])
+            check(branch_pool._new([match],existing), "Duplicate public research direction")
+            existing.append(match)
+        out.append(match)
+    return existing, out
+
+
+def _progress(root, phase, **details):
+    write(root/BASE/"progress.json",dict(phase=phase, updated=time.time(), **details))
+
+
+def _busy(root):
+    return any(p.exists() for p in (root/".running",root/"research/branches/.running"))
+
+
+def _allocate(root, result):
+    """Commit the chosen directions once. Failed launches also consume a final-challenge slot."""
+    base = root/BASE
+    folder = base/result["id"]
+    check(result==read(folder/"decision.json") and not _busy(root), "Finish active studies before applying a review")
+    check(not result["pending"] and result["action"]!="WAIT", "Outstanding results prevent allocation")
+    bets = [result["candidates"][k] for k in result["funded"]]
+    committed = result["committed"]+[_direction(b) for b in bets]
+    challenge = dict(result["challenge"])
+    if challenge["started"]:
+        check(len(bets)<=challenge["available"], "Final challenge exhausted")
+        challenge["spent"] += len(bets)
+        challenge["available"] -= len(bets)
+    allocation = dict(result,committed=committed,challenge=challenge)
+    automatic._frozen(folder/"allocation.json",allocation)
+    write(base/"control.json",dict(id=result["id"],sha256=digest(folder/"allocation.json"),enabled=True))
+    write(base/"spinoffs.json",result["backlog"])
+    _progress(root,result["action"],decision=result["id"],directions=[b["direction"] for b in bets])
+    return allocation
+
+
+def _execute(root, allocation):
+    folder = root/BASE/allocation["id"]
+    bets = [allocation["candidates"][k] for k in allocation["funded"]]
+    check(allocation["action"]=="EXPLORE" and bets and not _busy(root), "No executable strategic wave")
+    public = [b for b in bets if b["application"]=="public"]
+    base = root/"research/branches"
+    _progress(root,"RUNNING",decision=allocation["id"],directions=[b["direction"] for b in bets])
+    def job(b):
+        key = b["direction"]
+        receipt = folder/("job-"+key+".json")
+        if receipt.exists():
+            return read(receipt)
+        if b["application"]=="theory":
+            _theory(root,allocation,b)
+            phase = "REVIEWED"
+        elif b["application"]=="public":
+            row = branch_pool._dispatch(root,cfg,by_id[key])
+            phase = row["phase"]
+        else:
+            result = _start_primary(root,allocation,b)
+            check(result["rounds"][-1].get("direction")==_direction(b), "Different Python direction ran")
+            phase = "REVIEWED"
+        record = dict(direction=key,phase=phase)
+        write(receipt,record)
+        return record
+    def launch():
+        with ThreadPoolExecutor(max_workers=len(bets)) as workers:
+            return list(workers.map(job,bets))
+    if public:
+        cfg = read(root/branch_pool.CONFIG)
+        with research.exclusive(base):
+            batch = folder/"public.json"
+            if not batch.exists():
+                queue, leads = _public_leads(base,public)
+                write(batch,dict(queue=queue, leads=leads))
+            spec = read(batch)
+            current = read(base/"queue.json")
+            check(spec["queue"][:len(current)]==current, "Concurrent branch enrollment")
+            by_id = {b["id"]:b for b in spec["leads"]}
+            write(base/"queue.json",spec["queue"])
+            rows = launch()
+            states = {b["id"]: read(base/b["id"]/"state.json") for b in spec["queue"]
+                      if (base/b["id"]/"state.json").exists()}
+            branch_pool._feedback(root,spec["queue"],states)
+    else:
+        rows = launch()
+    write(folder/"executed.json",rows)
+    return rows
+
+
+def _review(root, apply, follow):
+    while True:
+        previous = _history(root)
+        if (apply or follow) and (_busy(root) or (root/"research/PAUSE").exists()
+                                  or (root/"research/branches/PAUSE").exists()):
+            _progress(root,"WAIT",reason="A campaign still owns the workspace or a pause marker is present.")
+            return
+        if (apply or follow) and previous and previous["action"]=="EXPLORE" and not (
+                root/BASE/previous["id"]/"executed.json").exists():
+            check(read(root/BASE/"control.json")["enabled"],"Resolve the released unfinished wave first")
+            _execute(root,previous)
+            if not follow:
+                return
+            continue
+        packet = snapshot(root)
+        if previous and not packet["new_evidence"] and (apply or follow):
+            _progress(root,"REASSESSMENT_REQUIRED" if previous["action"]=="EXPLORE" else previous["action"],
+                      reason="No new completed evidence. Preserve the previous allocation.")
+            return
+        _progress(root,"ASSESSING",evidence=list(packet["evidence"]),pending=packet["pending"])
+        result = assess(root,packet)
+        if not apply and not follow:
+            _progress(root,"REVIEWED",decision=result["id"],action=result["action"])
+            return
+        if (root/"research/PAUSE").exists() or (root/"research/branches/PAUSE").exists() or _busy(root):
+            _progress(root,"WAIT",reason="Paused before commitment.")
+            return
+        if snapshot(root)!=packet:
+            _progress(root,"STALE",reason="New results arrived during review.")
+            if follow:
+                continue
+            return
+        if result["pending"] or result["action"]=="WAIT":
+            _progress(root,"WAIT",pending=result["pending"])
+            return
+        allocation = _allocate(root,result)
+        if result["action"]!="EXPLORE":
+            return
+        _execute(root,allocation)
+        if not follow:
+            return
+
+
+def command(args):
+    root = args.project.resolve()
+    base = root/BASE
+    check(base.resolve()==base, "Use a local strategy folder")
+    if args.status:
+        print(json.dumps(read(base/"progress.json"),indent=2))
+        return 0
+    check(args.release or (args.live and args.allow_agy), "Strategy requires --live --allow-agy")
+    base.mkdir(parents=True,exist_ok=True)
+    with research.exclusive(base):
+        if args.release:
+            check(not _busy(root) and not (args.follow or args.apply), "Cannot release active work")
+            link = read(base/"control.json")
+            write(base/"control.json",dict(link,enabled=False))
+            _progress(root,"RELEASED")
+            return 0
+        for model in team.TRIO:
+            agents.auth(model)
+        try:
+            _review(root,args.apply,args.follow)
+        except Exception as exc:
+            _progress(root,"INTERRUPTED",reason=str(exc)[:350])
+            raise
+        print(base/"report.md",flush=True)
+    return 0

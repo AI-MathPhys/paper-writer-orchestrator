@@ -528,6 +528,9 @@ def _schedule(root,cfg,once=False,retry=False,*,inflight=None):
 def run(root,*,live=False,allow_agy=False,once=False,retry=False):
     root=Path(root).resolve()
     check(live and allow_agy, "Use --live --allow-agy for a mixed-provider branch pool")
+    check(not (root/"research/strategy/control.json").exists() or
+          not read(root/"research/strategy/control.json")["enabled"],
+          "Strategic review controls recruitment. Resume with pwo strategy --follow or explicitly release it.")
     cfg=read(root/CONFIG)
     check(type(cfg.get("target")) is int and 3<=cfg["target"]<=5 and nonempty(cfg.get("question"))
           and cfg.get("protocol","general") in ("general","one_bit")
