@@ -88,6 +88,36 @@ class Lifecycle(TestCase):
         record = s._receipt(self.root/s.BASE/"confirmations/trial.json")
         self.assertEqual(record["summary"]["issues"],["null"])
 
+    def test_close_survives_negative_outcome_and_restart_including_prior_failure(self):
+        failed = dict(verdict="RETURN_TO_EXPLORATION",study="trial",completed=8,total=8,reason="null",
+                      question="question",thesis="claim",summary={"issues":["null"]},tasks=["fix"],result_hash="pin")
+        cfg=dict(brief="study",metrics={},consolidation=dict(protocol=read(consolidation.EXAMPLE/"protocol.json")))
+        write(self.root/"project.json",cfg)
+        with patch.object(s,"snapshot",return_value=self.input),patch.object(s,"assess",side_effect=AssertionError), \
+                patch.object(s.research,"lock",s.research.exclusive),patch.object(consolidation,"feedback"), \
+                patch.object(consolidation,"study",return_value=failed) as study:
+            s._review(self.root,False,True,experiments=True,close=True)
+            s._review(self.root,False,True,experiments=True)
+            self.assertEqual(read(self.root/s.BASE/"progress.json")["phase"],"CONSOLIDATED")
+            hand=read(self.root/s.BASE/"close-s1/manuscript-handoff.json")
+            self.assertEqual(hand["confirmation"]["outcome"],"RETURN_TO_EXPLORATION")
+            other=dict(self.decision,id="s2",close_exploration=True)
+            old=dict(self.input,evidence={"confirmation_trial":hand["confirmation"]})
+            study.reset_mock()
+            with patch.object(consolidation,"current",return_value=failed):
+                lifecycle._confirm(self.root,self.folder,other,old,None,True)
+                study.assert_not_called()
+            write(self.root/"project.json",dict(cfg,brief="changed"))
+            with self.assertRaises(Stop):
+                s._review(self.root,False,True,experiments=True)
+
+    def test_pending_and_unfinished_jobs_cannot_be_closed(self):
+        with patch.object(s,"snapshot",return_value=dict(self.input,pending=["job"])):
+            with self.assertRaises(Stop):
+                lifecycle.close(self.root,self.decision,True)
+            with self.assertRaises(Stop):
+                lifecycle.close(self.root,dict(self.decision,action="EXPLORE"),True)
+
     def test_pinned_confirmation_bypasses_generation_but_not_source_hashes(self):
         plan=read(consolidation.EXAMPLE/"protocol.json")
         write(self.root/"runner.py","pass")

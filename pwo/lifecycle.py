@@ -88,7 +88,31 @@ def _screen(decision, original, resolution, current):
 
 
 
+def close(root, decision, execute):
+    """Finish an existing campaign with one pinned evaluation and no new allocation."""
+    check(decision["action"]!="EXPLORE" or (root/s.BASE/decision["id"]/"executed.json").is_file(),
+          "Finish the funded wave before closing discovery")
+    check(not s._busy(root), "Wait for active studies before closing discovery")
+    folder = root/s.BASE/("close-"+slug(decision["id"]))
+    check(folder.resolve()==folder,"Linked final comparison")
+    pin = folder/"input.json"
+    if not pin.exists():
+        current = s.snapshot(root)
+        check(current["campaign"]==decision["campaign"] and current["charter"]==decision["charter"]
+              and not current["pending"], "Changed campaign or unfinished studies")
+        automatic._frozen(pin,current)
+    original = read(pin)
+    check(original["campaign"]==decision["campaign"] and original["charter"]==decision["charter"]
+          and not original["pending"], "Invalid closing snapshot")
+    cfg = consolidation.strategy_config(root)
+    check(cfg.get("consolidation",{}).get("protocol"),"Register a final comparison before closing discovery")
+    automatic._frozen(folder/"binding.json",dict(input=digest(pin),decision=exploration._hash(decision),
+                      evaluation=consolidation.identity(root,cfg,"live")[0]))
+    _confirm(root,folder,dict(decision,close_exploration=True),original,None,execute)
+
+
 def _confirm(root, folder, decision, original, resolution, execute):
+    closing = decision.get("close_exploration",False)
     path = folder/"screened.json"
     if not path.exists():
         current = s.snapshot(root)
@@ -99,25 +123,46 @@ def _confirm(root, folder, decision, original, resolution, execute):
     check(digest(path)==(folder/"screened.sha256").read_text(), "Changed confirmation handoff")
     screened = read(path)
     cfg = consolidation.strategy_config(root)
+    if closing:
+        automatic._frozen(folder/"evaluation.json",dict(base=consolidation.identity(root,cfg,"live")[0]))
     s._progress(root,"CONSOLIDATING",decision=decision["id"],source=str(folder))
     with research.lock(root):
         prior = consolidation.current(root,cfg,"live")
         if (prior and prior["verdict"] == "RETURN_TO_EXPLORATION"
                 and cfg.get("consolidation",{}).get("protocol")
                 and "confirmation_"+prior["study"] in original["evidence"]):
-            consolidation.feedback(root,cfg,prior)
-            s._progress(root,"REPAIR",decision=decision["id"],study=prior["study"],
-                        reason="The same frozen comparison already failed. Preserve it and revise the claim or design.")
-            return True
-        state = consolidation.study(root,cfg,"live",screened,execute=execute,strategic=True)
+            if not closing:
+                consolidation.feedback(root,cfg,prior)
+                s._progress(root,"REPAIR",decision=decision["id"],study=prior["study"],
+                            reason="The same frozen comparison already failed. Preserve it and revise the claim or design.")
+                return True
+            state = prior
+        else:
+            state = consolidation.study(root,cfg,"live",screened,execute=execute,strategic=True)
         verdict = state["verdict"]
         if verdict in consolidation.COMPLETE:
             consolidation.feedback(root,cfg,state)
             record = dict(decision=decision["id"], study=state["study"], outcome=verdict,
                           question=state["question"], thesis=state["thesis"], summary=state["summary"],
                           review=state["reason"], tasks=state["tasks"], results_sha256=state["result_hash"])
-            automatic._frozen(root/s.BASE/"confirmations"/(state["study"]+".json"),
-                              dict(output=record,sha256=exploration._hash(record)))
+            receipt = root/s.BASE/"confirmations"/(state["study"]+".json")
+            if closing and receipt.exists():
+                saved = s._receipt(receipt)
+                check(dict(saved,decision=decision["id"])==record,"Different confirmation record")
+                record = saved
+            else:
+                automatic._frozen(receipt,dict(output=record,sha256=exploration._hash(record)))
+    if closing and verdict in consolidation.COMPLETE:
+        limitations = ["Recheck all provisional proofs and preserve negative results."]
+        if verdict=="RETURN_TO_EXPLORATION":
+            limitations.append("Primary claim unsupported or reopened by reviewers. Narrow it before drafting.")
+        automatic._frozen(folder/"manuscript-handoff.json",
+            dict(screened=screened,confirmation=record,outstanding=limitations,
+                 sources=read(root/"import.json")["config"] if research._imported(root) else None))
+        s._progress(root,"CONSOLIDATED",decision=decision["id"],study=state["study"],
+                    review=verdict,completed=state["completed"],total=state["total"],
+                    handoff=str(folder/"manuscript-handoff.json"),limitations=limitations)
+        return True
     s._progress(root,verdict,decision=decision["id"],study=state["study"],
                 reason=state["reason"],completed=state["completed"],total=state["total"])
     if verdict == "RETURN_TO_EXPLORATION":
@@ -147,7 +192,7 @@ def advance(root, decision, *, final, experiments):
         if current["pending"]:
             s._progress(root,"WAIT",pending=current["pending"])
             return True
-        if decision["action"]=="CONSOLIDATE" and current["new_evidence"]:
+        if decision["action"]=="CONSOLIDATE" and current["new_evidence"] and not decision.get("close_exploration"):
             return False
         automatic._frozen(pin,current)
         write(folder/"binding.json",dict(sha256=digest(pin),decision=exploration._hash(decision),final=final))

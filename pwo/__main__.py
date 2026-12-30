@@ -101,6 +101,8 @@ def main():
     for flag in ("live", "allow-agy", "status", "retry-stalled"):
         parallel.add_argument("--"+flag, action="store_true")
     strategy.add_argument("project",type=Path)
+    strategy.add_argument("--close-exploration",action="store_true",
+                          help="Seal discovery and consolidate after the registered final comparison, including a null result")
     strategy.add_argument("--retry-stalled", action="store_true",
                           help="Reopen stalled proof and conflict work when starting the verification queue")
     strategy.add_argument("--final-investigation",action="store_true",

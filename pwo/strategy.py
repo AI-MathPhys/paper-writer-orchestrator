@@ -186,6 +186,7 @@ def snapshot(root):
     challenge = last["challenge"] if last else dict(started=False, spent=0, available=policy.LIMIT)
     science = review_context.build(root,parent["cycle"])
     return dict(campaign=path.name, charter=charter, live_question=ctx["question"],
+                previous_diminishing=bool(last and last.get("diminishing")),
                 current_science=science, review_check=review_context.review_check(science),
                 historical_review_only=parent.get("reason",""), planning_only=summary,
                 evidence=evidence, chronology=list(evidence), new_evidence=new, leads=leads, pending=pending,
@@ -253,9 +254,10 @@ def _report(result):
             lines.extend(["**Already established**", "", vote["basis"]["established"], "",
                           "**Remaining question**", "", vote["basis"]["gap"], ""])
     lines.extend(["## Scientific return", "",
+                  "Diminishing returns reported by a majority: "+str(result["diminishing"])+".",
                   f"{result['saturation']['distinct']} distinct directions across "
                   f"{len(result['evidence_hashes'])} completed records. "
-                  f"Automatic saturation trigger {'met' if result['saturation']['trigger'] else 'not met'}.",
+                  f"Low-return family threshold {'met' if result['saturation']['trigger'] else 'not met'}.",
                   "", "## Next investments", ""])
     for key in result["funded"]:
         bet = result["candidates"][key]
@@ -577,12 +579,16 @@ def _launch(root, allocation):
         _execute(root,allocation,concurrent=independent)
 
 
-def _review(root, apply, follow, *, final=False, experiments=False):
+def _review(root, apply, follow, *, final=False, experiments=False, close=False):
     from . import lifecycle
     while True:
         previous = _history(root)
         if (apply or follow) and _paused(root):
             _progress(root,"WAIT",reason="A pause marker is present.")
+            return
+        if close or ((apply or follow) and previous and (root/BASE/("close-"+previous["id"])/"binding.json").exists()):
+            check(previous and read(root/BASE/"control.json")["enabled"], "Need an active strategy decision")
+            lifecycle.close(root,previous,experiments)
             return
         if final:
             check(follow and previous and previous["action"]=="REFRAME",
@@ -710,6 +716,9 @@ def command(args):
         return 0
     check(args.release or (args.live and (agents.GEMINI_PAUSED or args.allow_agy)), "Strategy requires --live --allow-agy")
     check(not args.adopt or (args.follow and not args.release), "Use --adopt with --follow")
+    close = getattr(args,"close_exploration",False)
+    check(not close or (args.follow and not args.release and not args.adopt and not getattr(args,"final_investigation",False)),
+          "Use --close-exploration with --follow and no competing handoff")
     check(not getattr(args,"final_investigation",False) or args.follow, "Use --final-investigation with --follow")
     check(not getattr(args,"experiments",False) or args.follow or args.apply, "Use --experiments with --follow or --apply")
     base.mkdir(parents=True,exist_ok=True)
@@ -750,7 +759,7 @@ def command(args):
             if args.adopt:
                 _adopt(root)
             _review(root,args.apply,args.follow,final=getattr(args,"final_investigation",False),
-                    experiments=getattr(args,"experiments",False))
+                    experiments=getattr(args,"experiments",False),**({"close":True} if close else {}))
         except Exception as exc:
             _progress(root,"INTERRUPTED",reason=str(exc)[:350])
             print(f"[strategy] interrupted · {str(exc)[:350]}",flush=True)

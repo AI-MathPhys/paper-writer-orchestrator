@@ -71,9 +71,22 @@ class StrategyTests(TestCase):
         self.assertFalse(ready["spotlight_ready"])
         self.assertEqual(p.decide(dict(packet(),pending=["running"]),votes(end))["action"],"WAIT")
 
-    def test_no_automatic_stop_at_saturation(self):
+    def test_stop_when_coherent_majority_reports_diminishing_returns_after_confirmation(self):
+        task = packet()
+        task["evidence"]["confirmation_1"] = dict(study="trial")
+        votes3 = votes(vote("STRONG_ACCEPTANCE"),vote("STRONG_ACCEPTANCE"),vote("ACCEPTANCE",diminishing=False))
+        result = p.decide(task,votes3)
+        self.assertEqual((result["action"],result["funded"]),("CONSOLIDATE",[]))
+        self.assertTrue(result["close_exploration"])
+        self.assertEqual(p.decide(dict(task,pending=["busy"]),votes3)["action"],"WAIT")
+        self.assertEqual(p.decide(dict(packet(),previous_diminishing=True),votes3)["action"],"CONSOLIDATE")
+        self.assertEqual(p.decide(packet(),votes3)["action"],"EXPLORE")
+        self.assertEqual(p.decide(task,votes(vote(diminishing=False)))["action"],"EXPLORE")
+        self.assertEqual(p.decide(task,votes(vote("ACCEPTANCE")))["action"],"EXPLORE")
+
+    def test_saturation_needs_reviewer_agreement(self):
         task = dict(packet(),saturation=dict(trigger=True))
-        result = p.decide(task,votes(vote(),vote(),vote(choice="CONSOLIDATE")))
+        result = p.decide(task,votes(vote(diminishing=False),vote(diminishing=False),vote(choice="CONSOLIDATE")))
         self.assertEqual(result["action"],"EXPLORE")
         self.assertEqual(result["funded"],["a"])
         task["candidates"]["a"]["value"]=4

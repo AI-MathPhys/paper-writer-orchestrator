@@ -140,7 +140,20 @@ def decide(packet, votes, *, milestone=False):
                  and TIERS.index(v["tier"])>=2 for v in rows) >= 2
     exhausted = coherent and tier >= 2 and diminishing and not any(v["fund"] for v in rows)
     pending = packet["pending"]
-    if selected:
+    # A vote to investigate one more idea is compatible with diminishing
+    # returns. Count the panel's judgment even when it still proposes bets.
+    majority = sum(v["diminishing"] and v["coherent"] for v in rows) >= 2
+    mature_record = (packet.get("previous_diminishing") or packet["saturation"]["trigger"]
+                     or any(key.startswith("confirmation_") for key in packet["evidence"]))
+    stop = majority and tier >= 2 and bool(mature_record)
+    if stop:
+        selected = []
+        extension = None
+        remaining = max(0, LIMIT - challenge["spent"])
+        action = "WAIT" if pending else "CONSOLIDATE"
+        reason = ("Finish the pending studies before confirmation." if pending else
+                  "A coherent majority reports diminishing returns. Close discovery and consolidate the supported claim.")
+    elif selected:
         action, reason = "EXPLORE", "Fund the named tests, then assess their realized scientific return."
     elif pending:
         action, reason = "WAIT", "Review the outstanding work before starting or retiring any direction."
@@ -153,4 +166,4 @@ def decide(packet, votes, *, milestone=False):
     return dict(action=action, reason=reason, tier=TIERS[tier], phase=phase, coherent=coherent,
                 diminishing=diminishing, spotlight_ready=ready, funded=selected, extension=extension,
                 challenge=dict(started=active, spent=challenge["spent"], available=remaining),
-                saturation=packet["saturation"], pending=pending)
+                saturation=packet["saturation"], pending=pending, close_exploration=stop)
