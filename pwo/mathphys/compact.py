@@ -169,6 +169,28 @@ def disposition(issues, attempt, advisory):
     return "PAUSED" if attempt>=REPAIRS else "REPAIR"
 
 
+def overflow_context(paper):
+    """Locate warnings in the previous generated source, including multiline proofs."""
+    warnings=read(paper/"layout.json")["overfull"]
+    if not warnings or not (paper/"main.tex").is_file():
+        return []
+    lines=(paper/"main.tex").read_text(encoding="utf8").splitlines()
+    excerpts=[]
+    for warning in warnings[:6]:
+        match=re.search(r"lines? (\d+)(?:--(\d+))?",warning)
+        if not match:
+            continue
+        start=int(match[1])
+        stop=int(match[2] or match[1])
+        if not 1<=start<=stop<=len(lines):
+            continue
+        text="\n".join(lines[start-1:stop])
+        if len(text)>1800:
+            text=text[:900]+" ... [excerpt] ... "+text[-900:]
+        excerpts.append(dict(warning=warning,source=text))
+    return excerpts
+
+
 def draft(session,snap,last,decision,directory,context):
     packet=read(snap/"sources.json")
     refs=packet["references"]
@@ -208,6 +230,7 @@ def draft(session,snap,last,decision,directory,context):
         unresolved=[]
         if attempt:
             article=read(prev/"article.json")
+            packet["overflow_context"]=overflow_context(prev/"paper")
             work=dict({k:v for k,v in packet.items() if k!="prior_draft_for_revision"},
                       claims=raw,article=article,objections=issues)
             patch=ask_checked(session,"core-repair",work,lambda row:corrected(raw,row,refs),"astra-math")
@@ -224,7 +247,7 @@ def draft(session,snap,last,decision,directory,context):
             unresolved += ["Lean pending for "+k for k in coverage["pending"]]
         article,edits=writing.build(session,packet,decision["thesis"],graph,out,issues)
         session.tracker.event("draft",title=article["title"],edits=edits)
-        review_packet={k:v for k,v in packet.items() if k not in ("prior_draft_for_revision","repair_response")}
+        review_packet={k:v for k,v in packet.items() if k not in ("prior_draft_for_revision","repair_response","overflow_context")}
         reports=research.audit(session,review_packet,graph,out,article)
         issues=list(dict.fromkeys([*unresolved,*edits,*(t for r in reports.values() for t in r["tasks"])]))
         if auto:

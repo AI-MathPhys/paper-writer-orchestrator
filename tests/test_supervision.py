@@ -178,6 +178,14 @@ class Supervision(unittest.TestCase):
         with self.assertRaises(Stop):
             compact.closure(graph,["unknown"])
 
+    def test_overflow_warnings_locate_only_the_affected_source(self):
+        paper=self.root/"work/previous/paper"
+        write(paper/"main.tex","unrelated\nproof text\nmore proof\nunrelated")
+        write(paper/"layout.json",dict(overfull=["Overfull in paragraph at lines 2--3",
+                                                 "Overfull on line 8","No location"]))
+        self.assertEqual(compact.overflow_context(paper),[
+            dict(warning="Overfull in paragraph at lines 2--3",source="proof text\nmore proof")])
+
     def test_fixed_focus_survives_checkpoint_and_another_attractive_idea_is_parked(self):
         self.assertEqual(self.run_loop(),"ADVISORY_ONLY")
         first = read(self.root/"cycles/0001/snapshot/decision.json")["agenda"]["active"]
