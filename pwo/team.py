@@ -7,8 +7,9 @@ from .common import Stop, check, nonempty, read, strings, write
 from .decision import ACCEPT, PIVOT, audit, validate_proposal
 from .formal import fingerprint
 
-FULL_PANEL = ("astra", "neon", "fable")
-DUAL_PANEL = ("astra", "fable")
+FULL_PANEL = ("astra", "neon", "opus")
+DUAL_PANEL = ("astra", "opus")
+HISTORICAL_PANELS = (("astra", "neon", "fable"), ("astra", "fable"))
 TRIO = DUAL_PANEL if agents.GEMINI_PAUSED else FULL_PANEL
 # Keep a reviewer outside the drafting team.
 WRITERS = ("astra",) if agents.GEMINI_PAUSED else ("neon", "astra")
@@ -16,7 +17,7 @@ WRITERS = ("astra",) if agents.GEMINI_PAUSED else ("neon", "astra")
 
 def recorded_panel(rows):
     """Validate the original panel even when the current provider set differs."""
-    for panel in (FULL_PANEL, DUAL_PANEL):
+    for panel in (FULL_PANEL, DUAL_PANEL, *HISTORICAL_PANELS):
         if set(rows) == set(panel):
             return panel
     raise Stop("Incomplete or unknown historical review panel")
@@ -25,9 +26,9 @@ def recorded_panel(rows):
 CONSULTATIONS = ("engineer", "experiment-plan", "literature", "confirmation-review", *agents.PANEL, "risk", "chair")
 ROUTES = dict.fromkeys(CONSULTATIONS, TRIO)
 ROUTES.update(outline="astra", writer=WRITERS,
-              section="fable", storyline="astra", reader="astra", alignment="fable",
-              math="astra-math", experimenter=agents.IMPLEMENTER, formalizer="fable",
-              explorer="astra", triage="fable", intake="astra", polish=agents.IMPLEMENTER, **{
+              section="opus", storyline="astra", reader="astra", alignment="opus",
+              math="astra-math", experimenter=agents.IMPLEMENTER, formalizer="opus",
+              explorer="astra", triage="opus", intake="astra", polish=agents.IMPLEMENTER, **{
                   "figure-director": "astra", "figure-maker": "astra-max", "figure-reviewer": "astra",
                   "benchmark-code": agents.IMPLEMENTER, "oral-opportunity": "astra"})
 

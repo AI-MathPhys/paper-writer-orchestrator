@@ -8,7 +8,7 @@ A paper can be technically sound while its opening leads readers toward a second
 2. The [reader](../skills/paper-reader/SKILL.md) receives only the abstract, introduction and a captionless graphical abstract when supplied, otherwise the first numbered graphic and its caption. Each request runs in a new directory. The first figure is rendered separately so the adjacent results never enter this call. If no figure exists the reader gets no image. A missing or falsely reported image stops the review.
 3. The [alignment reviewer](../skills/paper-alignment/SKILL.md) sees the two reports and compares their meanings across seven dimensions. It can identify a reasonable alternative framing. A partial match or conflict generates one to three edits, which remain separate from evidence blockers. The next writing cycle can use them. Agreement does not validate a scientific result.
 
-For a normal cycle, inspect `cycles/0001/narrative/index.md`. The frozen story, reader input and optional graphic live in `snapshot/narrative/`. The feedback directory holds independent reader and alignment JSON reports. Astra high handles the story and the first reading. Fable high assesses alignment on a mixed run.
+For a normal cycle, inspect `cycles/0001/narrative/index.md`. The frozen story, reader input and optional graphic live in `snapshot/narrative/`. The feedback directory holds independent reader and alignment JSON reports. Astra high handles the story and the first reading. Opus 5.6 xhigh assesses alignment on a mixed run.
 
 ## Audit a paper that already exists
 
@@ -45,7 +45,7 @@ The first command only prepares inputs and images. Inspect `snapshot/narrative/o
 
 If every section receives the maximum number of corrections, the report flags the pattern so an editor can check for reviewer bias. Supporting figures are reviewed for their individual scientific purpose. Only the first figure reviewer receives the proposed lead visual.
 
-The full mixed run adds one call for each focused review. Astra, Neon and Fable each review novelty, theory, empirical evidence and reviewer risks, then give independent final recommendations. The main-text panel has selected evidence. Theory reviewers also get recognized proof appendices and empirical reviewers receive rendered main pages. Appendix sections get individual text reviews. Supplementary figure captions may be read in those sections, but only primary figures receive separate images. The host checks citation and proof report coverage for the specified keys. Imported reviews remain advisory.
+The full mixed run adds one call for each focused review. Astra, Neon and Opus each review novelty, theory, empirical evidence and reviewer risks, then give independent final recommendations. The main-text panel has selected evidence. Theory reviewers also get recognized proof appendices and empirical reviewers receive rendered main pages. Appendix sections get individual text reviews. Supplementary figure captions may be read in those sections, but only primary figures receive separate images. The host checks citation and proof report coverage for the specified keys. Imported reviews remain advisory.
 
 ## Following a scientific pivot
 

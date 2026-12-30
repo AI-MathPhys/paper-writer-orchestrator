@@ -52,7 +52,7 @@ def shortlist(folder, question, lead):
               "Rank the verified records only")
     packet = dict(question=question,lead=lead,search=query,
                   candidates=[{k:v for k,v in c.items() if k not in ("url","repository_url")} for c in candidates])
-    choice = automatic._ask(folder,"ranking","source-rank","fable",packet,validate,False)
+    choice = automatic._ask(folder,"ranking","source-rank","opus",packet,validate,False)
     return choice,[options[k] for k in choice["ranked"]]
 
 
@@ -205,8 +205,8 @@ def _transform(folder, cfg, lead, choice, source, path, inventory, stage):
             revision=dict(adapter=spec,development_error=str(exc)[:1200])
             automatic._frozen(failure,revision)
             continue
-        stage("AUDITING","Fable checking split and availability",source["id"])
-        audit=automatic._ask(folder,f"audit-{attempt}","table-audit","fable",
+        stage("AUDITING","Opus checking split and availability",source["id"])
+        audit=automatic._ask(folder,f"audit-{attempt}","table-audit","opus",
             dict(lead=lead,decision=choice,adapter=spec,columns=columns,development_count=train["count"],
                  contract=BIT if bit else GENERAL,raw_sizes=list(map(len,parts))),automatic._audit,False)
         if audit["pass"]:
@@ -324,7 +324,7 @@ def _run_lead(root,cfg,lead,stage):
     folder=_local(root/"research/branches",lead["id"])
     stage("SEARCHING","Astra searching for public records")
     search(folder,cfg["question"],lead)
-    stage("RANKING","Checking primary metadata and feasibility with Fable")
+    stage("RANKING","Checking primary metadata and feasibility with Opus")
     choice,options=shortlist(folder,cfg["question"],lead)
     if not options or ("value" in lead and choice["value"]<3):
         return dict(phase="PARKED",reason=choice["reason"])

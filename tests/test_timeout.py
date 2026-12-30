@@ -101,14 +101,20 @@ class TimeoutTest(unittest.TestCase):
                 agents._json_reply(reply)
 
     def test_other_drivers_retain_provider(self):
-        for profile, cli in (("neon","agy"),("fable","claude")):
+        for profile, cli in (("neon","agy"),("opus","claude"),("claude","claude")):
             answer = (b'{"event":"result","result":{"status":"SUCCESS","response":"{}"}}'
                       if cli == "agy" else b"{}")
             self.run.side_effect = [subprocess.TimeoutExpired([],3600),subprocess.CompletedProcess([],0,answer,b"")]
             agents.invoke(profile,"assignment",self.root)
             call = self.run.call_args
             self.assertEqual(call.args[0][0],cli)
-            self.assertIn("medium",call.args[0])
+            if cli == "claude":
+                for attempt in self.run.call_args_list[-2:]:
+                    command = attempt.args[0]
+                    self.assertEqual(command[command.index("--model")+1], "claude-opus-5-6")
+                    self.assertEqual(command[command.index("--effort")+1], "xhigh")
+            else:
+                self.assertIn("medium",call.args[0])
             text = call.kwargs["input"].decode()
             if cli == "agy":
                 text = json.loads(text)["message"]["content"][0]["text"]

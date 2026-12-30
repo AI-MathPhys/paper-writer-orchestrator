@@ -38,7 +38,7 @@ class Transfer(unittest.TestCase):
         if role=="application-review":
             return applications.fixture(role,packet)
         self.assertEqual(role,"research-panel")
-        self.assertIn(provider,("astra","neon","fable"))
+        self.assertIn(provider,("astra","neon","opus"))
         self.assertEqual(len(packet["experiments"]),2)
         return dict(anchors=["power_a"],finding="One negative result",limitation="Small",
                     recommendation="EXPLORE",oral_case=False,next_test="New decision")

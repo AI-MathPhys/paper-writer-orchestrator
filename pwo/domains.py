@@ -90,7 +90,7 @@ def _scout(folder, ctx, previous, cfg, tables, project, retry, history):
                 primary_domain=cfg.get("primary_domain"), prepared=list(tables))
     ideas = automatic._ask(folder,"ideas","applications","astra",task,
                            lambda r: applications.validate_ideas(r,task),retry)
-    review = automatic._ask(folder,"review","application-review","fable",
+    review = automatic._ask(folder,"review","application-review","opus",
                             dict(task,proposals=ideas),lambda r: applications.validate_review(r,{}),retry)
     selected = {r["role"]: ideas[k] for k,r in review["choices"].items() if r["role"]!="PARK"}
     requests = {role:idea for role,idea in selected.items() if idea["data"]["id"] not in tables}

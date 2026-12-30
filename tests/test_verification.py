@@ -57,6 +57,20 @@ class VerificationTests(TestCase):
                     release=False, adopt=False, status=False, paper_root=None, report=[])
         return SimpleNamespace(**dict(args, **values))
 
+    def test_legacy_reconstruction_and_lean_seed_keep_their_original_identity(self):
+        record = dict(test="claim", proposal=dict(argument="solution", impact="bound"))
+        problem = dict(model="finite game", assumptions="finite", claim="value")
+        for step, role in (("lean", "formalizer"), ("derive", "math-reconstruction")):
+            with patch.dict(agents.MODELS, agents.PREVIOUS_MODELS), \
+                    patch.dict(v.ROUTES, {step:(role, "fable")}):
+                old = v._step(self.root, "claim", record, step, problem, run=True)
+            self.calls.clear()
+            with patch.dict(v.ROUTES, {step:(role, "opus")}):
+                self.assertEqual(v._step(self.root, "claim", record, step, problem, run=True), old)
+                self.assertEqual(self.calls, [])
+                v._step(self.root, "changed", record, step, problem, run=True)
+                self.assertEqual(self.calls, [(role, "opus")])
+
     def test_controller_backfills_both_lanes_with_experiment_and_review_running(self):
         self.commit()
         write(self.root/".running", "experiment")
@@ -166,7 +180,7 @@ class VerificationTests(TestCase):
         with v.running(self.root):
             pass
         self.assertEqual(len(self.calls), 5)
-        self.assertEqual(self.calls[-1], ("formalizer", "fable"))
+        self.assertEqual(self.calls[-1], ("formalizer", "opus"))
 
     def test_open_reconstruction_cannot_be_marked_as_match(self):
         self.commit()

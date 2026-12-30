@@ -7,12 +7,31 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from pwo import agents, team, strategic_policy, verification
+from pwo import agents, exploration, research, team, strategic_policy, verification
 from pwo.common import Stop, write
 from test_strategy import packet, vote
 
 
 class ProviderTests(TestCase):
+    def test_opus_is_the_only_live_claude_route(self):
+        self.assertEqual({k:v for k,v in agents.MODELS.items() if v[0] == "claude"},
+                         {"opus": ("claude", "claude-opus-5-6", "xhigh")})
+        self.assertEqual(agents.recovery_effort("opus"), "xhigh")
+        for old in team.HISTORICAL_PANELS:
+            self.assertEqual(team.recorded_panel(old), old)
+        with self.assertRaises(Stop):
+            team.recorded_panel(["astra", "opus", "fable"])
+
+    def test_upgrade_recovers_only_matching_measured_campaigns(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            inputs = ["study", agents.MODELS, "data"]
+            prior = exploration._hash(["study", agents.PREVIOUS_MODELS, "data"])
+            self.assertEqual(research.campaign_id(root, inputs), exploration._hash(inputs))
+            write(root/prior/"status.json", {})
+            self.assertEqual(research.campaign_id(root, inputs), prior)
+            self.assertNotEqual(research.campaign_id(root, [*inputs, "changed"]), prior)
+
     def test_switch_across_processes(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -32,10 +51,10 @@ from pwo import agents, team, strategic_policy, verification
 from pwo.common import Stop
 from pwo.mathphys.engine import Session
 from pathlib import Path
-assert team.TRIO == ("astra", "fable")
+assert team.TRIO == ("astra", "opus")
 assert team.WRITERS == ("astra",)
 assert team.ROUTES["benchmark-code"] == agents.IMPLEMENTER == "astra"
-assert verification.ROUTES["derive"][1] == "fable"
+assert verification.ROUTES["derive"][1] == "opus"
 assert set(strategic_policy.ROLES.values()) == set(team.TRIO)
 with patch.object(agents, "auth") as auth:
     agents.preflight(team.schedule(), False)
@@ -67,9 +86,9 @@ with patch.object(agents.subprocess, "run") as call:
     def test_dual_votes_and_historical_membership(self):
         with patch.object(team, "TRIO", team.DUAL_PANEL):
             ready = vote(choice="CONSOLIDATE")
-            self.assertEqual(strategic_policy.decide(packet(), dict(astra=ready, fable=ready))["action"],
+            self.assertEqual(strategic_policy.decide(packet(), dict(astra=ready, opus=ready))["action"],
                              "CONSOLIDATE")
-            self.assertNotEqual(strategic_policy.decide(packet(), dict(astra=ready, fable=vote()))["action"],
+            self.assertNotEqual(strategic_policy.decide(packet(), dict(astra=ready, opus=vote()))["action"],
                                 "CONSOLIDATE")
             for invalid in (dict(astra=ready), dict.fromkeys(team.FULL_PANEL, ready)):
                 with self.assertRaises(Stop):
@@ -88,9 +107,9 @@ with patch.object(agents.subprocess, "run") as call:
                 with patch.dict(verification.ROUTES, derive=("math-reconstruction", model)):
                     return verification._step(Path(tmp).resolve(), "claim", record, "derive", {}, run=True)
             self.assertEqual(derive("neon"), answer)
-            self.assertEqual(derive("fable"), answer)
+            self.assertEqual(derive("opus"), answer)
             ask.assert_called_once()
             path = next(Path(tmp).rglob("derive-*.json"))
             write(path, dict(input="changed", output=answer))
             with self.assertRaises(Stop):
-                derive("fable")
+                derive("opus")

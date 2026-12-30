@@ -66,7 +66,7 @@ class Disclosure(unittest.TestCase):
         tex = p.disclosure(record)
         for s in ("Scripted example", "Not run", "GTT-001", "provisional"):
             self.assertIn(s,tex)
-        for s in ("Astra", "Fable", "Neon", "author reviewed"):
+        for s in ("Astra", "Opus", "Neon", "author reviewed"):
             self.assertNotIn(s,tex)
         self.assertNotIn("Grand Tensor AI",paper.ai_use_statement({}))
         self.assertNotIn("Grand Tensor AI",paper.ai_use_statement(dict(mode="human-reviewed")))
@@ -80,7 +80,7 @@ class Disclosure(unittest.TestCase):
     def test_mixed_calls_and_machine_evidence(self):
         tasks = [("branch","astra-math",{}),("outline","astra",{}), ("abstract","neon",{}),
                  ("mathematics","astra",dict(previous={})), ("audit","astra-math",dict(lens="rigor",article=True)),
-                 ("audit","fable",dict(lens="physics",article=True)), ("audit","fable",dict(lens="novelty",article=True))]
+                 ("audit","opus",dict(lens="physics",article=True)), ("audit","opus",dict(lens="novelty",article=True))]
         calls = [p.contribution(r,m,t,str(i)) for i,(r,m,t) in enumerate(tasks)]
         pub = dict(self.pub, report_url="https://example.org/v2/report",archive_url="https://example.org/v2/materials")
         f = self.root/"coverage.json"
@@ -97,7 +97,7 @@ class Disclosure(unittest.TestCase):
         self.assertNotIn(r"\href{",tex)
         self.assertIn("Verification records & Link pending",tex)
         self.assertIn("1 checked declaration",tex)
-        self.assertIn("Claude Fable 5.2 (novelty, physics)", tex)
+        self.assertIn("Claude Opus 5.6 (novelty, physics)", tex)
         self.assertNotIn("Gemini 4 Carbon",tex)
         self.assertEqual(tex.count("GPT-6.3 Astra"),3)
         p.save(self.root, record, reports)
@@ -140,7 +140,7 @@ class Disclosure(unittest.TestCase):
             for cached in (False,True):
                 s = engine.Session(self.root,cfg,self.root/"work",live=True,codex_only=True)
                 s.ask("abstract",{},model="neon")
-                s.ask("audit",dict(article=True,lens="physics"),model="fable")
+                s.ask("audit",dict(article=True,lens="physics"),model="opus")
                 self.assertTrue(all(row["reused"]==cached for row in s.contributions))
                 models, overlap = p.model_record(s.contributions)
                 self.assertEqual(overlap,"same-model")

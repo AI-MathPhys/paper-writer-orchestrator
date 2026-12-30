@@ -20,7 +20,7 @@ GEMINI_PAUSE = SKILLS.parent / "local/gemini-paused"
 # Antigravity subprocess, including retries by an already running controller.
 GEMINI_PAUSED = GEMINI_PAUSE.exists()
 IMPLEMENTER = "astra" if GEMINI_PAUSED else "neon"
-RECONSTRUCTOR = "fable" if GEMINI_PAUSED else "neon"
+RECONSTRUCTOR = "opus" if GEMINI_PAUSED else "neon"
 PROVIDERS = ("codex", "claude") if GEMINI_PAUSED else ("codex", "claude", "agy")
 PANEL = ("novelty", "theory", "empirical")
 ROLES = ("engineer", "outline", "literature", "writer", *PANEL, "chair")
@@ -45,8 +45,11 @@ MODELS = {
     "astra-math": ("codex", "gpt-6.3-astra", "xhigh"),
     "astra-max": ("codex", "gpt-6.3-astra", "max"),
     "neon": ("agy", "gemini-4-neon", "high"),
-    "fable": ("claude", "claude-fable-5-2", "high"),
+    "opus": ("claude", "claude-opus-5-6", "xhigh"),
 }
+# Only for validating historical fingerprints. Never an invocation route.
+PREVIOUS_MODELS = {k:v for k,v in MODELS.items() if k != "opus"}
+PREVIOUS_MODELS["fable"] = ("claude", "claude-fable-5-2", "high")
 
 
 def family(provider):
@@ -225,12 +228,17 @@ def _agy_result(output, markers=()):
     return result["response"]
 
 
+def recovery_effort(provider):
+    return MODELS["opus"][2] if family(provider) == "claude" else "medium"
+
+
 def _recover(provider, cmd, prompt, cwd, timeout, exc):
     follow = list(cmd)
+    effort = recovery_effort(provider)
     if "--effort" in follow:
-        follow[follow.index("--effort")+1] = "medium"
+        follow[follow.index("--effort")+1] = effort
     else:
-        follow[2:2] = ["--effort", "medium"]
+        follow[2:2] = ["--effort", effort]
     thread, partial = _codex_events(exc.stdout) if provider == "codex" else (
         None, (exc.stdout or b"").decode("utf8", errors="replace"))
     text = FINALIZE
@@ -255,7 +263,7 @@ def _recover(provider, cmd, prompt, cwd, timeout, exc):
                               input=_input(provider, text), timeout=timeout)
     except subprocess.TimeoutExpired:
         # The real command includes a private thread identifier.
-        raise subprocess.TimeoutExpired([provider, "medium recovery"], timeout) from None
+        raise subprocess.TimeoutExpired([provider, effort+" recovery"], timeout) from None
 
 
 def _json_reply(raw):
@@ -270,6 +278,8 @@ def _json_reply(raw):
 
 def invoke(provider, prompt, cwd, retry=False, timeout=CALL_TIMEOUT):
     flags = []
+    if provider == "claude":
+        provider = "opus"
     if provider in MODELS:
         provider, model, effort = MODELS[provider]
         flags = ["--model", model, "--effort", effort]

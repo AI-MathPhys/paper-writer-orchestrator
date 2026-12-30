@@ -96,7 +96,7 @@ def decide(votes, previous, anchors, *, independent=True):
 
 
 def evaluate(session, packet, previous, anchors, folder):
-    models = {"editor":"astra", "challenger":"fable", "specialist":agents.IMPLEMENTER}
+    models = {"editor":"astra", "challenger":"opus", "specialist":agents.IMPLEMENTER}
     if session.mode == "codex-only":
         models = dict.fromkeys(models, "astra")
     def assess(lens):

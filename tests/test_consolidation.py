@@ -159,16 +159,16 @@ class Study(unittest.TestCase):
         with patch("pwo.consolidation._execute", side_effect=self.compute) as jobs:
             partial = self.call(consolidate_only=True, experiments=True, batch_size=7)
             self.assertEqual(partial["completed"], 7)
-            self.assertNotIn(("confirmation-review", "fable"), self.calls)
+            self.assertNotIn(("confirmation-review", "opus"), self.calls)
             final = self.call(consolidate_only=True, experiments=True)
             self.assertEqual(final["verdict"], "REASSESS")
             self.assertEqual(self.call(consolidate_only=True, experiments=True), final)
             self.assertEqual(jobs.call_count, 62)  # two independent replay jobs
         self.assertEqual(self.calls.count(("benchmark-code", "neon")), 1)
         self.assertCountEqual([m for role, m in self.calls if role == "confirmation-review"],
-                              ["astra", "neon", "fable"])
+                              ["astra", "neon", "opus"])
         self.assertCountEqual([model for role, model in self.calls if role == "experiment-plan"],
-                              ["astra", "neon", "fable"])
+                              ["astra", "neon", "opus"])
         path = self.folder(final) / "jobs/job-00001.json"
         write(path, {})
         with self.assertRaisesRegex(Stop, "drift"):
@@ -231,7 +231,7 @@ class Study(unittest.TestCase):
         with patch("pwo.consolidation._execute", side_effect=inconsistent):
             result = self.call(consolidate_only=True, experiments=True)
         self.assertEqual(result["verdict"], "REPAIR")
-        self.assertNotIn(("confirmation-review", "fable"), self.calls)
+        self.assertNotIn(("confirmation-review", "opus"), self.calls)
 
     def test_positive_results_return_to_panel_and_bind_to_manuscript_registry(self):
         self.start()
@@ -294,7 +294,7 @@ class Study(unittest.TestCase):
                 self.call(consolidate_only=True, experiments=True)
         status = read(self.root / "consolidation/latest.json")
         self.assertEqual((status["verdict"], status["completed"]), ("BLOCKED", 3))
-        self.assertNotIn(("confirmation-review", "fable"), self.calls)
+        self.assertNotIn(("confirmation-review", "opus"), self.calls)
         with patch("pwo.consolidation._execute", side_effect=self.compute) as resumed:
             self.call(consolidate_only=True, experiments=True, batch_size=1)
             self.assertEqual(resumed.call_args.args[-1]["id"], "job-00003")
@@ -308,4 +308,4 @@ class Study(unittest.TestCase):
             self.review = "SUPPORT"
             self.assertEqual(result, self.call(consolidate_only=True, experiments=True))
             self.assertEqual(jobs.call_count, 62)
-        self.assertEqual(self.calls.count(("confirmation-review", "fable")), 1)
+        self.assertEqual(self.calls.count(("confirmation-review", "opus")), 1)

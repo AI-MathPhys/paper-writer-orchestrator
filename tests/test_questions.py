@@ -166,7 +166,7 @@ class Workflow(unittest.TestCase):
             first = run(self.root, live=True, allow_agy=True, rounds=1)
             second = run(self.root, live=True, allow_agy=True, rounds=1)
             third = run(self.root, live=True, allow_agy=True, rounds=1)
-        self.assertEqual(calls, [("questioner", "astra"), ("investigator", "fable")] * 3)
+        self.assertEqual(calls, [("questioner", "astra"), ("investigator", "opus")] * 3)
         self.assertEqual(assignments, [(2, "rival", "r1-reframe")])
         self.assertEqual(active[2], first["synthesis"]["question"])
         self.assertEqual(active[3], second["synthesis"]["question"])

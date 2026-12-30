@@ -57,7 +57,7 @@ def scientific_audit(session, task, *, claims=None):
     """Evaluate each evidence or final-manuscript packet independently."""
     rigor = task.get("lens") == "rigor"
     summary = "findings" if claims is not None else "why"
-    models = team.TRIO if session.mode == "mixed" else (("astra",) if rigor else ("fable",))
+    models = team.TRIO if session.mode == "mixed" else (("astra",) if rigor else ("opus",))
     votes = {}
     for model in models:
         provider = "astra-math" if rigor and model == "astra" else model
@@ -140,12 +140,12 @@ class Session:
     def _ask(self, role, task, *, model=None, image=None):
         if not model:
             model = ("astra-max" if role == "figure" else "astra-math" if role in
-                     ("branch", "investigate", "synthesis") else "fable" if role in
+                     ("branch", "investigate", "synthesis") else "opus" if role in
                      ("architect", "formalizer", "debugger", "audit", "review", "equivalence") else
                      "neon" if role in WRITERS else "astra")
         if model == "neon":
             model = agents.IMPLEMENTER
-        if self.mode == "codex-only" and model in ("neon", "fable"):
+        if self.mode == "codex-only" and model in ("neon", "opus"):
             model = "astra"
         rules = ((agents.SKILLS/f"paper-{role}/SKILL.md").read_text(encoding="utf8")
                  if role in ("layout","display-director","display-maker","display-reviewer")

@@ -164,7 +164,7 @@ def _live(config, root, snap, resume, story_only, codex_only, allow_agy):
         agents.auth("astra")
     elif story_only:
         agents.auth("astra")
-        agents.auth("fable")
+        agents.auth("opus")
     else:
         check(agents.GEMINI_PAUSED or allow_agy, "Mixed review sends evidence to three providers. Include --allow-agy or --codex-only")
         for model in team.TRIO:

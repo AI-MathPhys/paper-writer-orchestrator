@@ -186,8 +186,8 @@ class FigureWorkflow(unittest.TestCase):
             for model in team.TRIO:
                 self.assertTrue((project / "cycles/0001/consultations" / r / (model + ".json")).is_file())
         self.assertEqual([m for role, m in calls if role == "writer"], ["neon", "astra"])
-        for pair in (("formalizer", "fable"), ("math", "astra-math"), ("risk", "fable"),
-                     ("chair", "fable"), ("figure-maker", "astra-max")):
+        for pair in (("formalizer", "opus"), ("math", "astra-math"), ("risk", "opus"),
+                     ("chair", "opus"), ("figure-maker", "astra-max")):
             self.assertIn(pair, calls)
         self.assertIn("risk", decision["editorial"])
         self.assertIn(("oral-opportunity", "astra"), calls)

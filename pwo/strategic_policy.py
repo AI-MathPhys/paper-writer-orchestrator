@@ -5,7 +5,7 @@ from . import agents, team
 from .applications import _key
 from .common import check, nonempty, slug, strings
 
-ROLES = {"ambition":"astra", "consolidation":"fable", "coherence":"astra", "investment":agents.RECONSTRUCTOR}
+ROLES = {"ambition":"astra", "consolidation":"opus", "coherence":"astra", "investment":agents.RECONSTRUCTOR}
 TIERS = ("BELOW_ACCEPTANCE", "ACCEPTANCE", "STRONG_ACCEPTANCE", "SPOTLIGHT", "ORAL")
 SCOPES = {"CORE", "EXTENSION", "WILDCARD", "SPINOFF", "DISTRACTION"}
 VALUES = ("NONE", "LOW", "MODERATE", "HIGH", "TRANSFORMATIVE")

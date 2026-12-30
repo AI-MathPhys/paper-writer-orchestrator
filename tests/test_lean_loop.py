@@ -62,11 +62,24 @@ class ProofLoop(TestCase):
     def drive(self, **kwargs):
         return loop.drive(self.folder, "claim", self.record, self.draft, self.pin, lambda: self.paused, **kwargs)
 
+    def test_upgrade_resumes_historical_proof_with_opus_repairs(self):
+        settings = ["proof-loop-v1", self.draft, self.pin, loop.digest(loop.CHECKER)]
+        for role, model in loop.ROLES.values():
+            previous = "fable" if model == "opus" else model
+            settings.extend([loop.agents.PREVIOUS_MODELS[previous],
+                             loop.digest(loop.agents.SKILLS/f"paper-{role}/SKILL.md")])
+        old = self.folder/("proof-"+loop.exploration._hash(settings)[:16])
+        loop._save(old/"progress.json", dict(status="PAUSED"))
+        self.assertEqual(loop.directory(self.folder, self.draft, self.pin), old)
+        self.assertEqual(self.drive()["status"], "VERIFIED")
+        self.assertIn(("lean-repair", "opus"), self.roles)
+        self.assertFalse(any(model == "fable" for _, model in self.roles))
+
     def test_repair_compiler_error_recheck_review_and_reuse(self):
         result = self.drive()
         self.assertEqual((result["status"], result["round"]), ("VERIFIED", 2))
-        self.assertEqual(self.roles, [("lean-coverage", "astra-math"), ("lean-repair", "fable"),
-                                      ("lean-repair", "fable"), ("lean-coverage", "astra-math")])
+        self.assertEqual(self.roles, [("lean-coverage", "astra-math"), ("lean-repair", "opus"),
+                                      ("lean-repair", "opus"), ("lean-coverage", "astra-math")])
         self.assertEqual(self.drive(), result)
         self.assertEqual(len(self.roles), 4)
         self.assertEqual((self.base/"partial.lean").read_text(), self.draft["source"])

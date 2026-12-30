@@ -48,7 +48,7 @@ class Research(unittest.TestCase):
         with patch("pwo.agents.auth"), patch("pwo.agents.ask", side_effect=ask):
             run(self.root, live=True, allow_agy=True, rounds=1)
             result = run(self.root, live=True, allow_agy=True, rounds=1)
-        self.assertEqual([tasks[1,k][1] for k in branches.NAMES], ["astra-math", "fable", "neon"])
+        self.assertEqual([tasks[1,k][1] for k in branches.NAMES], ["astra-math", "opus", "neon"])
         self.assertEqual([tasks[2,k][0]["phase"] for k in branches.NAMES], ["attack"]*3)
         self.assertIn("branches", result)
         self.assertIn("PARK", (self.root/"exploration/branches.md").read_text(encoding="utf8"))

@@ -12,7 +12,7 @@ CONTACT = "aurelien.pelissier.38@gmail.com"
 MAINTAINER = "Aurélien Pélissier"
 MODES = ("human-reviewed", "ai-only")
 LABELS = {"gpt-6.3-astra": "GPT-6.3 Astra", "gemini-4-neon": "Gemini 4 Neon",
-          "claude-fable-5-2": "Claude Fable 5.2"}
+          "claude-opus-5-6": "Claude Opus 5.6", "claude-fable-5-2": "Claude Fable 5.2"}
 GROUPS = {
     "Mathematical investigation": "branch investigate synthesis challenge opportunity math",
     "Literature analysis": "literature prior-work",

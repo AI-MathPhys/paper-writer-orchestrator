@@ -151,7 +151,7 @@ class Integration(unittest.TestCase):
             self.assertEqual(result["verdict"], "EXPLORE")
             self.assertIn(("story-pitch", "neon", "impact", None), calls)
             self.assertIn(("story-pitch", "astra", "novelty", None), calls)
-            self.assertIn(("triage", "fable", None, None), calls)
+            self.assertIn(("triage", "opus", None, None), calls)
             wait = run(self.root, live=True, allow_agy=True, rounds=2)
             self.assertEqual(wait["verdict"], "NEEDS_EVIDENCE")
             self.assertEqual([(p, a) for r, p, _, a in calls if r == "story-probe"],

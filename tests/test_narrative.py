@@ -295,7 +295,7 @@ Path(sys.argv[2]).write_text(json.dumps(dict(metrics=dict(gain=2), details=dict(
             self.assertIn("import-oral-1", read(self.root / "decision.json")["open"])
             if not reduced:
                 votes = read(self.root / "decision.json")["votes"]
-                self.assertEqual(set(votes["chair"]), {"astra", "neon", "fable"})
+                self.assertEqual(set(votes["chair"]), {"astra", "neon", "opus"})
             self.assertEqual(roles.count("reader"), 1)
             self.assertEqual(roles.count("storyline"), 1)
             self.assertEqual(roles[-1], "chair")

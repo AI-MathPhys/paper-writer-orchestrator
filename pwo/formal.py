@@ -185,11 +185,11 @@ def suggest(root, items, cfg, ledger, output, limit):
         if path.exists():
             continue
         if not calls:
-            agents.auth("fable")
+            agents.auth("opus")
         elif limit and calls >= limit:
             break
         calls += 1
-        reply = agents.ask("formalizer", root, task, "fable")
+        reply = agents.ask("formalizer", root, task, "opus")
         validate_proposal(reply)
         write(path, dict(target=key, statement_sha256=row["statement_sha256"], proposal=reply))
 

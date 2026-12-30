@@ -123,7 +123,7 @@ def main():
     lean.add_argument("tex", type=Path)
     lean.add_argument("output", type=Path)
     lean.add_argument("--config", type=Path, help="Per-paper Lean configuration")
-    lean.add_argument("--live", action="store_true", help="Ask Claude Fable 5.2 high for inert proposals")
+    lean.add_argument("--live", action="store_true", help="Ask Claude Opus 5.6 xhigh for inert proposals")
     lean.add_argument("--limit", type=int, default=0, help="Cap proposals, zero covers every open item")
     lean.add_argument("--check", action="store_true", help="Build the trusted local Lake project")
     lean.add_argument("--sync", action="store_true", help="Update the paper repository's Lean ledger")

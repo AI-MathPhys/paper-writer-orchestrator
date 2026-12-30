@@ -57,7 +57,7 @@ class Decisions(unittest.TestCase):
             self.assertEqual(decision["target"], NCS)
             self.assertFalse(decision["ready"])
             self.assertEqual(decision["review_models"],
-                             dict(editor="astra", specialist="astra", challenger="fable"))
+                             dict(editor="astra", specialist="astra", challenger="opus"))
 
     def test_results_are_independent_of_figure_count(self):
         outline = example.answer("outline",{})

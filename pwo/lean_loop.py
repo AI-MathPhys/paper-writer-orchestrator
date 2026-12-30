@@ -14,7 +14,7 @@ CHECKER = Path(__file__).with_name("ProofCheck.lean")
 COMPILERS = Semaphore(2)
 PROOF_CALLS = Semaphore(5)
 STALL = 6
-ROLES = {"review": ("lean-coverage", "astra-math"), "repair": ("lean-repair", "fable")}
+ROLES = {"review": ("lean-coverage", "astra-math"), "repair": ("lean-repair", "opus")}
 
 
 def _compiler(pin):
@@ -128,14 +128,27 @@ def _agent(folder, key, packet, validate):
                 if attempt == 2 or "timeout" in str(exc).lower() or "stopped" in str(exc):
                     raise
                 message["correction"] = "Return corrected JSON. "+str(exc)[:300]
-    return research._cached(folder/(key+".json"), packet, produce, validate)
+    path = folder/(key+".json")
+    # Older proof rounds were keyed by the packet alone. Preserve their
+    # original receipts, and identify the model used for each new repair.
+    request = packet
+    if key == "repair" and (not path.exists() or read(path)["input"] != exploration._hash(packet)):
+        request = [agents.MODELS[model], packet]
+    return research._cached(path, request, produce, validate)
 
 
 def directory(folder, seed, pin):
     settings = ["proof-loop-v1", seed, pin, digest(CHECKER)]
     for role, model in ROLES.values():
         settings.extend([agents.MODELS[model], digest(agents.SKILLS/f"paper-{role}/SKILL.md")])
-    return folder/("proof-"+exploration._hash(settings)[:16])
+    current = folder/("proof-"+exploration._hash(settings)[:16])
+    if not current.exists():
+        previous = [agents.PREVIOUS_MODELS["fable"] if item == agents.MODELS["opus"] else item
+                    for item in settings]
+        old = folder/("proof-"+exploration._hash(previous)[:16])
+        if (old/"progress.json").is_file():
+            return old
+    return current
 
 
 def _save(path, row):

@@ -17,7 +17,7 @@ THEORY = "research/strategy/theory"
 ROUTES = {"statement": ("math-statement", "astra"),
           "derive": ("math-reconstruction", agents.RECONSTRUCTOR),
           "compare": ("math-comparison", "astra-math"),
-          "lean": ("formalizer", "fable")}
+          "lean": ("formalizer", "opus")}
 DEFAULT = "leanprover/lean4:v4.36.0"
 STATE = {"independent": "reconstruction.json", "formalization": "formalization.json"}
 LANES = tuple(STATE)
@@ -71,16 +71,21 @@ def _step(root, name, record, step, problem=None, independent=None, *, run=False
     folder = _folder(root, name, record)
     request = [role, model, agents.MODELS[model], digest(agents.SKILLS/f"paper-{role}/SKILL.md"), packet]
     # Separate revisions preserve old proofs and any independent negative answers.
-    path = folder/(step+"-"+exploration._hash(request)[:16]+".json")
-    if step == "derive" and not path.exists():
-        # An independent reconstruction already obtained under the other
-        # profile remains evidence. Validate it without calling that provider.
-        previous = "neon" if model == "fable" else "fable"
-        prior = [role, previous, agents.MODELS[previous], *request[3:]]
-        stored = folder/(step+"-"+exploration._hash(prior)[:16]+".json")
-        if stored.is_file():
-            return research._cached(stored, prior, lambda: check(False, "Missing reconstruction"),
-                                    lambda row: _validate(step, row))
+    def receipt():
+        path = folder/(step+"-"+exploration._hash(request)[:16]+".json")
+        if not path.exists() and step in ("derive", "lean"):
+            # Validate historical answers under their actual model and effort.
+            alternatives = ("neon", "opus", "fable") if step == "derive" else ("fable",)
+            for previous in alternatives:
+                if previous == model:
+                    continue
+                models = agents.PREVIOUS_MODELS if previous == "fable" else agents.MODELS
+                prior = [role, previous, models[previous], *request[3:]]
+                stored = folder/(step+"-"+exploration._hash(prior)[:16]+".json")
+                if stored.is_file():
+                    return stored, prior
+        return path, request
+    path, key = receipt()
     support = {}
     if step == "lean":
         support = mathlib_support.context(root, packet["toolchain"])
@@ -98,7 +103,7 @@ def _step(root, name, record, step, problem=None, independent=None, *, run=False
                 packet["imports"] = list(support["imports"])
                 packet["context"] = ("Mathlib is preloaded. Supply only the new declarations in a module "
                                      "starting with import Std. The host will prepend the checked foundation.")
-            path = folder/(step+"-"+exploration._hash(request)[:16]+".json")
+            path, key = receipt()
 
     def validate(row):
         _validate(step, row)
@@ -106,7 +111,7 @@ def _step(root, name, record, step, problem=None, independent=None, *, run=False
             check(independent["status"] != "OPEN", "An unresolved reconstruction cannot match")
 
     def produce():
-        check(run, "Missing verification receipt")
+        check(run and key is request, "Missing verification receipt")
         agents.auth(model)
         print(f"[verify] {name} {step} · {model}", flush=True)
         message = packet.copy()
@@ -120,7 +125,7 @@ def _step(root, name, record, step, problem=None, independent=None, *, run=False
                     raise
                 message["correction"] = "Return a complete JSON object strictly following the specified schema."
     if run or path.is_file():
-        reply = research._cached(path, request, produce, validate)
+        reply = research._cached(path, key, produce, validate)
         return dict(reply, _support=support) if support else reply
 
 
@@ -245,7 +250,7 @@ def running(root, *, enabled=True, attach=False, lean_only=False, retry=False):
                     if folder in queued:
                         continue
                     if lean_only and (base/".running").exists() and not _step(root, name, record, "lean"):
-                        # A pre-upgrade worker still owns the initial Fable call.
+                        # A pre-upgrade worker still owns the initial Opus call.
                         continue
                     # Resolve and create the revision once. On Windows resolving
                     # a half-created directory from the other worker can race.

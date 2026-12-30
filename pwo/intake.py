@@ -230,7 +230,7 @@ def _dispatch(root, folder, row, packet, mode):
         return []
     if row["route"] in ("POLISH", "FINALIZE"):
         if mode == "live":
-            agents.auth("fable")
+            agents.auth("opus")
             if not agents.GEMINI_PAUSED:
                 agents.auth("neon")
         return intake_review.review(root, folder, row, packet, mode)

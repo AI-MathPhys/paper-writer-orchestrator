@@ -13,7 +13,7 @@ Start with `python -m pwo explore local/pilot --live --allow-agy --rounds 2` aft
 | Branch | Assignment | Scientific task |
 |---|---|---|
 | Mechanism | Astra xhigh | Find a sharp condition or a mathematical separation. |
-| Rival | Fable high | Make the strongest competing explanation succeed in a worked example. |
+| Rival | Opus 5.6 xhigh | Make the strongest competing explanation succeed in a worked example. |
 | Transfer | Gemini Neon high | Identify a new decision and test it with existing data or a computational model. |
 
 The default is three branches. Set `exploration.branches` to 2 for mechanism and rival alone. To explore an existing paper, set `exploration.manuscript` to a plain filename in `inputs/` ending in .tex, .txt or .md. Use up to 150 kB of main text. Only the branches receive the excerpt directly. Keep the numeric observations registered separately. An existing paper's claims are hypotheses for the reviewers to check.
@@ -75,7 +75,7 @@ After the branches and their synthesis, the following calls challenge the propos
 
 1. [Astra high](../skills/paper-explorer/SKILL.md) writes a research brief of up to 180 words. It states the best supported finding, its strongest rival and an adverse fact. It explains what changed since the previous round.
 2. Two [storyline reviewers](../skills/paper-story-pitch/SKILL.md) work independently. Astra high seeks a surprising mechanism, separation or prediction. Gemini Neon high asks whose decisions or capabilities could change. Each proposes a specific result, its payoff, one decisive test and a falsifier. They cite observations separately from their hypotheses.
-3. [Claude Fable high](../skills/paper-triage/SKILL.md) tries to rescue an even bigger contribution under the same central question. It ranks the pitches and accounts for earlier ideas. The host opens at most one relevant registered observation per round. Open pitches persist. Retiring one requires an explanation grounded in fresh evidence or a new analytical argument.
+3. [Claude Opus 5.6 xhigh](../skills/paper-triage/SKILL.md) tries to rescue an even bigger contribution under the same central question. It ranks the pitches and accounts for earlier ideas. The host opens at most one relevant registered observation per round. Open pitches persist. Retiring one requires an explanation grounded in fresh evidence or a new analytical argument.
 4. When a selected test has no fresh measurement, [Astra xhigh](../skills/paper-story-probe/SKILL.md) works through a construction, then attacks the argument, then seeks a sharper boundary. The panel revises its pitches in light of each attempt. These arguments are provisional. They are never counted as measurements or checked proofs.
 
 These roles see the question, selected observations, limitations, titles and research history. Manuscript drafting, individual ablation reviews, figures and statistical reporting checks wait until consolidation. The early novelty assessment is provisional until the separate literature and scientific reviews.
@@ -163,7 +163,7 @@ New workspaces include a small pinned Lean 4 project in `lean/`. An existing Git
 }
 ```
 
-A generated draft and each newly imported flattened article get a local inventory and ledger in `snapshot/formal/`. A live generated draft with a configured library asks the [formalizer](../skills/paper-formalizer/SKILL.md) for one proposal per open item, prioritizing named results. Set `limit` to cap calls. Zero means all open items. The formalizer uses Claude Fable 5.2 high. Reduced Codex-only runs inventory the mathematics without requesting proposals. It sees the statement, short nearby text, context, import names, mapping and any supplied `diagnostics` keyed by label. Include relevant definitions in context. Existing-article review and operator-draft review make no formalizer calls. Standalone commands use the explicit flags below.
+A generated draft and each newly imported flattened article get a local inventory and ledger in `snapshot/formal/`. A live generated draft with a configured library asks the [formalizer](../skills/paper-formalizer/SKILL.md) for one proposal per open item, prioritizing named results. Set `limit` to cap calls. Zero means all open items. The formalizer uses Claude Opus 5.6 xhigh. Reduced Codex-only runs inventory the mathematics without requesting proposals. It sees the statement, short nearby text, context, import names, mapping and any supplied `diagnostics` keyed by label. Include relevant definitions in context. Existing-article review and operator-draft review make no formalizer calls. Standalone commands use the explicit flags below.
 
 ```sh
 python -m pwo formalize main.tex audit

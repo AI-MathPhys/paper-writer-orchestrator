@@ -329,7 +329,7 @@ def build(session, packet, thesis, claims, folder, feedback):
                                 transitions=transitions(body), discussion=closing if plan["conclusion"] else closing[-2:])
     report = read(measured) if measured.exists() else lengths.math_report(article, claims, {})
     targets["alignment"].update(central_claims=plan["central_claims"], section_budget=report)
-    reports["alignment"] = reviewed(session.ask("alignment", targets["alignment"], model="fable"))
+    reports["alignment"] = reviewed(session.ask("alignment", targets["alignment"], model="opus"))
     write(folder / "article.json", article)
     sequence = ["abstract", *keys, "alignment"]
     sequence.extend(f"figure-{i}" for i in range(1, len(jobs)+1))

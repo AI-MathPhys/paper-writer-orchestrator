@@ -10,7 +10,7 @@ import time
 import uuid
 
 from ..common import write
-from ..agents import timeout_observer
+from ..agents import recovery_effort, timeout_observer
 
 LOCK = Lock()
 
@@ -36,7 +36,7 @@ class Tracker:
         self.event("start",**detail)
         def on_timeout(mode, limit):
             detail["recovery"] = mode
-            self.event("timeout",limit=limit,effort="medium",**detail)
+            self.event("timeout",limit=limit,effort=recovery_effort(model),**detail)
         token = timeout_observer.set(on_timeout)
         try:
             reply = invoke()
@@ -119,7 +119,7 @@ def report(root):
     lines = ["# Mathematical physics run", "", f"Started {result['started']}. Elapsed {result['elapsed']} seconds.",
              f"Completed {counts['explored']} exploration rounds, {counts['finish']} live calls, "
              f"{counts['cache']} cached replies and {counts['failure']} failed calls.",
-             f"Medium-effort timeout follow-ups started: {counts['timeout']}. "
+             f"Timeout follow-ups started: {counts['timeout']}. "
              f"Returned responses: {sum(v['recovery_finish'] for v in totals.values())}.",
              "", "Agent | Completed | Failed | Cached | Seconds", "---|---:|---:|---:|---:"]
     for key,g in sorted(totals.items()):

@@ -285,7 +285,7 @@ The figure.
         self.live()
         self.live()
         self.assertEqual(len(self.calls), 4)
-        self.assertCountEqual([m for r, m in self.calls if r == "engineer"], ["astra", "fable", "neon"])
+        self.assertCountEqual([m for r, m in self.calls if r == "engineer"], ["astra", "opus", "neon"])
         self.assertTrue((self.root / "intake/live/auto/plan.md").is_file())
 
     def test_pilot_runs_one_light_round_without_permission_to_execute(self):
@@ -324,9 +324,9 @@ The figure.
         edited = self.root / "intake/live/polish/reviewed-sections.md"
         self.assertIn("difficult to make", edited.read_text(encoding="utf8"))
         self.assertIn(("polish", "neon"), self.calls)
-        self.assertNotIn(("risk", "fable"), self.calls)
+        self.assertNotIn(("risk", "opus"), self.calls)
         self.live(goal="finalize")
-        self.assertCountEqual([m for role, m in self.calls if role == "risk"], ["astra", "neon", "fable"])
+        self.assertCountEqual([m for role, m in self.calls if role == "risk"], ["astra", "neon", "opus"])
         self.assertIn(("reader", "astra"), self.calls)
         self.assertEqual(Path(path).read_text(encoding="utf8"), DRAFT)
         self.assertFalse((self.root / "exploration").exists())

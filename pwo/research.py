@@ -265,10 +265,20 @@ def _transition(root, catalogue, status):
     return status
 
 
-def _version(parent, mode, registry, entries):
-    return exploration._hash([parent, mode, registry, entries, agents.MODELS,
+def _version(parent, mode, registry, entries, *, models=None):
+    return exploration._hash([parent, mode, registry, entries, models or agents.MODELS,
         *(manifest(agents.SKILLS / ("paper-" + r)) for r in ROLES),
         digest(agents.SKILLS / "research-data.md"), digest(agents.SKILLS / "paper-scope.md")])
+
+
+def campaign_id(folder, inputs):
+    """Resume a measured campaign across the Claude upgrade only for an exact match."""
+    current = exploration._hash(inputs)
+    if (folder/current).exists():
+        return current
+    prior = exploration._hash([agents.PREVIOUS_MODELS if v is agents.MODELS else v for v in inputs])
+    # The caller still validates every measurement and checkpoint in _resume.
+    return prior if (folder/prior/"status.json").is_file() else current
 
 
 def _extend(root, campaign, parent, mode, registry, entries):
@@ -323,6 +333,8 @@ def registered_handoff(root, parent, mode):
     registry = read(root / "research.json")
     entries = _catalog(root, parent, registry)
     version = _version(parent, mode, registry, entries)
+    if status["campaign"] != version:
+        version = _version(parent, mode, registry, entries, models=agents.PREVIOUS_MODELS)
     check(status["campaign"] == version and parent == _parent(root), "Research inputs changed. Rerun iterate.")
     campaign = root / "research" / version
     size = len(status["rounds"])
@@ -416,6 +428,13 @@ def _registered(root, *, live, local_runners, codex_only, allow_agy, rounds, ret
         if opportunity.active(parent.get("opportunity")):
             context["opportunity"] = parent["opportunity"]
         version = _version(parent, mode, registry, entries)
+        latest = root/"research/latest.json"
+        if latest.is_file():
+            prior = _catalogue_status(latest)
+            if (prior.get("verdict") == "NEEDS_RUNNER" and prior.get("rounds")
+                    and prior.get("campaign") == _version(parent, mode, registry, entries, models=agents.PREVIOUS_MODELS)):
+                check(registered_handoff(root, parent, mode), "Missing historical catalogue evidence")
+                return prior
         campaign = root / "research" / version
         _extend(root, campaign, parent, mode, registry, entries)
         log, metrics, used = [], {}, set()

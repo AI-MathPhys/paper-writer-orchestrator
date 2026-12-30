@@ -66,7 +66,7 @@ class PacketTests(TestCase):
         obj=task(sources)
         seen=[]
         def invoke(provider,prompt,work,retry):
-            self.assertEqual(provider,"fable")
+            self.assertEqual(provider,"opus")
             if prompt.startswith(rp.READ):
                 records=json.loads(prompt.split(rp.READ)[1])["records"]
                 seen.extend(item["content"] for item in records.values())
@@ -80,7 +80,7 @@ class PacketTests(TestCase):
                              obj["current_science"]["provisional_mathematics"])
             return {"ok":True}
         with patch.object(agents,"invoke",side_effect=invoke):
-            agents.ask("strategy-vote",self.root,obj,"fable")
+            agents.ask("strategy-vote",self.root,obj,"opus")
         self.assertEqual("".join(seen),"".join(sources.values()))
         delivery=read(next((self.root/"delivery").glob("*.json")))
         self.assertEqual(delivery["mode"],"paged")

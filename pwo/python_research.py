@@ -60,7 +60,7 @@ def _settings(root, parent, mode):
                    objectives=cfg["brief"], schema=cfg["schema"], runtime=CONTRACT,
                    objections=parent["open"], preceding_studies=prior,
                    tasks=base["tasks"] if base else parent["tasks"])
-    version = exploration._hash([parent, mode, base and base["campaign"], context, cfg, agents.MODELS,
+    version = research.campaign_id(root/"research/python", [parent, mode, base and base["campaign"], context, cfg, agents.MODELS,
               *(manifest(agents.SKILLS / ("paper-"+r)) for r in (*agents.PYTHON, "experiment-plan",
                       "research-review", "research-panel")), digest(agents.SKILLS / "research-data.md"),
               digest(agents.SKILLS / "paper-scope.md"), python_guest.engine()])
@@ -131,7 +131,7 @@ def _round(folder, context, splits, log, previous, retry):
     # A partially reviewed experiment can predate a new paper or a theory result.
     # Preserve the earlier readings and key the new panel to one shared snapshot.
     panel = folder/("reading-"+reading["current_science"]["id"][:16]) if reading else folder
-    study["review"] = automatic._ask(panel, "review", "research-review", "fable",
+    study["review"] = automatic._ask(panel, "review", "research-review", "opus",
         dict(reading,question=packet["question"], study=study, objections=targets, previous=packet["preceding_studies"]),
         lambda r: research._review(r, plan["metrics"], False), retry)
     print(f"[python {folder.name}] {study['review']['outcome']} · independent scientific review", flush=True)
@@ -355,8 +355,8 @@ def _prepare(folder, plan, packet, splits, retry):
             previous = dict(code=code, pilot=pilot)
             print("[python] development pilot failed, returning diagnostics for repair", flush=True)
             continue
-        print(f"[python {folder.name}] Fable implementation audit", flush=True)
-        audit = automatic._ask(folder, f"audit-{attempt}", "python-audit", "fable",
+        print(f"[python {folder.name}] Opus implementation audit", flush=True)
+        audit = automatic._ask(folder, f"audit-{attempt}", "python-audit", "opus",
                                dict(spec, revision=None, code=code, pilot=pilot), automatic._audit, retry)
         previous = dict(code=code, audit=audit)
         if not audit["pass"]:

@@ -50,7 +50,8 @@ def _item(study):
 
 def _panel(folder, panel):
     findings = {}
-    recorded = panel if panel is not None else [m for m in team.FULL_PANEL if (folder/(m+".json")).is_file()]
+    recorded = panel if panel is not None else [
+        m for m in (*team.FULL_PANEL, "fable") if (folder/(m+".json")).is_file()]
     for model in team.recorded_panel(recorded):
         row = _receipt(folder/(model+".json"))
         if panel is not None:

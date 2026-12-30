@@ -4,7 +4,7 @@ Use a branch pool when one scientific question has several plausible application
 
 ## Set up the pool
 
-Install the [offline Python guest](python-research.md#install-the-optional-guest-once) and sign into the configured Astra, Neon and Fable CLIs. For the optional one-bit screen install NumPy and SciPy in the host environment too, with `python -m pip install "numpy>=1.26,<3" "scipy>=1.12,<2"`.
+Install the [offline Python guest](python-research.md#install-the-optional-guest-once) and sign into the configured Astra, Neon and Opus CLIs. For the optional one-bit screen install NumPy and SciPy in the host environment too, with `python -m pip install "numpy>=1.26,<3" "scipy>=1.12,<2"`.
 
 Put `branch-pool.json` at the project root, or in `OUTPUT/research-workspace` for an imported manuscript review. Set `target` to an integer from 3 through 5. The primary campaign runs separately. Three slots plus one primary study give four concurrent investigations. To allow the agent to choose all starting domains use an empty `leads` list.
 
@@ -47,11 +47,11 @@ The live command consumes provider capacity and may continue indefinitely. It ca
 
 ## What each worker does
 
-1. Astra proposes search terms and UCI IDs. The host verifies the catalogue entry, DOI, direct archive and displayed license. Fable ranks viable records and describes the strongest defensible test. If no source fits, the worker records the limitation. The host never follows a model-supplied download link.
+1. Astra proposes search terms and UCI IDs. The host verifies the catalogue entry, DOI, direct archive and displayed license. Opus ranks viable records and describes the strongest defensible test. If no source fits, the worker records the limitation. The host never follows a model-supplied download link.
 2. The shared public cache tracks completed and interrupted archive downloads against its decimal 100 GB limit. The reader accepts bounded delimited files and numeric matrices, including supported ZIP and gzip members. It reads entries in memory. Unsupported archives, restricted access and large tables can leave a lead untested. Check each source's recorded reuse terms before publication.
-3. Neon proposes a numeric transform and split. The host separates raw rows by time, order with an optional gap, or deterministic group assignment before fitting in the guest. Development failures and Fable's audit can trigger up to three preprocessing attempts in total. The host freezes the chosen transform, split hashes, fit, runtime and audit before transforming evaluation data. It rejects invented or repeated row IDs, shared blocks and inconsistent schemas. Temporal ordering, the meaning of each block and feature availability still need scientific scrutiny.
+3. Neon proposes a numeric transform and split. The host separates raw rows by time, order with an optional gap, or deterministic group assignment before fitting in the guest. Development failures and Opus's audit can trigger up to three preprocessing attempts in total. The host freezes the chosen transform, split hashes, fit, runtime and audit before transforming evaluation data. It rejects invented or repeated row IDs, shared blocks and inconsistent schemas. Temporal ordering, the meaning of each block and feature availability still need scientific scrutiny.
 4. The default `general` protocol goes directly to experiment design. The optional `one_bit` protocol first compares a budget-specific choice of one binary measurement with adaptive refitting over full-access minimizers and uniform querying. It reports reductions in worst-class error and the change in mean error relative to the free prediction. A mean-error increase above one percentage point breaches the guard. Purchase rates are matched in expectation using the evaluation batch's unlabeled state frequencies. The paired block resampling ranges are descriptive. Costs represent access to information.
-5. Astra, Neon and Fable propose independent designs. Neon implements a new Python experiment, Fable audits it, and the guest checks the fit and replays scoring. All three models assess the measured result. A reused holdout makes these follow-ups exploratory. Independent confirmation is still required.
+5. Astra, Neon and Opus propose independent designs. Neon implements a new Python experiment, Opus audits it, and the guest checks the fit and replays scoring. All three models assess the measured result. A reused holdout makes these follow-ups exploratory. Independent confirmation is still required.
 
 ## Keeping track of live work
 

@@ -68,7 +68,7 @@ def _settings(root, parent, mode, base):
     if opportunity.active(parent.get("opportunity")):
         context["opportunity"] = parent["opportunity"]
         context["tasks"] = list(dict.fromkeys([opportunity.task(parent["opportunity"]), *context["tasks"]]))
-    version = exploration._hash([parent, mode, base and base["campaign"], settings, context, agents.MODELS,
+    version = research.campaign_id(root/"research/automatic", [parent, mode, base and base["campaign"], settings, context, agents.MODELS,
                                  *(manifest(agents.SKILLS / ("paper-" + r)) for r in agents.AUTOMATIC),
                                  digest(agents.SKILLS / "research-data.md"), digest(agents.SKILLS / "paper-scope.md")])
     return root / "research/automatic" / version, context, data
@@ -170,7 +170,7 @@ def _prepare(folder, plan, schema, data, reduced, retry):
             previous = dict(source=source, repair=pilot["failure"])
             continue
         print(f"[autonomous {folder.name}] independent implementation audit", flush=True)
-        audit = _ask(folder, f"audit-{attempt}", "study-audit", "astra" if reduced else "fable",
+        audit = _ask(folder, f"audit-{attempt}", "study-audit", "astra" if reduced else "opus",
                      packet, _audit, retry)
         if audit["pass"]:
             return plan, code, audit, attempt, runtime
@@ -226,7 +226,7 @@ def _study(folder, context, data, reduced, retry):
                   study=study, implementation=code, audit=audit, data_schema=context["data_schema"])
     print(f"[autonomous {folder.name}] reviewing outcomes", flush=True)
     packet.update(review_context.for_panel(folder))
-    review = _ask(folder, "review", "research-review", "astra" if reduced else "fable",
+    review = _ask(folder, "review", "research-review", "astra" if reduced else "opus",
                   packet, lambda r: research._review(r, result["metrics"], False), retry)
     return dict(study, review=review, receipt=digest(folder / "result.json"))
 
@@ -574,7 +574,7 @@ def _correction(folder, plan, schema, data, reduced, retry, runtime):
                   type(seed) is int and 0 <= seed <= 2**32-plan["n"]), "Invalid pre-observation correction")
 
     print(f"[autonomous {folder.name}] adjudicating rejected design checks before observation", flush=True)
-    change = _ask(folder, "correction", "study-correction", "astra" if reduced else "fable",
+    change = _ask(folder, "correction", "study-correction", "astra" if reduced else "opus",
                   dict(design=plan, attempts=attempts), validate, retry)
     check(change["allow"], "Three failed pilots or audits. Protocol referee blocked the study.")
     revised = dict(plan, original_checks=plan["checks"], checks=change["checks"],
@@ -590,7 +590,7 @@ def _correction(folder, plan, schema, data, reduced, retry, runtime):
                        "host wrapper supplies per-row RNGs. The correction supersedes the original checks only.")
     pilot = research._cached(folder / "pilot-4.json", [packet, runtime], lambda: _pilot(source, revised, data),
                              lambda x: check(x.get("ok"), "Corrected program failed its pilot"))
-    audit = _ask(folder, "audit-4", "study-audit", "astra" if reduced else "fable", packet, _audit, retry)
+    audit = _ask(folder, "audit-4", "study-audit", "astra" if reduced else "opus", packet, _audit, retry)
     if audit["pass"] and pilot["ok"]:
         return revised, code, audit, 4, runtime
     # Retry the host adapter once with an independent middle-row replay. The candidate,
@@ -605,6 +605,6 @@ def _correction(folder, plan, schema, data, reduced, retry, runtime):
                   "the middle row. A mismatch invalidates the entire trial. Recheck all objections.")
     research._cached(folder / "pilot-5.json", [packet, runtime], lambda: _pilot(source, revised, data),
                      lambda x: check(x.get("ok"), "Replay wrapper failed its pilot"))
-    audit = _ask(folder, "audit-5", "study-audit", "astra" if reduced else "fable", packet, _audit, retry)
+    audit = _ask(folder, "audit-5", "study-audit", "astra" if reduced else "opus", packet, _audit, retry)
     check(audit["pass"], "Corrected study rejected. No main data collected.")
     return revised, fixed, audit, 5, runtime

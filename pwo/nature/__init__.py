@@ -104,7 +104,7 @@ def observations(data, metrics):
 
 def research(session, packet, folder, execute):
     from ..mathphys.research import numerical
-    lenses = {"new framing or transfer":"astra","mechanism and rival explanation":"fable",
+    lenses = {"new framing or transfer":"astra","mechanism and rival explanation":"opus",
               "high-impact real use and realistic control":"neon"}
     directions = engine.parallel(lenses,lambda lens: session.ask("direction",dict(packet,lens=lens),model=lenses[lens]))
     check(all(nonempty(d[k]) for d in directions.values() for k in ("insight","work","test","falsifier","impact")),

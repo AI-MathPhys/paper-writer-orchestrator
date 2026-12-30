@@ -28,11 +28,11 @@ class Logins(unittest.TestCase):
         result = subprocess.CompletedProcess([], 0, b'{"loggedIn":true,"authMethod":"claude.ai"}', b"")
         with patch("pwo.agents.executable", return_value="claude"), \
                 patch("pwo.agents.subprocess.run", return_value=result) as call:
-            agents.auth("fable")
+            agents.auth("opus")
             self.assertEqual(call.call_args.args[0], ["claude", "auth", "status"])
             result.stdout = b'{"loggedIn":false}'
             with self.assertRaisesRegex(Stop, "Run claude auth login"):
-                agents.auth("fable")
+                agents.auth("opus")
 
     def test_windows_process_with_stale_path(self):
         with tempfile.TemporaryDirectory() as tmp, patch("pwo.agents.shutil.which", return_value=None), \
@@ -107,7 +107,7 @@ class Decisions(unittest.TestCase):
         def reply(role, snap, context, model, retry, images):
             self.assertIsNone(context)
             self.assertEqual(images, pages)
-            visual = dict(pdf_checked=model != "fable", findings=[model], pages_inspected=[1])
+            visual = dict(pdf_checked=model != "opus", findings=[model], pages_inspected=[1])
             return dict(demo.reply(role), verdict="PASS", blockers=[], visual=visual)
         with patch("pwo.agents.ask", side_effect=reply):
             result = team.consult("empirical", self.root, None, self.root, images=pages)
@@ -130,7 +130,7 @@ class Decisions(unittest.TestCase):
             votes["astra"]["resolved"]["old"]["path"] = "evidence/raw/other.csv"
             self.assertFalse(chair()["resolved"])
             votes["neon"].update(verdict=decision.PIVOT, tasks=["A", "B", "C"])
-            votes["fable"].update(verdict=decision.PIVOT, tasks=["D"])
+            votes["opus"].update(verdict=decision.PIVOT, tasks=["D"])
             decision_row = chair()
             self.assertEqual(decision_row["verdict"], decision.PIVOT)
             self.assertEqual(decision_row["tasks"], ["A", "D", "B"])
@@ -148,7 +148,7 @@ class Decisions(unittest.TestCase):
             self.assertEqual(set(row["votes"]), set(team.TRIO))
             self.assertEqual(row["recommendation"], "EXPLORE")
             self.assertNotIn("breadth_limit", row)
-            self.assertIn(lens + "-fable", row["next_test"])
+            self.assertIn(lens + "-opus", row["next_test"])
 
     def test_repair_blocks_confirmation_even_when_others_support(self):
         def reply(role, snap, context, model, retry):
@@ -186,7 +186,7 @@ class Decisions(unittest.TestCase):
             self.assertEqual(set(result["votes"]), set(team.TRIO))
             self.assertEqual(result["verdict"], "RESEARCH")
             reports = physics.audit(session, {}, {"c": {}}, self.root, article)
-            self.assertEqual(set(reports["rigor"]["votes"]), {"astra-math", "neon", "fable"})
+            self.assertEqual(set(reports["rigor"]["votes"]), {"astra-math", "neon", "opus"})
             for report in reports.values():
                 self.assertEqual(report["tasks"], ["Check rival."])
-                self.assertIn("fable", report["claims"]["c"])
+                self.assertIn("opus", report["claims"]["c"])

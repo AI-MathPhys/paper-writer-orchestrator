@@ -307,7 +307,7 @@ def build(session, packet, data, folder):
     targets["balance"] = dict(target=target,outline=outline,words=totals,reader=reader,
                               section_budget=report,
                               transitions={k:[v[0][:450],v[-1][-450:]] for k,v in sections.items()})
-    reviews["balance"] = reviewed(session.ask("balance",targets["balance"],model="fable"))
+    reviews["balance"] = reviewed(session.ask("balance",targets["balance"],model="opus"))
     article.update(reader=reader, words=totals)
     write(folder/"article.json",article)
     write(folder/"reviews.json",reviews)

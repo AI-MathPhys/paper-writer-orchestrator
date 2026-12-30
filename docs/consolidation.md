@@ -15,7 +15,7 @@ A normal mixed-model `run` starts consolidation on the first ADVANCE from explor
 | BLOCKED | A command failed or produced an invalid job. Resolve the execution issue and resume. No incomplete comparison can go to review. |
 | REPRODUCIBILITY | Repeat the first job of each benchmark and compare every score against the declared absolute tolerance. |
 | ANALYSIS | Compute method means, paired gains, their spread and direction counts. Apply the prespecified statistical procedure when appropriate. |
-| REVIEWING | Astra, Neon and Fable independently review the full suite, code assessment, assumptions, contrary evidence and replay. |
+| REVIEWING | Astra, Neon and Opus independently review the full suite, code assessment, assumptions, contrary evidence and replay. |
 | REPAIR | Correct the design, implementation or reproducibility issue. An unchanged study keeps its decision. |
 | RETURN_TO_EXPLORATION | A primary criterion failed or the reviewer found the claim inadequate. The next exploration receives the measurements, objections and research tasks. The unchanged failed study cannot advance. |
 | REASSESS | The measured evidence returns to the lightweight panel. Only a new ADVANCE on the same question can start normal drafting. |
@@ -37,7 +37,7 @@ The [example runner](../examples/consolidation/runner.py) generates independent 
 
 ## Set up a live study
 
-The mixed team uses Astra, Neon and Fable for independent experimental plans. Neon prepares the protocol and code. Each model reviews the completed study in a fresh session. A methodological repair takes priority over interpreting the evidence. A request to reopen research prevents advancement. The Codex-only advisory profile has no benchmark execution route.
+The mixed team uses Astra, Neon and Opus for independent experimental plans. Neon prepares the protocol and code. Each model reviews the completed study in a fresh session. A methodological repair takes priority over interpreting the evidence. A request to reopen research prevents advancement. The Codex-only advisory profile has no benchmark execution route.
 
 Add a `consolidation` object to the dedicated workspace's `project.json`. An empty object is enough to ask the agents for a proposal. For an existing implementation the following fragment illustrates the registration format.
 
