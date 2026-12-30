@@ -42,16 +42,16 @@ def validate_editor(answer, task):
         check(nonempty(answer["blocker"]), "Explain what prevents a draft")
     if answer["action"]=="EXPLORE" and task.get("previous") and answer["advanced"]:
         check(nonempty(answer.get("advance_evidence")), "Name the result of the previous test and how it advanced the core")
-    if answer["boundary_tested"] and answer["journal"]!=task["target"]:
-        check(nonempty(answer.get("boundary_evidence")),"Identify the test and its actual result before changing venues")
+    for name in ("boundary_evidence","advance_evidence"):
+        check(isinstance(answer.get(name,""),str), "Use text for "+name)
+    check(isinstance(answer.get("boundary_test_id",""),str),"Use a string for boundary_test_id")
 
 
 def decide(answer, previous, target, *, draft_now=False, focus=False):
     """Any change of journal is advisory and leaves scientific review intact."""
     result = dict(answer)
     result["target"] = target
-    result["recommended"] = (answer["journal"] if answer["boundary_tested"] and
-                             result["action"]=="DRAFT" and not focus else target)
+    result["recommended"] = target
     result["stalled_repairs"] = 0
     result["unproductive_rounds"] = 0
     if draft_now:
@@ -61,13 +61,18 @@ def decide(answer, previous, target, *, draft_now=False, focus=False):
         result["guard"]="Complete the recorded high-impact test before selecting a draft."
     elif (previous and previous.get("blocker") and answer["blocker"] and not answer["advanced"]
           and (answer["same_blocker"] or answer["blocker"].strip().casefold()==previous["blocker"].strip().casefold())):
-        result["stalled_repairs"] = previous["stalled_repairs"]+1
+        result["stalled_repairs"] = previous.get("stalled_repairs",0)+1
         if result["stalled_repairs"]>=REPAIRS and result["action"]!="DRAFT":
             result.update(action="PAUSE",guard="Two attempts left the same core objection unresolved.")
     if previous and not focus and result["action"]=="EXPLORE" and not answer["advanced"]:
         result["unproductive_rounds"]=previous.get("unproductive_rounds",0)+1
         if result["unproductive_rounds"]>=REPAIRS:
             result.update(action="PAUSE",guard="Two tests failed to advance the central question despite changing objections.")
+    if (result["action"]=="DRAFT" and not focus and answer["boundary_tested"]
+            and answer.get("tested_limit") and nonempty(answer.get("boundary_evidence"))):
+        result["recommended"]=answer["journal"]
+    elif answer["journal"]!=target:
+        result["venue_guard"]="Retained the configured venue. A switch requires a supported draft and a recorded limitation."
     return result
 
 
@@ -121,6 +126,20 @@ def checkpoint(root, number):
     return snap,last
 
 
+def tested_limits(last, snap):
+    """Only host-recorded challenges and completed editor assignments can justify a switch."""
+    tests={}
+    completed=last.get("agenda",{}).get("completed") or {}
+    if (completed.get("result")=="refuted" and completed.get("evaluated")
+            and nonempty(completed.get("assessment"))):
+        tests[completed["evaluated"]]=dict(test=completed["test"],outcome=completed["assessment"])
+    assignment=snap/"editor-test.json"
+    response=last["synthesis"].get("editor_outcome") or {}
+    if (assignment.is_file() and response.get("result")=="refuted" and nonempty(response.get("evidence"))):
+        tests["editor-"+last["cycle"]]=dict(test=read(assignment)["next_test"],outcome=response["evidence"])
+    return tests
+
+
 def assess(session, snap, last, prior, draft_now=False, context=None):
     synth = last["synthesis"]
     graph = research.graph(synth["claims"])
@@ -136,13 +155,39 @@ def assess(session, snap, last, prior, draft_now=False, context=None):
     task.update(source_status={k:dict(status=v["status"],limits=[r["limits"] for r in v.get("readings",[])])
                                for k,v in packet.get("source_reviews",{}).items()},
                 completed_test=last.get("agenda",{}).get("completed"),
+                reviewed_claims=last.get("scope",{}).get("selected",[]),
+                tested_limits=tested_limits(last,snap),editor_outcome=synth.get("editor_outcome"),
+                active_test=last.get("agenda",{}).get("active"),
                 last_decision=last["verdict"],current_evidence=synth["reason"])
     reply = ask_checked(session,"scope-editor",task,lambda row:validate_editor(row,task),"astra")
+    reply=dict(reply,tested_limit=task["tested_limits"].get(reply.get("boundary_test_id")))
+    if prior and reply["action"]=="EXPLORE" and reply["advanced"]:
+        outcome=task["editor_outcome"] or {}
+        repeat=any(reply["advance_evidence"].strip().casefold()==(p.get("advance_evidence") or "").strip().casefold()
+                   for p in prior[-3:])
+        if repeat or outcome.get("result")=="unchanged":
+            reply.update(advanced=False,progress_check="Repeated evidence or no advance on the assigned test.")
     verdict=decide(reply,prior[-1] if prior else None,task["target"],draft_now=draft_now,
                    focus=bool(last.get("agenda",{}).get("active")))
     keep=closure(graph,verdict["roots"])
-    verdict.update(cycle=last["cycle"],selected=list(keep),excluded=[k for k in graph if k not in keep])
+    verdict.update(cycle=last["cycle"],signature=last["signature"],selected=list(keep),
+                   excluded=[k for k in graph if k not in keep])
     return verdict
+
+
+def manuscript_scope(session,snap,last,prior):
+    """Choose the paper before its evidence review. A prose revision keeps that selection."""
+    if prior.get("verdict") in ("REVISE","LEAN_PENDING") and prior.get("scope"):
+        scope=dict(prior["scope"],cycle=last["cycle"])
+    else:
+        index=session.root/"work/consolidation/editor-history.json"
+        history=read(index) if index.is_file() else []
+        previous=[r for r in history if r["signature"]==last["signature"] and r["cycle"]<last["cycle"]]
+        scope=assess(session,snap,last,previous,draft_now=True)
+    write(snap/"scope.json",scope)
+    session.tracker.event("editor",verdict=scope["action"],reason=scope["rationale"],
+                          journal=scope["recommended"],selected=scope["selected"])
+    return scope
 
 
 def corrected(claims, answer, refs):
@@ -200,7 +245,7 @@ def draft(session,snap,last,decision,directory,context):
     selected=set(decision["selected"])
     raw={c["id"]:c for c in last["synthesis"]["claims"] if c["id"] in selected}
     check(set(raw)==selected and selected, "Empty or unknown core")
-    packet.update(attribution=context.get("attribution",""), scope=decision["thesis"],
+    packet.update(attribution=context.get("attribution",""), scope=decision["thesis"],challenges=last["tasks"],
                   audience=decision["audience"], recommended_journal=decision["recommended"])
     if decision.get("blocker"):
         packet["editor_objection"]=decision["blocker"]
@@ -306,7 +351,10 @@ def run(root,settings,*,draft_now=False,context=None,fit_only=False):
             check(verdict["signature"]==last["signature"] and verdict["cycle"]==number,
                   "Mismatched editorial selection")
         else:
-            verdict=assess(session,snap,last,prior,draft_now or fit_only,context)
+            if fit_only and last.get("scope"):
+                verdict=dict(last["scope"])
+            else:
+                verdict=assess(session,snap,last,prior,draft_now or fit_only,context)
             if fit_only:
                 verdict["assessment_only"]=True
             verdict["signature"]=last["signature"]
@@ -314,9 +362,13 @@ def run(root,settings,*,draft_now=False,context=None,fit_only=False):
         write(index,[r for r in history if r["cycle"]!=number]+[verdict])
         write(directory/"editor.md","\n\n".join([
             "# Journal assessment · "+verdict["action"],verdict["thesis"],
-            "## Recommended venue · "+verdict["recommended"],verdict["fit_reason"],
+            "## Recommended venue · "+verdict["recommended"],verdict["audience"],verdict["fit_reason"],
+            verdict.get("venue_guard",""),
             "## What could change the recommendation",verdict["higher_bar"],
+            "Recorded test · "+str(verdict.get("boundary_test_id")) if verdict.get("tested_limit") else "",
+            (verdict.get("tested_limit") or {}).get("test",""),(verdict.get("tested_limit") or {}).get("outcome",""),
             verdict.get("boundary_evidence",""),"## Scope",verdict["rationale"],verdict.get("advance_evidence",""),
+            verdict.get("progress_check",""),
             "## Separate work",verdict["archived"],"## Open issue",
             verdict["blocker"] or "None identified by the editor.",
             "## Next test",verdict["next_test"],verdict["gain"],verdict["stop_condition"],

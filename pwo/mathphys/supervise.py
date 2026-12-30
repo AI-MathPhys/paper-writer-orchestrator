@@ -49,6 +49,12 @@ def validate_answer(role,task,reply):
         writing.reviewed(reply)
     elif role=="synthesis":
         check(type(reply["ready"]) is bool,"Use a boolean for ready")
+        if task.get("editor_test"):
+            outcome=reply.get("editor_outcome")
+            check(isinstance(outcome,dict) and outcome.get("result") in ("met","refuted","partial","unchanged")
+                  and nonempty(outcome.get("evidence")), "Give the outcome and evidence for the assigned editor test")
+        else:
+            check("editor_outcome" not in reply,"Only report an editor_outcome for an assigned editor_test")
         claims = research.graph(reply["claims"])
         for claim in claims.values():
             for key in ("proof","statement"):
@@ -128,6 +134,10 @@ def supervise(root,*,codex_only,allow_agy,stagnation=3,refresh=False):
                     tracker.event("end",verdict=review["verdict"],reason=review["path"])
                     telemetry.report(root)
                     return review["verdict"]
+                if job.get("stalled"):
+                    tracker.event("end",verdict="STALLED",reason=history[-1]["reason"])
+                    telemetry.report(root)
+                    return "STALLED"
                 attempts=0
             result = run(root,"run",rounds=1,supervised=True,autonomous=True,refresh=refresh or not codex_only,**settings)
             verdict = result["verdict"]
@@ -145,12 +155,17 @@ def supervise(root,*,codex_only,allow_agy,stagnation=3,refresh=False):
                 tracker.event("end",verdict="PAUSED",reason="Two manuscript revisions still require edits. "+result["output"])
                 telemetry.report(root)
                 return "PAUSED"
-            if stalled(history,stagnation):
+            if verdict=="EXPLORE":
+                # A narrower supported draft or an assigned test takes precedence
+                # over a whole-graph stall. The editor cannot reset the stall by
+                # merely asking for a different experiment.
+                active=result.get("agenda",{}).get("active")
+                write(pending,dict(cycle=result["cycle"],fit_only=False,
+                                   stalled=not active and stalled(history,stagnation)))
+            elif stalled(history,stagnation):
                 tracker.event("end",verdict="STALLED",reason=row["reason"])
                 telemetry.report(root)
                 return "STALLED"
-            if verdict=="EXPLORE":
-                write(pending,dict(cycle=result["cycle"],fit_only=False))
             telemetry.report(root)
             attempts = 0
         except (Stop,OSError,ValueError,KeyError,TypeError,subprocess.TimeoutExpired) as exc:

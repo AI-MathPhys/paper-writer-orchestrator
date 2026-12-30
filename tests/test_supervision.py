@@ -36,18 +36,35 @@ class Supervision(unittest.TestCase):
         self.block_after_focus = False
         self.editor_action = "EXPLORE"
         self.persistent = False
+        self.editors = []
+        self.outlines = []
+        self.side_result = False
+        self.editor_outcome = "partial"
 
     def invoke(self,model,prompt,cwd,retry):
         task = json.loads(prompt.splitlines()[-1])
         role = prompt.split("\nYour role is ")[1].splitlines()[0]
         if role=="scope-editor":
+            self.editors.append(task)
+            switch=bool(task["tested_limits"])
             return dict(action="DRAFT" if task["draft_now"] else self.editor_action,
                         thesis=example.QUESTION,roots=["pair"],rationale="Check the invariant.",
                         archived="Leave higher powers aside.",blocker="Check the premise.",
                         advanced=not self.freeze,same_blocker=self.freeze,next_test="Iterate twice.",
                         gain="Uniform control.",stop_condition="Equality for all states.",journal="Quantum",
                         audience="Dynamics",fit_reason="Narrow scope.",higher_bar="A general theorem.",
-                        advance_evidence="Established the second iterate.",boundary_tested=False)
+                        advance_evidence="Established the second iterate.",boundary_tested=switch,
+                        boundary_test_id=next(iter(task["tested_limits"]),""),
+                        boundary_evidence="A counterexample prevents uniform control." if switch else "")
+        if role=="outline":
+            self.outlines.append(task)
+        if role=="synthesis":
+            row=example.answer(role,task)
+            if self.side_result:
+                row["claims"]=[*row["claims"],dict(example.CLAIMS[0],id="side")]
+            if task.get("editor_test"):
+                row["editor_outcome"]=dict(result=self.editor_outcome,evidence="Tested the second iterate.")
+            return row
         if role=="core-repair":
             return dict(response="Tightened hypotheses.",changes=[],unresolved=[])
         if self.persistent and role=="audit" and task["lens"]=="rigor" and "article" in task:
@@ -97,7 +114,7 @@ class Supervision(unittest.TestCase):
             return supervise.supervise(self.root,codex_only=True,allow_agy=False)
 
     def test_challenge_final_reopens_and_repairs(self):
-        self.reject_final = self.invalid_once = True
+        self.side_result = self.reject_final = self.invalid_once = True
         self.assertEqual(self.run_loop(),"ADVISORY_ONLY")
         stats = telemetry.report(self.root)
         self.assertEqual(stats["counts"]["explored"],3)
@@ -115,6 +132,7 @@ class Supervision(unittest.TestCase):
             self.assertNotIn("Another advance", json.dumps(task))
             self.assertNotIn("test", task["previous"]["challenge"])
             self.assertTrue(task["previous"]["claims"])
+            self.assertNotIn("side",{c["id"] for c in task["previous"]["claims"]})
         self.assertTrue(all(not t["repair_only"] for t in self.branch_packets[:18]))
         saved = read(self.root/"cycles/0002/snapshot/round-1/synthesis.json")
         self.assertEqual(saved["challenge"]["opportunity"], "Another advance")
@@ -166,11 +184,30 @@ class Supervision(unittest.TestCase):
         self.assertEqual(drift["action"],"PAUSE")
         self.assertEqual(drift["stalled_repairs"],0)
         self.assertEqual(third["recommended"],"CMP")
-        self.assertEqual(compact.decide(dict(row,action="DRAFT"),None,"CMP")["recommended"],"Quantum")
+        self.assertEqual(compact.decide(dict(row,action="DRAFT"),None,"CMP")["recommended"],"CMP")
         self.assertEqual(compact.decide(dict(row,action="DRAFT"),second,"CMP",focus=True)["action"],"EXPLORE")
         self.assertEqual(compact.decide(dict(row,advanced=True),second,"CMP")["stalled_repairs"],0)
         self.assertEqual(compact.decide(dict(row,boundary_tested=False),None,"CMP")["recommended"],"CMP")
         self.assertEqual(compact.disposition([],2,True),"ADVISORY_ONLY")
+
+    def test_mixed_cli_retains_ambition_and_the_final_review_panel(self):
+        from pwo import team
+        from pwo import agents
+        ref=read(self.root/"project.json")["references"]["test"]
+        args=["pwo","run",str(self.root),"--live","--until-final"]
+        with patch("sys.argv",args),patch("pwo.agents.auth"),patch("pwo.agents.invoke",side_effect=self.invoke) as calls, \
+             patch("pwo.evidence.resolve",return_value=ref),patch.object(render,"compile_paper",side_effect=self.compile), \
+             patch.multiple(agents,GEMINI_PAUSED=True,GEMINI_FULL=False,GEMINI_SELECTIVE=False,IMPLEMENTER="astra",
+                            PROVIDERS=("codex","claude")), \
+             patch.multiple(team,TRIO=team.DUAL_PANEL,MILESTONE_PANEL=team.DUAL_PANEL,WRITERS=("astra",)):
+            cli.main()
+        result=read(self.root/"work/consolidation/latest.json")
+        self.assertEqual(result["result"]["verdict"],"READY_FOR_AUTHOR_REVIEW")
+        self.assertEqual(result["result"]["journal"],"CMP")
+        self.assertNotIn("neon",{c.args[0] for c in calls.call_args_list})
+        panel=read(Path(result["result"]["path"])/"referees.json")
+        self.assertEqual(set(panel["rigor"]["votes"]),{"astra-math","opus"})
+        self.assertEqual(set(panel["novelty"]["votes"]),{"astra","opus"})
 
     def test_textual_dependency_closure(self):
         graph={r["id"]:dict(r,depends=[]) for r in example.CLAIMS}
@@ -203,6 +240,49 @@ class Supervision(unittest.TestCase):
         self.assertEqual(self.run_loop(),"ADVISORY_ONLY")
         self.assertEqual(len(self.decisions),2)
         self.assertEqual(read(self.root/"state.json")["last"]["agenda"]["follow_ups"][0]["result"],"unresolved")
+        self.assertEqual(self.outlines[-1]["recommended_journal"],"CMP")
+
+    def test_atmp_scope_and_specialist_fit_precede_writing_and_survive_revision(self):
+        config=read(self.root/"project.json")
+        config["venue"]="ATMP"
+        write(self.root/"project.json",config)
+        self.side_result=self.revise_once=True
+        self.result="refuted"
+        self.assertEqual(self.run_loop(),"ADVISORY_ONLY")
+        self.assertEqual(len(self.editors),2)
+        self.assertEqual(len(self.outlines),2)
+        for packet in self.outlines:
+            self.assertEqual(packet["recommended_journal"],"Quantum")
+            self.assertEqual(set(packet["claims"]),{"step","pair"})
+        for code in ("0002","0003"):
+            snap=self.root/"cycles"/code/"snapshot"
+            self.assertIn("side",read(snap/"round-1/graph.json"))
+            self.assertNotIn("side",read(snap/"round-1/selected-graph.json"))
+            self.assertEqual(read(snap/"scope.json")["excluded"],["side"])
+            cli.verify(self.root,code)
+        latest=read(self.root/"work/consolidation/latest.json")
+        self.assertEqual(latest["editor"]["boundary_test_id"],"0002.1")
+        self.assertEqual(latest["result"]["journal"],"Quantum")
+        self.assertEqual(read(self.root/"project.json")["venue"],"ATMP")
+        self.assertIn("Try a smaller example",(Path(latest["path"])/"editor.md").read_text(encoding="utf8"))
+
+    def test_unchanged_editor_test_cannot_be_overruled_by_side_progress(self):
+        self.block_after_focus=True
+        self.editor_outcome="unchanged"
+        def blocked(model,prompt,cwd,retry):
+            answer=self.invoke(model,prompt,cwd,retry)
+            if "\nYour role is challenge\n" in prompt and len(self.decisions)>=2:
+                answer.update(progress=True,blockers=[dict(kind="proof",claim="step",evidence="Gap",
+                                                         repair="Resolve the premise")])
+            if "\nYour role is scope-editor\n" in prompt:
+                answer["advance_evidence"]=f"Extra result {len(self.editors)}"
+            return answer
+        with patch("pwo.agents.auth"),patch("pwo.agents.invoke",side_effect=blocked):
+            self.assertEqual(supervise.supervise(self.root,codex_only=True,allow_agy=False),"PAUSED")
+        self.assertEqual(len(self.decisions),4)
+        self.assertFalse(self.outlines)
+        self.assertTrue(all("editor_test" in t for t in self.branch_packets[18:]))
+        self.assertEqual(read(self.root/"work/consolidation/latest.json")["editor"]["stalled_repairs"],2)
 
     def test_defect_discovered_during_extension_takes_precedence(self):
         self.block_after_focus=True
@@ -248,6 +328,31 @@ class Supervision(unittest.TestCase):
         history=read(self.root/"work/consolidation/editor-history.json")
         self.assertEqual([r["action"] for r in history],["EXPLORE","DRAFT"])
         self.assertEqual(history[1]["selected"],["step","pair"])
+
+    def test_whole_graph_stall_still_allows_a_narrower_draft(self):
+        self.side_result=self.reject_final=True
+        self.editor_action="DRAFT"
+        with patch.object(supervise,"stalled",return_value=True):
+            self.assertEqual(self.run_loop(),"ADVISORY_ONLY")
+        self.assertEqual(len(self.decisions),2)
+        self.assertEqual(self.outlines[-1]["challenges"],["Check the limit"])
+        self.assertNotIn("side",self.outlines[-1]["claims"])
+        self.assertEqual(self.editors[-1]["reviewed_claims"],["step","pair"])
+
+    def test_unverified_venue_switch_is_ignored(self):
+        def unsolicited(model,prompt,cwd,retry):
+            answer=self.invoke(model,prompt,cwd,retry)
+            if "\nYour role is scope-editor\n" in prompt:
+                answer.update(boundary_tested=True,boundary_test_id="made-up",boundary_evidence="Too many rounds.",
+                              tested_limit=dict(test="Invented",outcome="Negative"))
+            return answer
+        with patch("pwo.agents.auth"),patch("pwo.agents.invoke",side_effect=unsolicited), \
+             patch.object(render,"compile_paper",side_effect=self.compile):
+            self.assertEqual(supervise.supervise(self.root,codex_only=True,allow_agy=False),"ADVISORY_ONLY")
+        self.assertEqual(self.outlines[-1]["recommended_journal"],"CMP")
+        latest=read(self.root/"work/consolidation/latest.json")
+        self.assertIsNone(latest["editor"]["tested_limit"])
+        self.assertIn("venue_guard",latest["editor"])
 
     def test_progress_resets_stagnation(self):
         history = [dict(progress=b) for b in [False,False,True,False,False]]

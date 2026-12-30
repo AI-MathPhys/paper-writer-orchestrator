@@ -104,7 +104,11 @@ def run(root, command="run", **opts):
         code = f"{number:04d}"
         settings = {k:v for k,v in opts.items() if k not in ("resume", "retry")}
         workspace = root / "work" / code / fingerprint([stamp, command, settings])[:16]
-        session = Session(root, config, workspace, **mode, allow_agy=opts.get("allow_agy"), retry=opts.get("retry"))
+        session_type = Session
+        if opts.get("supervised"):
+            from . import compact
+            session_type = compact.JournalSession
+        session = session_type(root, config, workspace, **mode, allow_agy=opts.get("allow_agy"), retry=opts.get("retry"))
         if opts.get("supervised"):
             from .telemetry import Tracker
             session.tracker = Tracker(root,code)
@@ -184,6 +188,10 @@ def run(root, command="run", **opts):
                 previous_research = last
                 if opts.get("supervised"):
                     previous_research, repair = agenda.research_input(last, plan, feedback)
+                    if repair and prior.get("scope"):
+                        chosen=prior["scope"]
+                        previous_research=dict(previous_research,thesis=chosen["thesis"],
+                            claims=[c for c in last["claims"] if c["id"] in chosen["selected"]])
                     context.update(focus=plan["active"], extension_used=bool(plan["completed"]),
                                    repair_only=repair)
                     write(rnd/"incoming-agenda.json", plan)
@@ -194,6 +202,14 @@ def run(root, command="run", **opts):
                     plan = agenda.challenge(session,packet,last,feedback,history,rnd,plan)
                 history = (history + [dict(thesis=last["thesis"], selection=last["selection"],
                                            deferred=last["deferred"], next=last["next"])])[-24:]
+            scope = None
+            if opts.get("supervised") and last["ready"]:
+                candidate=dict(cycle=code,signature=stamp,synthesis=last,agenda=plan,
+                               tasks=feedback,verdict="CONSOLIDATE")
+                scope=compact.manuscript_scope(session,snap,candidate,prior)
+                claims=compact.closure(claims,scope["roots"])
+                check(list(claims)==scope["selected"],"Changed manuscript dependencies")
+                write(rnd/"selected-graph.json",claims)
             if auto:
                 write(rnd/"research-calls.json", session.contributions)
             pending = []
@@ -204,6 +220,9 @@ def run(root, command="run", **opts):
                 verdict, feedback = "EXPLORE", [last["next"]]
                 continue
             scientific = dict(packet, challenges=feedback, diagnostics=last.get("diagnostics", {}))
+            if scope:
+                scientific.update(scope=scope["thesis"],audience=scope["audience"],
+                                  recommended_journal=scope["recommended"],editor_objection=scope["blocker"])
             reports = research.audit(session, scientific, claims, rnd)
             issues = [task for r in reports.values() for task in r["tasks"]]
             if issues:
@@ -217,7 +236,8 @@ def run(root, command="run", **opts):
                 feedback = []
                 break
             output = rnd / "manuscript"
-            article, edits = writing.build(session, scientific, last["thesis"], claims, output, feedback)
+            thesis = scope["thesis"] if scope else last["thesis"]
+            article, edits = writing.build(session, scientific, thesis, claims, output, feedback)
             if opts.get("supervised"):
                 session.tracker.event("draft",title=article["title"],edits=edits)
             final = research.audit(session, scientific, claims, output, article)
@@ -251,6 +271,8 @@ def run(root, command="run", **opts):
                         tasks=feedback, synthesis=last, mode=session.mode, formalization=config["formalization"])
         if opts.get("supervised"):
             last_run["agenda"] = plan
+            if scope:
+                last_run["scope"] = scope
             write(snap/"follow-ups.json", plan["follow_ups"])
         write(snap / "decision.json", last_run)
         folder.mkdir(parents=True)
