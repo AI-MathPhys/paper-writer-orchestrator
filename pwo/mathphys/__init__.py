@@ -169,10 +169,13 @@ def run(root, command="run", **opts):
                 write(rnd / "graph.json", claims)
             else:
                 context = dict(packet, past_directions=history)
+                previous_research = last
                 if opts.get("supervised"):
-                    context.update(focus=plan["active"], extension_used=bool(plan["completed"]))
+                    previous_research, repair = agenda.research_input(last, plan, feedback)
+                    context.update(focus=plan["active"], extension_used=bool(plan["completed"]),
+                                   repair_only=repair)
                     write(rnd/"incoming-agenda.json", plan)
-                last, claims = research.explore(session, context, rnd, last, feedback,
+                last, claims = research.explore(session, context, rnd, previous_research, feedback,
                     opts.get("experiments") or opts.get("autonomous"), mature and idx == 1 and not opts.get("supervised"))
                 if opts.get("supervised"):
                     session.tracker.event("explored",ready=last["ready"])

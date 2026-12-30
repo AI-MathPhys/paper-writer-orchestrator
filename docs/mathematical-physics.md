@@ -58,6 +58,8 @@ Each supervised exploration runs all nine branches and their separate investigat
 
 The checkpoint fixes the question, attack, success criterion and falsifier before the focused round begins. All nine branches see that assignment. The challenger assesses it as met, refuted or unresolved. A positive result requires support in the proved claims. If an upgrade fails, synthesis must preserve the strongest supported core and report adverse evidence. A successful attempt cannot buy another optional round. The next idea goes to follow-ups. A genuine scientific defect can always reopen research, including one exposed by the test itself or by the manuscript referees. No round limit applies to these repairs.
 
+When referees reopen a consolidated argument, branches receive the objections, evidence and claim graph. The host removes the archived opportunity and its test from the previous challenge before dispatch. The branches and synthesis assess repairs to the existing paper. Missing sources stay unresolved until the relevant evidence is available.
+
 Inspect `snapshot/round-1/core-review.json`, `opportunity.json` when requested, `challenge.json` and `agenda.json` within the saved cycle. `snapshot/follow-ups.json` records deferred ideas across checkpoints. The extension decision persists through editorial revisions and scientific repairs for the same project inputs. When resuming an older EXPLORE checkpoint with a challenger assignment, the new supervisor evaluates its recorded test once. It never retroactively approves that assignment.
 
 Editorial revisions reuse the consolidated claims and include the preceding draft. A manuscript with no citations cannot finish. Neither outcome submits a manuscript.

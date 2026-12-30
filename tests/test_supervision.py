@@ -31,6 +31,7 @@ class Supervision(unittest.TestCase):
         self.invalid_once = False
         self.freeze = False
         self.focuses = []
+        self.branch_packets = []
         self.result = "met"
         self.block_after_focus = False
 
@@ -38,6 +39,7 @@ class Supervision(unittest.TestCase):
         task = json.loads(prompt.splitlines()[-1])
         role = prompt.split("\nYour role is ")[1].splitlines()[0]
         if role=="branch":
+            self.branch_packets.append(task)
             self.proposals.append(task["objections"])
             self.focuses.append(task["focus"])
             task["execute"] = False
@@ -92,6 +94,15 @@ class Supervision(unittest.TestCase):
         self.assertEqual(stats["agents"]["branch / astra-math"]["finish"],24)
         self.assertIn("Remove an assumption",str(self.proposals[9]))
         self.assertIn("Check the limit",str(self.proposals[18]))
+        for task in self.branch_packets[18:]:
+            self.assertTrue(task["repair_only"])
+            self.assertIsNone(task["focus"])
+            self.assertNotIn("Another advance", json.dumps(task))
+            self.assertNotIn("test", task["previous"]["challenge"])
+            self.assertTrue(task["previous"]["claims"])
+        self.assertTrue(all(not t["repair_only"] for t in self.branch_packets[:18]))
+        saved = read(self.root/"cycles/0002/snapshot/round-1/synthesis.json")
+        self.assertEqual(saved["challenge"]["opportunity"], "Another advance")
         self.assertFalse(stats["active"])
         cli.verify(self.root,None)
 

@@ -16,6 +16,21 @@ def initial(prior):
     return dict(active=active, completed=None, follow_ups=[])
 
 
+def research_input(previous, plan, objections):
+    """Separate the active assignment from proposals archived in earlier reviews."""
+    if not previous or plan["active"]:
+        return previous, False
+    verdict = previous.get("challenge") or {}
+    repair = bool(objections and (verdict.get("action") == "repair" or
+                                  verdict.get("decision") == "CONSOLIDATE"))
+    if not verdict:
+        return previous, repair
+    # Preserve full receipts on disk. Downstream branches used to interpret the
+    # previous opportunity and test as instructions even after consolidation.
+    core = {k: v for k, v in verdict.items() if k not in ("opportunity", "test")}
+    return dict(previous, challenge=core), repair
+
+
 def validate(role, task, answer):
     def fields(obj, *keys):
         check(isinstance(obj, dict) and all(nonempty(obj.get(k)) for k in keys),
