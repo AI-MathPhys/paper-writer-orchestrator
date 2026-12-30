@@ -145,6 +145,31 @@ class PythonResearch(unittest.TestCase):
         self.assertEqual(len(self.go()["rounds"]),2)
         self.assertEqual(self.eval_calls,4)
 
+    def test_strategy_resumes_only_approved_scored_round_without_executing_it_twice(self):
+        first=self.go(rounds=1)
+        def interrupt(role,*args):
+            if role=="research-panel":
+                raise Stop("Lost CLI")
+            return self.ask(role,*args)
+        with patch("pwo.agents.ask",side_effect=interrupt),self.assertRaisesRegex(Stop,"Lost CLI"):
+            py.iterate(self.root,live=True,allow_agy=True)
+        self.assertEqual(self.eval_calls,4)
+        base=self.root/"research/strategy"
+        receipt=base/"s1/allocation.json"
+        write(receipt,dict(id="s1",campaign=first["campaign"],pending=["contrast_1","other"]))
+        write(base/"control.json",dict(id="s1",enabled=True,sha256=digest(receipt)))
+        def finish(direction):
+            return py.iterate(self.root,live=True,allow_agy=True,rounds=1,
+                              strategic=dict(strategy="s1",resume_pending=direction))
+        with self.assertRaisesRegex(Stop,"measured pending"):
+            finish("other")
+        with patch("pwo.python_guest.execute",side_effect=AssertionError):
+            result=finish("contrast_1")
+            self.assertEqual(result["rounds"][-1]["direction"]["direction"],"contrast_1")
+            self.assertEqual(len(result["rounds"]),2)
+            with self.assertRaisesRegex(Stop,"measured pending"):
+                finish("contrast_1")
+
     def test_followup_elects_and_replays_another_domain_after_two_primary_rounds(self):
         self.go(rounds=2)
         folder=self.root/"applications/load"

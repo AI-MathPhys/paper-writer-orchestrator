@@ -128,7 +128,10 @@ def _round(folder, context, splits, log, previous, retry):
     targets = {k: context["objections"][k] for k in plan["addresses"]}
     from . import review_context
     reading = review_context.for_panel(folder)
-    study["review"] = automatic._ask(folder, "review", "research-review", "fable",
+    # A partially reviewed experiment can predate a new paper or a theory result.
+    # Preserve the earlier readings and key the new panel to one shared snapshot.
+    panel = folder/("reading-"+reading["current_science"]["id"][:16]) if reading else folder
+    study["review"] = automatic._ask(panel, "review", "research-review", "fable",
         dict(reading,question=packet["question"], study=study, objections=targets, previous=packet["preceding_studies"]),
         lambda r: research._review(r, plan["metrics"], False), retry)
     print(f"[python {folder.name}] {study['review']['outcome']} · independent scientific review", flush=True)
@@ -141,7 +144,7 @@ def _round(folder, context, splits, log, previous, retry):
                        anchors="Use exact metric keys from the last study only.")
         if context.get("research_update"):
             request["additional_evidence"] = context["research_update"]["summary"]
-        return automatic._ask(folder, name, "research-panel", model, request,
+        return automatic._ask(panel, name, "research-panel", model, request,
                               lambda r: research._review(r, plan["metrics"], True), retry)
     return study, research.scientific_panel(False, judge)
 
@@ -202,8 +205,20 @@ def iterate(root, *, live, allow_agy, rounds=None, retry=False, codex_only=False
             if strategic:
                 check(previous and strategic["strategy"]==read(root/"research/strategy/control.json")["id"],
                       "Missing authorization for strategic direction")
-                automatic._frozen(folder/"continuation.json",dict(parent=exploration._hash(previous),
-                                  record=strategic,sha256=exploration._hash(strategic)))
+                if "resume_pending" in strategic:
+                    # Complete the existing review only. Never replace its original
+                    # election or use a pending name to create another experiment.
+                    from . import strategy
+                    allocation = strategy._history(root)
+                    direction = strategic["resume_pending"]
+                    check(direction in allocation["pending"] and allocation["campaign"]==path.name
+                          and read(root/strategy.BASE/"control.json")["enabled"]
+                          and (folder/"result.json").is_file() and (folder/"rows.json").is_file()
+                          and read(folder/"continuation.json")["record"]["selected"]["direction"]==direction,
+                          "Expected a measured pending direction from this campaign")
+                else:
+                    automatic._frozen(folder/"continuation.json",dict(parent=exploration._hash(previous),
+                                      record=strategic,sha256=exploration._hash(strategic)))
             packet, stop = continuation.before(root,path,context,previous,rounds is None,retry)
             if stop:
                 return stop

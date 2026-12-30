@@ -4,7 +4,7 @@ The strategic review asks whether another discovery would change the central con
 
 ## Run a review
 
-Use a live mixed ML project with at least one completed generated Python study. For an imported paper, PROJECT is the review output's `research-workspace`. The first command reviews an immutable snapshot. It can run during an experiment. The last two commands allocate work and require the previous schedulers to have drained.
+Use a live mixed ML project with at least one completed generated Python study. For an imported paper, PROJECT is the review output's `research-workspace`. The first command reviews an immutable snapshot. Both review and approved independent theory can run during an experiment.
 
 ```sh
 python -m pwo strategy PROJECT --live --allow-agy
@@ -13,9 +13,11 @@ python -m pwo strategy PROJECT --live --allow-agy --apply
 python -m pwo strategy PROJECT --live --allow-agy --follow
 ```
 
-Use either `--apply` for one allocation or `--follow` for successive waves. Stop previous continuous and branch schedulers at experiment boundaries with `PROJECT/research/PAUSE`, then remove that marker after they finish. Use the same marker to pause strategic discovery between waves. A control receipt prevents the original Python and public-data schedulers from launching competing work. Use `python -m pwo strategy PROJECT --release` to return control after a completed wave. The strategic ledger survives release. Unchanged reviews reuse verified receipts.
+Use `--apply` for one allocation or `--follow` for successive waves. Either can launch an approved self-contained proof while an earlier experiment runs. If a decision also funds data work, the controller defers that work and charges only the dispatched theory against the challenge budget. After the workers finish, follow mode reviews the combined evidence before choosing further studies or consolidation. A scored Python round interrupted during review can resume its panel alongside the proof using the original frozen design and results.
 
-To switch a running campaign automatically, run the review first, then use `python -m pwo strategy PROJECT --live --allow-agy --follow --adopt`. The controller requests a pause between studies and waits for both previous schedulers to finish. It never takes ownership of a user-created pause. A previously approved theory-only allocation can begin during that wait if the evidence is unchanged. Mathematical work receives the full scientific text and recorded results. It writes a proposed argument and independent audits. A new empirical test or a decision to consolidate must wait for all outstanding results.
+Use `PROJECT/research/PAUSE` to pause strategic discovery between waves. A control receipt prevents the original Python and public-data schedulers from launching competing work. Use `python -m pwo strategy PROJECT --release` to return control after a completed wave. The strategic ledger survives release. Unchanged reviews reuse verified receipts.
+
+To switch a running campaign automatically, run the review first, then use `python -m pwo strategy PROJECT --live --allow-agy --follow --adopt`. The controller requests a pause between studies. It never takes ownership of a user-created pause. An approved theory investigation can begin during handover even if its review arrived after handover started. Mathematical work receives the full scientific text and recorded results frozen at allocation. It writes a proposed argument and independent audits. A new empirical test or a decision to consolidate must wait for outstanding results.
 
 ## Keep a revised paper connected
 

@@ -209,3 +209,97 @@ class StrategyTests(TestCase):
             s._review(self.root, True,False)
         launch.assert_not_called()
         self.assertEqual(read(self.root/s.BASE/"progress.json")["phase"],"STALE")
+
+    def _grant(self, pending=True, mix=False):
+        task = packet()
+        if pending:
+            task["pending"] = ["air"]
+        def answer(role,folder,ctx,model,retry):
+            if "role" in ctx:
+                row = advisor(ctx["role"])
+                if ctx["role"]=="ambition":
+                    row["bets"] = [bet("frontier","theory")]
+                    if mix:
+                        row["bets"].append(bet("new_trial"))
+                return row
+            return vote(fund=["ambition_1","ambition_2"] if mix else ["ambition_1"])
+        with patch.object(s.agents,"ask",side_effect=answer):
+            return task,s.assess(self.root,task)
+
+    def test_apply_starts_theory_while_primary_holds_lock_and_charges_only_theory(self):
+        task,decision = self._grant(mix=True)
+        self.assertEqual(len(decision["funded"]),2)
+        write(self.root/".running","experiment-owner")
+        with patch.object(s,"snapshot",return_value=task),patch.object(s,"assess",return_value=decision), \
+             patch.object(s,"_theory") as proof,patch.object(s,"_start_primary") as data:
+            s._review(self.root,True,False)
+            proof.assert_called_once()
+            data.assert_not_called()
+        result=s._history(self.root)
+        self.assertEqual(result["funded"],["ambition_1"])
+        self.assertEqual(result["deferred"],["ambition_2"])
+        self.assertEqual(result["challenge"]["spent"],1)
+        self.assertEqual([item["direction"] for item in result["committed"]],["frontier"])
+        self.assertEqual((self.root/".running").read_text(),"experiment-owner")
+
+    def test_measured_study_and_proof_recover_in_parallel(self):
+        import threading
+        barrier=threading.Barrier(2,timeout=4)
+        task,decision=self._grant()
+        folder=self.root/"research/python/c1/002"
+        write(folder.parent/"status.json",dict(rounds=[{}]))
+        write(folder/"continuation.json",dict(record=dict(selected=dict(direction="air"))))
+        self.assertIsNone(s._measured_pending(self.root,decision))
+        write(folder/"result.json",{})
+        write(folder/"rows.json",[])
+        def overlap(*args,**kwargs):
+            barrier.wait()
+        with patch.object(s,"snapshot",return_value=task),patch.object(s,"assess",return_value=decision), \
+             patch.object(s,"_theory",side_effect=overlap),patch.object(s.py,"iterate",side_effect=overlap) as resume:
+            s._review(self.root,True,False)
+            self.assertEqual(resume.call_args.kwargs["strategic"]["resume_pending"],"air")
+        self.assertTrue((self.root/s.BASE/decision["id"]/"executed.json").exists())
+
+    def test_cannot_commit_empirical_or_consolidate_during_pending_review(self):
+        task,decision=self._grant()
+        for action in ("EXPLORE","CONSOLIDATE","WAIT"):
+            row=dict(decision,action=action,candidates={"ambition_1":bet()})
+            with patch.object(s,"snapshot",return_value=task),patch.object(s,"assess",return_value=row), \
+                 patch.object(s,"_allocate") as allocate:
+                s._review(self.root,True,False)
+                allocate.assert_not_called()
+        write(self.root/"research/branches/PAUSE","operator")
+        with patch.object(s,"_theory") as proof:
+            s._review(self.root,True,False)
+            proof.assert_not_called()
+
+    def test_adopt_accepts_new_theory_after_previous_control_and_does_not_repeat(self):
+        first=packet()
+        with patch.object(s.agents,"ask",side_effect=lambda r,f,t,m,q:
+                          advisor(t["role"]) if "role" in t else vote(fund=["ambition_1"])):
+            previous=s._allocate(self.root,s.assess(self.root,first))
+        write(self.root/s.BASE/previous["id"]/"executed.json",[])
+        task,decision=self._grant()
+        with patch.object(s,"snapshot",return_value=task),patch.object(s,"_theory") as proof, \
+                patch.object(s,"_busy",side_effect=[True,True,False]):
+            s._adopt(self.root)
+            proof.assert_called_once()
+        self.assertEqual(s._history(self.root)["id"],decision["id"])
+        with patch.object(s,"_busy",side_effect=[True,False]),patch.object(s.time,"sleep"), \
+                patch.object(s,"_execute") as launch:
+            s._adopt(self.root)
+            launch.assert_not_called()
+
+    def test_follow_joins_concurrent_results_before_next_hearing(self):
+        task,decision=self._grant()
+        write(self.root/"research/branches/.running","branch")
+        updated=dict(task,new_evidence=["math_frontier","branch_air"],pending=[])
+        def finish(_):
+            (self.root/"research/branches/.running").unlink()
+        with patch.object(s,"snapshot",side_effect=[task,task,updated,updated]), \
+                patch.object(s,"assess",side_effect=[decision,dict(action="WAIT",pending=[])]) as hear, \
+                patch.object(s,"_theory") as proof,patch.object(s.time,"sleep",side_effect=finish):
+            s._review(self.root,False,True)
+            proof.assert_called_once()
+            self.assertEqual(hear.call_args.args[1],updated)
+            self.assertFalse((self.root/"research/branches/.running").exists())
