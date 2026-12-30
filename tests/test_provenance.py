@@ -1,6 +1,7 @@
 """No live providers. Check the AI-only publication path from receipts to PDF."""
 import json
 import os
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 import tempfile
@@ -91,7 +92,10 @@ class Disclosure(unittest.TestCase):
         self.assertEqual(len(record["contributions"]),len(calls))
         self.assertEqual(record["review"]["model_overlap"],"overlapping models")
         tex = p.disclosure(record)
-        self.assertIn(r"\href{https://example.org/v2/report}{Report}",tex)
+        for url in (p.REPO, pub["report_url"], pub["archive_url"], "mailto:" + p.CONTACT):
+            self.assertIn(r"\url{" + url + "}", tex)
+        self.assertNotIn(r"\href{",tex)
+        self.assertIn("Verification records & Link pending",tex)
         self.assertIn("1 checked declaration",tex)
         self.assertIn("Claude Fable 5.2 (novelty, physics)", tex)
         self.assertNotIn("Gemini 4 Carbon",tex)
@@ -100,6 +104,35 @@ class Disclosure(unittest.TestCase):
         self.assertIn("Check the domain.",(self.root/"review/report.md").read_text(encoding="utf8"))
         self.assertIn("mp_x",(self.root/"verification/README.md").read_text(encoding="utf8"))
         self.assertEqual(record["release"]["sha256"]["disclosure.tex"],digest(self.root/"disclosure.tex"))
+
+    def test_visible_release_links_preserve_status_and_validation(self):
+        pub = dict(self.pub, report_url="https://example.org/report", verification_url=policy.PLACEHOLDER,
+                   code_url="https://example.org/project_code")
+        record = p.build(pub, "Title", [], profile="CMP", mode="codex-only")
+        tex = p.disclosure(record)
+        self.assertIn("Scientific review report & Unconfirmed", tex)
+        self.assertNotIn(pub["report_url"], tex)
+        self.assertIn("Verification records & Link pending", tex)
+        self.assertIn(r"Reproducibility materials & \url{https://example.org/project_code}", tex)
+        record["release"]["verification_url"] = r"https://example.org/}\input{bad}"
+        with self.assertRaises(Stop):
+            p.disclosure(record)
+
+    @unittest.skipUnless(os.getenv("PWO_TEX_TEST"), "Requires TeX and Poppler")
+    def test_full_urls_survive_table_wrapping_in_pdf(self):
+        base = "https://example.org/grand_tensor_theory/GTT-001/releases/v2/"
+        pub = dict(self.pub, report_url=base+"review/scientific_review_report.pdf",
+                   verification_url=base+"verification/verification_records/",
+                   archive_url=base+"reproducibility/source_materials/")
+        calls = [p.contribution("audit","astra",dict(article=True,lens="rigor"),"test")]
+        record = p.build(pub, "Title", calls, profile="CMP", mode="codex-only", reports={"rigor":{}})
+        article = dict(title="Title", abstract="Example.", publication=pub, provenance=record, figures=[],
+                       units=[dict(kind="introduction",heading="Introduction",paragraphs=["Example."])])
+        render.compile_paper(self.root, article, {}, {})
+        self.assertFalse(read(self.root/"layout.json")["overfull"])
+        pdf = subprocess.check_output(["pdftotext","-raw",str(self.root/"main.pdf"),"-"],encoding="utf8")
+        for url in (p.REPO, "mailto:"+p.CONTACT, pub["report_url"], pub["verification_url"], pub["archive_url"]):
+            self.assertIn(url, "".join(pdf.split()))
 
     def test_codex_only_and_cached_results(self):
         cfg = dict(venue="CMP",publication=self.pub)

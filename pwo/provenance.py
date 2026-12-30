@@ -186,13 +186,12 @@ def byline(record=None):
 
 
 def disclosure(record):
-    from .paper import escape, publication_url, publication_text
-    def link(key, label):
-        url = record["release"].get(key)
-        if not url or url == "[XXX - will tell you later]":
-            return "Link pending"
-        publication_url(record["release"], key)
-        return r"\href{" + url + "}{" + label + "}"
+    from .paper import email_url, escape, publication_url, publication_text
+    from .policy import PLACEHOLDER
+
+    def link(key):
+        url = publication_url(record["release"], key)
+        return "Link pending" if url == PLACEHOLDER else url
 
     article, review = record["manuscript"], record["review"]
     example = article["status"] == "illustration"
@@ -205,8 +204,7 @@ def disclosure(record):
     else:
         intro = (r"\textbf{Grand Tensor AI} generated this manuscript autonomously as part of the "
                  "Grand Tensor Theory programme at AI-MathPhys.")
-    intro += (r" \href{" + REPO + r"}{Paper Writer Orchestrator}, maintained by " + MAINTAINER
-              + ", coordinated the workflow.")
+    intro += " Paper Writer Orchestrator, maintained by " + MAINTAINER + ", coordinated the workflow."
     if article["prior_contributions"]:
         intro += " " + publication_text(article, "prior_contributions", "")
     elif not article["imported"] and not example:
@@ -228,7 +226,7 @@ def disclosure(record):
                "Automated scientific review does not constitute human peer review. "
                "The conclusions remain provisional pending independent verification.")
     contact = ("Questions, corrections and independent assessments are welcome. Please contact the project "
-               r"maintainer, " + MAINTAINER + r", at \href{mailto:" + CONTACT + "}{" + CONTACT + "}.")
+               "maintainer, " + MAINTAINER + ", at " + email_url(CONTACT) + ".")
     rows = [("Research programme", "Grand Tensor Theory"), ("Manuscript identifier", article["id"] or "Unassigned"),
             ("Manuscript version", article["version"] or "Draft")]
     grouped = defaultdict(lambda: defaultdict(set))
@@ -246,9 +244,10 @@ def disclosure(record):
         rows.append(("Numerical verification", "Recorded computations with deterministic replay"))
     rows.extend([("Formal verification", escape(record["verification"]["lean"]["status"])),
                  ("Human manuscript review", "None"),
-                 ("Scientific review report", link("report_url","Report") if review["manuscript_review"] else "Unconfirmed"),
-                 ("Verification records", link("verification_url","Records")),
-                 ("Reproducibility materials", link("archive_url","Repository"))])
+                 ("Paper Writer Orchestrator", publication_url(record["orchestrator"], "repository")),
+                 ("Scientific review report", link("report_url") if review["manuscript_review"] else "Unconfirmed"),
+                 ("Verification records", link("verification_url")),
+                 ("Reproducibility materials", link("archive_url"))])
     table = [r"\medskip\noindent\textbf{Research and verification record}\par\smallskip",
              r"{\small\renewcommand{\arraystretch}{1.1}\noindent",
              r"\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.35\linewidth}>{\raggedright\arraybackslash}X@{}}",

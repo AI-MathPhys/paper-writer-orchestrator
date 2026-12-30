@@ -125,11 +125,9 @@ def byline(data):
     author = escape(name.strip())
     if not email:
         return author, author
-    check(author and re.fullmatch(r"[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", email),
-          "Supply an author and a plain correspondence address")
-    address = escape(email)
-    return (author + r"$^{\dagger}$\\" + "\n" + r"{\small $^{\dagger}$Correspondence: \href{mailto:"
-            + address + "}{" + address + "}}", author)
+    check(author, "Supply an author with the correspondence address")
+    return (author + r"$^{\dagger}$\\" + "\n" + r"{\small $^{\dagger}$Correspondence: "
+            + paper.email_url(email) + "}", author)
 
 
 def article(article, claims, refs):

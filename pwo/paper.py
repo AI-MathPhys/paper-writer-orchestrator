@@ -45,6 +45,12 @@ def publication_url(publication, key):
     return r"\url{" + value + "}"
 
 
+def email_url(address):
+    check(isinstance(address, str) and re.fullmatch(r"[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", address),
+          "Supply a plain correspondence address")
+    return r"\url{mailto:" + address + "}"
+
+
 def ai_use_statement(publication, record=None):
     if provenance.enabled(publication):
         if record is None:
