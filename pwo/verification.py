@@ -199,6 +199,10 @@ def running(root, *, enabled=True, attach=False):
                     folder = _folder(root, name, record)
                     if folder in queued:
                         continue
+                    # Resolve and create the revision once. On Windows resolving
+                    # a half-created directory from the other worker can race.
+                    folder.mkdir(parents=True, exist_ok=True)
+                    check(folder.resolve(strict=True) == folder, "Linked verification revision")
                     queued.add(folder)
                     for pool, lane in zip((maths, lean), LANES):
                         jobs.append(pool.submit(_work, root, name, record, lane))
