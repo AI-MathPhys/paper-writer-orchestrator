@@ -8,6 +8,7 @@ import time
 from . import agents, automatic, branch_pool, continuation, domains, exploration, python_research as py
 from . import research, review_context, strategic_policy as policy, team
 from .common import Stop, check, digest, nonempty, read, slug, write
+from .review_packet import ReviewSizeError
 
 BASE = "research/strategy"
 
@@ -190,18 +191,26 @@ def _ask(folder, name, role, provider, packet, validate):
         if "review_check" in packet:
             review_context.validate_basis(row,packet["current_science"])
     def produce():
+        print(f"[strategy] requesting {name} · {provider}",flush=True)
         message = dict(packet)
         for i in range(2):
             try:
                 row = agents.ask(role, folder, message, provider, False)
                 verify(row)
                 return row
+            except ReviewSizeError:
+                raise
             except (Stop, ValueError, KeyError, TypeError, AttributeError) as exc:
                 if i or ("stopped" in str(exc) or "timeout" in str(exc).lower()):
                     raise
                 print(f"[strategy] {name} retrying format: {str(exc)[:160]}", flush=True)
                 message["correction"] = "Correct this structural error and return the full object: "+str(exc)[:250]
-    return research._cached(folder/(name+".json"), request, produce, verify)
+    receipt = folder/(name+".json")
+    cached = receipt.is_file()
+    row = research._cached(receipt, request, produce, verify)
+    if cached:
+        print(f"[strategy] verified and reused {name} · {provider}",flush=True)
+    return row
 
 
 def _report(result):
@@ -255,7 +264,6 @@ def _assess(root, packet):
     folder = root/BASE/key
     automatic._frozen(folder/"input.json",packet)
     def brief(role):
-        print(f"[strategy] {role} · {policy.ROLES[role]}",flush=True)
         request = dict(packet,role=role)
         if role=="coherence":
             request["required_placements"] = dict.fromkeys(packet["leads"],"Replace with a scope and reason object")
@@ -270,7 +278,6 @@ def _assess(root, packet):
     candidates, backlog = policy.shortlist(packet,briefs)
     hearing = dict(packet,briefs=briefs,candidates=candidates,saturation=saturation)
     def vote(model):
-        print(f"[strategy] independent decision · {model}",flush=True)
         return _ask(folder,model,"strategy-vote",model,hearing,lambda r: policy.ballot(r,hearing))
     with ThreadPoolExecutor(max_workers=3) as workers:
         votes = dict(zip(team.TRIO,workers.map(vote,team.TRIO)))
