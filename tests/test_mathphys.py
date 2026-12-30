@@ -83,6 +83,20 @@ class Contracts(unittest.TestCase):
             with self.assertRaises(Stop):
                 lean.expression(term)
 
+    def test_codex_history_allowance_preserves_full_packet(self):
+        import json
+        task = dict(past_directions=[{"selection":"é"*40000}], previous={"claims":["a"*110000]},
+                    branches={"one":{"assessment":"b"*58000}}, documents={"test":"keep"})
+        for role in ("branch","investigate","synthesis"):
+            self.assertEqual(json.loads(engine.packet_text(role,task,codex_only=True)),task)
+            with self.assertRaises(Stop):
+                engine.packet_text(role,task)
+        for oversized in (dict(task,documents="a"*250000),dict(task,past_directions=["é"*121000])):
+            with self.assertRaises(Stop):
+                engine.packet_text("synthesis",oversized,codex_only=True)
+        with self.assertRaises(Stop):
+            engine.packet_text("audit",task,codex_only=True)
+
     def test_geometric_figure(self):
         scene = example.answer("figure",dict(job={"section":2}))
         self.assertIn("controls", render.diagram(scene,1,str))
