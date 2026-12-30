@@ -64,7 +64,7 @@ class Automatic(unittest.TestCase):
         self.root = Path(tmp.name).resolve() / "paper"
         initialize(self.root)
         snapshot = self.root / "cycles/0001/snapshot"
-        write(snapshot / "paper/main.tex", "fixed")
+        write(snapshot / "paper/main.tex", r"\begin{document}A fixed scientific question.\end{document}")
         head = commit(self.root, "Freeze", "cycles")
         git(self.root, "tag", "cycle-0001-rc1")
         self.parent = dict(cycle="0001", mode="codex-only", tag="cycle-0001-rc1", commit=head,

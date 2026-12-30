@@ -29,7 +29,7 @@ class Feedback(unittest.TestCase):
         self.root = Path(tmp.name).resolve() / "paper"
         initialize(self.root)
         self.snapshot = self.root / "cycles/0001/snapshot"
-        write(self.snapshot / "paper/main.tex", "frozen")
+        write(self.snapshot / "paper/main.tex", r"\begin{document}A frozen scientific question.\end{document}")
         head = commit(self.root, "Freeze", "cycles")
         git(self.root, "tag", "cycle-0001-rc1")
         self.parent = dict(cycle="0001", mode="codex-only", tag="cycle-0001-rc1", commit=head,
@@ -63,6 +63,7 @@ class Feedback(unittest.TestCase):
             return dict(study=next(iter(task["available"])), prediction="Decrease",
                         why="Compare", rival="Selection", falsifier="Increase", runner="ignored")
         review = dict(finding="Negative result", limitation="Few data", next_test="Check another split")
+        self.assertIn("frozen scientific question",task["current_science"]["manuscript"]["text"])
         if role == "research-review":
             if self.fail:
                 raise Stop("review interrupted")

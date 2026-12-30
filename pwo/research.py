@@ -427,7 +427,7 @@ def _registered(root, *, live, local_runners, codex_only, allow_agy, rounds, ret
             if role in ("research-review","research-panel"):
                 from . import review_context
                 binding = file.with_suffix(".basis.json")
-                if binding.exists():
+                if file.exists() and binding.exists():
                     packet = dict(packet,current_science=read(binding))
                 elif not file.exists():
                     reading = review_context.for_panel(file.parent)

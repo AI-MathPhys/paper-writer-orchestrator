@@ -38,7 +38,9 @@ def _source(root):
         return base, base/"paper/main.tex", cfg.get("reports",[])
     if research._imported(root):
         config = Path(read(root/"import.json")["config"])
-        tex = (config.parent/read(config)["tex"]).resolve()
+        name = read(config).get("tex")
+        check(nonempty(name),"Link the current paper with --paper-root before reviewing this legacy import")
+        tex = (config.parent/name).resolve()
         return tex.parent.parent if tex.parent.name=="paper" else tex.parent, tex, []
     if (root/"paper/main.tex").is_file():
         return root,root/"paper/main.tex",[]
@@ -117,7 +119,7 @@ def _studies(root):
         if not re.fullmatch("[0-9a-f]{64}",file.parent.parent.name):
             continue
         status = read(file)
-        if status.get("mode")!="live":
+        if status.get("mode") not in ("live","codex-only"):
             continue
         if status["campaign"]!=file.parent.parent.name:
             # Catalogue extensions copy a verified prefix with the original ID.
@@ -129,9 +131,9 @@ def _studies(root):
     for backend in ("python","automatic"):
         for file in sorted((base/backend).glob("*/status.json")):
             status = read(file)
-            if status.get("mode")!="live":
+            if status.get("mode") not in ("live","codex-only"):
                 continue
-            verified = automatic._resume(file.parent,dict(cycle=status["cycle"]),"live")
+            verified = automatic._resume(file.parent,dict(cycle=status["cycle"]),status["mode"])
             for i,study in enumerate(verified["rounds"],1):
                 collect(file.parent/f"{i:03d}",study,backend)
     return studies
@@ -198,7 +200,7 @@ def build(root, cycle):
         expected = read(root.parent/"inputs.json")["snapshot"]["evidence/metrics.json"]
         check(archive.resolve()==archive and digest(archive)==expected,"Changed imported measurements")
         for name, entry in read(archive).items():
-            value = entry["value"]
+            value = entry["value"] if isinstance(entry,dict) and "selector" in entry else entry
             # Older reviews sometimes stored a separately exported copy of the
             # TeX supplement here. The current complete TeX supersedes that text.
             if isinstance(value,str) and value.lstrip().startswith((r"\begin{thebibliography}",r"\appendix")):

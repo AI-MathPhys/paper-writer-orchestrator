@@ -31,6 +31,8 @@ The original review stays frozen. New strategic hearings read the current scient
 
 The first applied review fixes the scientific question, innovation, intended audience and boundaries from the reviewed storyline and author brief. To supply an explicit charter before activation, put these four nonempty text fields in `PROJECT/research-charter.json` with keys `question`, `innovation`, `audience` and `boundaries`. The answer can evolve. Use a fresh campaign for a different research question.
 
+Long Neon requests use several messages in one CLI session. Each intermediate message ends with a distinct receipt code. The orchestrator verifies their order and completeness before accepting the final JSON. The receipts verify delivery. Scientific judgments still require scrutiny.
+
 ## How the decision works
 
 * Astra argues for the highest-impact feasible discovery and separately assesses coherence. Fable makes the strongest consolidation case. Neon groups completed studies by mechanism and assesses what each taught us. Each role works from the same evidence without seeing the other briefs.

@@ -93,6 +93,13 @@ class TimeoutTest(unittest.TestCase):
         self.assertEqual(agents.invoke("astra-max","test",self.root),{"ok":True})
         self.run.assert_called_once()
 
+    def test_single_fenced_reply_allows_preamble_but_rejects_ambiguous_answers(self):
+        answer = '```json\n{"ok":true}\n```'
+        self.assertEqual(agents._json_reply("Here is the answer.\n"+answer),{"ok":True})
+        for reply in (answer+answer, "{}"+answer, answer+"{}"):
+            with self.assertRaises(json.JSONDecodeError):
+                agents._json_reply(reply)
+
     def test_other_drivers_retain_provider(self):
         for profile, cli in (("neon","agy"),("fable","claude")):
             answer = (b'{"event":"result","result":{"status":"SUCCESS","response":"{}"}}'
@@ -122,3 +129,21 @@ class TimeoutTest(unittest.TestCase):
         for bad in [b"", payload+b"\n"+payload, payload.replace(b"SUCCESS", b"ERROR")]:
             with self.assertRaises(Stop):
                 agents._agy_result(bad)
+
+    def test_neon_large_packet_requires_every_page_in_order(self):
+        prompt = "science α " * 36000 + "final instructions"
+        messages, markers = agents._agy_messages(prompt)
+        self.assertGreater(len(markers),1)
+        lines = agents._input("agy", prompt).splitlines()
+        self.assertEqual([json.loads(x)["message"]["content"][0]["text"] for x in lines],messages)
+        self.assertTrue(all(len(m.encode()) < 135000 for m in messages))
+        pieces = [m.split("\n",1)[1].rsplit("\nEnd of page.",1)[0] for m in messages]
+        self.assertEqual("".join(pieces),prompt)
+        def stream(codes):
+            return b"\n".join(json.dumps(dict(event="result",result=dict(
+                status="SUCCESS",response=c))).encode() for c in [*codes,'{"ok":true}'])
+        self.run.return_value = subprocess.CompletedProcess([],0,stream(markers),b"")
+        self.assertEqual(agents.invoke("neon",prompt,self.root),{"ok":True})
+        for invalid in (markers[1:],markers[::-1],[*markers,"extra"],["missing"]+markers[1:]):
+            with self.assertRaises(Stop):
+                agents._agy_result(stream(invalid),markers)

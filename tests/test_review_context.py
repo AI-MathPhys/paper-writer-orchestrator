@@ -60,6 +60,24 @@ class ReviewContextTests(TestCase):
         with self.assertRaises(Stop):
             self.task()
 
+    def test_prior_cycle_catalogue_prefix_counted_once_and_verified(self):
+        prior, copied = ("a"*64, "b"*64)
+        base = self.root/"research"
+        output = dict(result=dict(metrics={"delta":-1},details={}))
+        receipt = dict(output=output,sha256=c.exploration._hash(output))
+        for name in (prior,copied):
+            file = base/name/"001/receipt.json"
+            write(file,receipt)
+            record = dict(receipt=digest(file), result=output["result"],plan=dict(study="transfer"),
+                          labels=dict(delta="Difference"),review=dict(outcome="REFUTED",finding="Loss",limitation="Small"))
+            write(base/name/"panel-1/status.json",dict(campaign=prior,mode="codex-only",cycle="0001",rounds=[record]))
+        records = c.build(self.root,"0002")["studies"]
+        self.assertEqual(len(records),1)
+        self.assertEqual(next(iter(records.values()))["metrics"]["delta"],-1)
+        write(file,dict(receipt,output={}))
+        with self.assertRaises(Stop):
+            c.build(self.root,"0002")
+
     def test_historical_import_keeps_frozen_checks(self):
         cfg = self.base/"review.json"
         write(cfg,dict(tex="canonical/paper/main.tex",pdf="old.pdf"))

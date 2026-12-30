@@ -245,7 +245,7 @@ Path(sys.argv[2]).write_text(json.dumps(dict(metrics=dict(gain=2), details=dict(
 
     def import_then_review(self, reduced, stop=False):
         config = self.root / "review.json"
-        write(config, {"author_intent": "AUTHOR_ONLY", "scope": "sample"})
+        write(config, {"author_intent": "AUTHOR_ONLY", "scope": "sample", "tex":"snapshot/paper/main.tex"})
         write(self.snap / "sources.json", {"config": read(config), "sha256": {},
                                           "layout": {"main_pages": 20, "main_limit": 9}})
         write(self.snap / "manuscript.json", self.article)

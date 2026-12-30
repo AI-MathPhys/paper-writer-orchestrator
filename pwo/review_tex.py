@@ -31,7 +31,8 @@ def verify(config, root, *, historical=False):
     current.pop("narrative/storyline.json", None)
     check(current == hashes["snapshot"], "Review inputs changed")
     # The historical record stays frozen even when its source TeX/PDF is revised.
-    versions = {(config.parent/read(config)[k]).resolve() for k in ("tex","pdf")} if historical else set()
+    cfg = read(config) if historical else {}
+    versions = {(config.parent/cfg[k]).resolve() for k in ("tex","pdf") if k in cfg}
     for filename, expected in read(snap / "sources.json")["sha256"].items():
         if Path(filename) in versions:
             continue
