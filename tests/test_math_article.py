@@ -93,7 +93,7 @@ class Article(unittest.TestCase):
         self.assertIn(r"\section*{Guide to the appendices}", tex)
         self.assertLess(tex.index(r"\appendix"), tex.index(r"\section{Local condition}"))
         self.assertEqual(tex.count(r"\appendix"), 1)
-        self.assertIn(r"\href{mailto:author@example.org}{author@example.org}", tex)
+        self.assertIn(r"\url{mailto:author@example.org}", tex)
 
     def sample(self):
         return dict(title="Motion & invariance", abstract="A simple case.", figures=[], keywords=["states", "motion"],
@@ -119,6 +119,7 @@ class Article(unittest.TestCase):
                      r"\paragraph{Scope.}", r"\begin{equation}q(Tx)=q(x).\end{equation}", r"\Cref{cl:step}"):
             self.assertIn(part, tex)
         self.assertNotIn("%PWO_", tex)
+        self.assertIn(r"\url{mailto:example_author@example.org}", tex)
         self.assertNotIn("Formal Verification", tex)
         self.assertNotIn(r"\usepackage{tikz}", tex)
         self.assertLess(tex.index(r"\maketitle"), tex.index(r"\begin{abstract}"))
@@ -151,7 +152,7 @@ class Article(unittest.TestCase):
         self.assertGreater(budget["sections"]["section-2"]["proof_words"], 0)
         pdf = subprocess.check_output(["pdftotext", str(self.root/"main.pdf"), "-"], encoding="utf8")
         text = " ".join(pdf.split())
-        for label in ("Lemma 2.1", "Theorem 2.2", "(2.1)", "References", "[1]"):
+        for label in ("Lemma 2.1", "Theorem 2.2", "(2.1)", "References", "[1]", "mailto:example_author@example.org"):
             self.assertIn(label, text)
         self.assertNotIn("??", text)
         self.assertFalse(read(self.root/"layout.json")["overfull"])

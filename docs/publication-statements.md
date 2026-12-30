@@ -2,6 +2,8 @@
 
 The renderer owns these passages. Writers and scientific reviewers work on the evidence, including access restrictions that affect the analysis, preprocessing, quality control and implementation details.
 
+All three tracks print full web addresses with `\url{...}`. The Grand Tensor AI record lists the orchestrator repository, review report, verification records and reproducibility materials so readers can recover the addresses from a printed copy. Correspondence uses a visible `mailto:` address. Internal citations and cross-references keep their usual numbering.
+
 ## Choose the review route
 
 Choose `--publication-mode ai-only` for a fully AI-written Grand Tensor manuscript whose current version has had no human manuscript review or independent human verification of the conclusions. Choose `--publication-mode human-reviewed` when a human will review and take responsibility for the manuscript. Research questions, source material, authorship, manuscript review and formal proof coverage are separate facts. Preserve the actual authors of prior or imported manuscripts.
