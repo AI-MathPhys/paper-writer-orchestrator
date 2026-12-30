@@ -7,16 +7,29 @@ from .common import Stop, check, nonempty, read, strings, write
 from .decision import ACCEPT, PIVOT, audit, validate_proposal
 from .formal import fingerprint
 
-TRIO = ("astra", "neon", "fable")
-WRITERS = ("neon", "astra")
+FULL_PANEL = ("astra", "neon", "fable")
+DUAL_PANEL = ("astra", "fable")
+TRIO = DUAL_PANEL if agents.GEMINI_PAUSED else FULL_PANEL
+# Keep a reviewer outside the drafting team.
+WRITERS = ("astra",) if agents.GEMINI_PAUSED else ("neon", "astra")
+
+
+def recorded_panel(rows):
+    """Validate the original panel even when the current provider set differs."""
+    for panel in (FULL_PANEL, DUAL_PANEL):
+        if set(rows) == set(panel):
+            return panel
+    raise Stop("Incomplete or unknown historical review panel")
+
+
 CONSULTATIONS = ("engineer", "experiment-plan", "literature", "confirmation-review", *agents.PANEL, "risk", "chair")
 ROUTES = dict.fromkeys(CONSULTATIONS, TRIO)
 ROUTES.update(outline="astra", writer=WRITERS,
               section="fable", storyline="astra", reader="astra", alignment="fable",
-              math="astra-math", experimenter="neon", formalizer="fable",
-              explorer="astra", triage="fable", intake="astra", polish="neon", **{
+              math="astra-math", experimenter=agents.IMPLEMENTER, formalizer="fable",
+              explorer="astra", triage="fable", intake="astra", polish=agents.IMPLEMENTER, **{
                   "figure-director": "astra", "figure-maker": "astra-max", "figure-reviewer": "astra",
-                  "benchmark-code": "neon", "oral-opportunity": "astra"})
+                  "benchmark-code": agents.IMPLEMENTER, "oral-opportunity": "astra"})
 
 
 def schedule(reduced=False):
@@ -32,7 +45,7 @@ def _union(rows, field):
 
 
 def review_panel(mode, review):
-    # Mixed consultations already run three processes in parallel per discipline.
+    # Mixed consultations already run providers in parallel per discipline.
     if mode == "live":
         return {role: review(role) for role in agents.PANEL}
     with ThreadPoolExecutor(max_workers=3) as group:
@@ -78,7 +91,7 @@ def _panel(role, rows):
 
 
 def consult(role, snap, context, folder, retry=False, *, refs=None, proofs=None, images=(), resume=False):
-    """All three see the same original packet independently. Keep dissent visible."""
+    """Each reviewer sees the same original packet independently. Keep dissent visible."""
     check(role in CONSULTATIONS, "Unsupported consultation")
 
     def validate(row):

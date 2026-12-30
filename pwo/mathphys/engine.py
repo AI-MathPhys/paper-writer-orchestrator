@@ -44,8 +44,10 @@ def parallel(keys, job):
 
 
 def coauthor(session, role, task, lead="neon"):
+    if agents.GEMINI_PAUSED and lead == "neon":
+        lead = "astra"
     draft = session.ask(role, task, model=lead)
-    if session.mode != "mixed":
+    if session.mode != "mixed" or len(team.WRITERS) == 1:
         return draft
     second = next(model for model in team.WRITERS if model != lead)
     return session.ask(role, dict(task, draft_to_revise=draft), model=second)
@@ -108,11 +110,11 @@ class Session:
         self.mode = ("codex-only" if codex_only else "mixed") if live else "example"
         self.retry = retry
         self.contributions = []
-        check(self.mode != "mixed" or allow_agy, "Mixed runs require --allow-agy")
+        check(self.mode != "mixed" or agents.GEMINI_PAUSED or allow_agy, "Mixed runs require --allow-agy")
         check(live or config.get("example"), "Use --live for your own project. Offline examples use --example.")
         check(not (live and config.get("example")), "Keep the scripted example offline")
         if live:
-            for provider in (["codex"] if codex_only else ["codex", "claude", "agy"]):
+            for provider in (["codex"] if codex_only else agents.PROVIDERS):
                 agents.auth(provider)
 
     def ask(self, role, task, *, model=None, image=None):
@@ -141,6 +143,8 @@ class Session:
                      ("branch", "investigate", "synthesis") else "fable" if role in
                      ("architect", "formalizer", "debugger", "audit", "review", "equivalence") else
                      "neon" if role in WRITERS else "astra")
+        if model == "neon":
+            model = agents.IMPLEMENTER
         if self.mode == "codex-only" and model in ("neon", "fable"):
             model = "astra"
         rules = ((agents.SKILLS/f"paper-{role}/SKILL.md").read_text(encoding="utf8")

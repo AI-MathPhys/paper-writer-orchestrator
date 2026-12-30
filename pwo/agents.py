@@ -15,6 +15,13 @@ from . import embedded, policy
 from .common import Stop, check, clean_env, manifest, nonempty, read, write
 
 SKILLS = Path(__file__).resolve().parents[1] / "skills"
+GEMINI_PAUSE = SKILLS.parent / "local/gemini-paused"
+# Freeze assignments for one process. Recheck the local pause before every
+# Antigravity subprocess, including retries by an already running controller.
+GEMINI_PAUSED = GEMINI_PAUSE.exists()
+IMPLEMENTER = "astra" if GEMINI_PAUSED else "neon"
+RECONSTRUCTOR = "fable" if GEMINI_PAUSED else "neon"
+PROVIDERS = ("codex", "claude") if GEMINI_PAUSED else ("codex", "claude", "agy")
 PANEL = ("novelty", "theory", "empirical")
 ROLES = ("engineer", "outline", "literature", "writer", *PANEL, "chair")
 AUTOMATIC = ("study-design", "study-code", "study-audit")
@@ -69,7 +76,14 @@ def prior_guidance(task):
             "Keep private passage IDs and notes out of manuscript prose.\n")
 
 
+def _enabled(provider):
+    if provider == "agy":
+        check(not GEMINI_PAUSED and not GEMINI_PAUSE.exists(),
+              "Gemini paused. Restart the orchestrator for the current provider selection.")
+
+
 def executable(provider):
+    _enabled(provider)
     check(provider in ("codex", "claude", "agy"), f"Unsupported CLI {provider}")
     path = shutil.which(provider)
     if not path and provider == "agy" and os.name == "nt":
@@ -236,6 +250,7 @@ def _recover(provider, cmd, prompt, cwd, timeout, exc):
     if observe:
         observe("resume" if thread else "reconstruct", timeout)
     try:
+        _enabled(provider)
         return subprocess.run(follow, cwd=cwd, env=clean_env(), capture_output=True,
                               input=_input(provider, text), timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -274,6 +289,7 @@ def invoke(provider, prompt, cwd, retry=False, timeout=CALL_TIMEOUT):
     for attempt in range(2):
         recovered = False
         try:
+            _enabled(provider)
             proc = subprocess.run(cmd, cwd=cwd, env=clean_env(), capture_output=True,
                                   input=_input(provider, prompt), timeout=timeout)
         except subprocess.TimeoutExpired as exc:
@@ -353,7 +369,7 @@ def ask(role, source, context, provider, retry=False, *, images=()):
     if role in ("figure-maker", "display-maker"):
         check(provider == "astra-max", "Production requires GPT-6.3 Astra at max")
     if role == "benchmark-code":
-        check(provider == "neon", "Benchmark implementation requires Gemini Neon")
+        check(provider == IMPLEMENTER, f"Benchmark implementation requires {IMPLEMENTER}")
     if role == "figure-reviewer":
         check(len(images) == 1, "One rendered figure per review")
     skill = (SKILLS / f"paper-{role}" / "SKILL.md").read_text(encoding="utf-8")

@@ -231,11 +231,12 @@ def _dispatch(root, folder, row, packet, mode):
     if row["route"] in ("POLISH", "FINALIZE"):
         if mode == "live":
             agents.auth("fable")
-            agents.auth("neon")
+            if not agents.GEMINI_PAUSED:
+                agents.auth("neon")
         return intake_review.review(root, folder, row, packet, mode)
     if row["route"] == "PLAN" or (row["route"] == "CONSOLIDATE" and mode == "codex-only"):
         if mode == "live":
-            for provider in ("fable", "neon"):
+            for provider in team.TRIO:
                 agents.auth(provider)
         if row["route"] == "CONSOLIDATE":
             row["guards"].append("Codex-only mode supplies an advisory plan. Benchmark implementation requires the mixed team.")
@@ -259,7 +260,7 @@ def start(root, *, sources=(), idea="", goal=None, live=False, codex_only=False,
     root = root.resolve()
     check(not (codex_only and allow_agy), "Choose one provider profile")
     check(live or not (codex_only or allow_agy), "Use --live for provider calls")
-    check(not live or codex_only or allow_agy, "Choose --codex-only or --allow-agy for live intake")
+    check(not live or codex_only or agents.GEMINI_PAUSED or allow_agy, "Choose --codex-only or --allow-agy for live intake")
     if sources or idea:
         _workspace(root, sources, idea, background)
     check((root / "intake/sources.json").is_file(), "Supply --idea or --source for a new intake workspace")

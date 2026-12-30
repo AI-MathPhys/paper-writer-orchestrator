@@ -1,11 +1,11 @@
 """Deterministic allocation of exploratory effort from independent scientific judgments."""
 from statistics import median
 
-from . import team
+from . import agents, team
 from .applications import _key
 from .common import check, nonempty, slug, strings
 
-ROLES = {"ambition":"astra", "consolidation":"fable", "coherence":"astra", "investment":"neon"}
+ROLES = {"ambition":"astra", "consolidation":"fable", "coherence":"astra", "investment":agents.RECONSTRUCTOR}
 TIERS = ("BELOW_ACCEPTANCE", "ACCEPTANCE", "STRONG_ACCEPTANCE", "SPOTLIGHT", "ORAL")
 SCOPES = {"CORE", "EXTENSION", "WILDCARD", "SPINOFF", "DISTRACTION"}
 VALUES = ("NONE", "LOW", "MODERATE", "HIGH", "TRANSFORMATIVE")
@@ -94,7 +94,7 @@ def shortlist(packet, briefs):
 
 
 def decide(packet, votes):
-    check(votes.keys() == set(team.TRIO), "Three independent strategy votes required")
+    check(votes.keys() == set(team.TRIO), "Require a vote from every active strategy reviewer")
     for row in votes.values():
         ballot(row,packet)
     rows = list(votes.values())

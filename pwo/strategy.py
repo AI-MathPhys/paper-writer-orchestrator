@@ -50,7 +50,8 @@ def _item(study):
 
 def _panel(folder, panel):
     findings = {}
-    for model in team.TRIO:
+    recorded = panel if panel is not None else [m for m in team.FULL_PANEL if (folder/(m+".json")).is_file()]
+    for model in team.recorded_panel(recorded):
         row = _receipt(folder/(model+".json"))
         if panel is not None:
             check(row == panel[model], "Changed branch review")
@@ -622,7 +623,7 @@ def command(args):
     if args.status:
         print(json.dumps(read(base/"progress.json"),indent=2))
         return 0
-    check(args.release or (args.live and args.allow_agy), "Strategy requires --live --allow-agy")
+    check(args.release or (args.live and (agents.GEMINI_PAUSED or args.allow_agy)), "Strategy requires --live --allow-agy")
     check(not args.adopt or (args.follow and not args.release), "Use --adopt with --follow")
     base.mkdir(parents=True,exist_ok=True)
     advisory = not (args.apply or args.follow or args.release)

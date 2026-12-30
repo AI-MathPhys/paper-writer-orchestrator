@@ -15,7 +15,7 @@ from .common import Stop, check, digest, nonempty, read, slug, write
 BASE = "research/verification"
 THEORY = "research/strategy/theory"
 ROUTES = {"statement": ("math-statement", "astra"),
-          "derive": ("math-reconstruction", "neon"),
+          "derive": ("math-reconstruction", agents.RECONSTRUCTOR),
           "compare": ("math-comparison", "astra-math"),
           "lean": ("formalizer", "fable")}
 DEFAULT = "leanprover/lean4:v4.36.0"
@@ -72,6 +72,15 @@ def _step(root, name, record, step, problem=None, independent=None, *, run=False
     request = [role, model, agents.MODELS[model], digest(agents.SKILLS/f"paper-{role}/SKILL.md"), packet]
     # Separate revisions preserve old proofs and any independent negative answers.
     path = folder/(step+"-"+exploration._hash(request)[:16]+".json")
+    if step == "derive" and not path.exists():
+        # An independent reconstruction already obtained under the other
+        # profile remains evidence. Validate it without calling that provider.
+        previous = "neon" if model == "fable" else "fable"
+        prior = [role, previous, agents.MODELS[previous], *request[3:]]
+        stored = folder/(step+"-"+exploration._hash(prior)[:16]+".json")
+        if stored.is_file():
+            return research._cached(stored, prior, lambda: check(False, "Missing reconstruction"),
+                                    lambda row: _validate(step, row))
     support = {}
     if step == "lean":
         support = mathlib_support.context(root, packet["toolchain"])
@@ -277,7 +286,7 @@ def command(args):
         print(json.dumps(status(root), indent=2, ensure_ascii=False))
         return 0
     lean_only = getattr(args, "lean_only", False)
-    check(args.live and (lean_only or args.allow_agy), "Verification requires --live --allow-agy")
+    check(args.live and (lean_only or agents.GEMINI_PAUSED or args.allow_agy), "Verification requires --live --allow-agy")
     check((root/"research/strategy").is_dir(), "Expected a strategic research workspace")
     with running(root, lean_only=lean_only, retry=getattr(args, "retry_stalled", False)):
         while args.follow and not _paused(root) and ((root/"research/strategy/.running").exists()

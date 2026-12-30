@@ -138,7 +138,7 @@ def run(config, root, *, live=False, resume=False, story_only=False, codex_only=
         return
     follow = not (story_only or stop_after_review) and (local_runners or not codex_only)
     if (root / "decision.json").exists():
-        check(resume and follow and (allow_agy or codex_only)
+        check(resume and follow and (agents.GEMINI_PAUSED or allow_agy or codex_only)
               and read(root / "decision.json")["verdict"] == PIVOT, "This review is complete")
     else:
         with exclusive(root):
@@ -166,7 +166,7 @@ def _live(config, root, snap, resume, story_only, codex_only, allow_agy):
         agents.auth("astra")
         agents.auth("fable")
     else:
-        check(allow_agy, "Mixed review sends evidence to three providers. Include --allow-agy or --codex-only")
+        check(agents.GEMINI_PAUSED or allow_agy, "Mixed review sends evidence to three providers. Include --allow-agy or --codex-only")
         for model in team.TRIO:
             agents.auth(model)
     write(profile, dict(mode=mode, routes=routes))

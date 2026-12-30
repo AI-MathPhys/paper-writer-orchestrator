@@ -84,7 +84,7 @@ def _plan(folder, packet, retry):
     advice = research._cached(folder / "consultation.json", [packet, team.TRIO],
         lambda: team.consult("experiment-plan", folder, packet, folder, retry, resume=True),
         lambda a: check(nonempty(a["plan"]) and strings(a["gaps"]), "Invalid Python consultation"))
-    return automatic._ask(folder, "design", "python-design", "neon", dict(packet, consultation=advice),
+    return automatic._ask(folder, "design", "python-design", agents.IMPLEMENTER, dict(packet, consultation=advice),
                           lambda d: _validate_design(d, packet), retry)
 
 
@@ -173,7 +173,7 @@ def _bound_splits(root, folder, primary):
 
 
 def iterate(root, *, live, allow_agy, rounds=None, retry=False, codex_only=False, strategic=None):
-    check(live and allow_agy and not codex_only and (rounds is None or 1 <= rounds <= 24),
+    check(live and (agents.GEMINI_PAUSED or allow_agy) and not codex_only and (rounds is None or 1 <= rounds <= 24),
           "Python research requires the live mixed team and an optional limit of 1–24 rounds")
     root = root.resolve()
     check(strategic is None or rounds == 1, "Run one authorized strategic study at a time")
@@ -314,12 +314,12 @@ def _author(folder, attempt, spec, retry):
     # Legacy receipts predate the explicit size reminder. Preserve their input hashes.
     marker = folder / f"format-{attempt}.json"
     if not marker.exists() and (folder / (name+".json")).exists():
-        return automatic._ask(folder, name, "python-code", "neon", spec, _code, retry)
+        return automatic._ask(folder, name, "python-code", agents.IMPLEMENTER, spec, _code, retry)
     contract = "Return source and notes. Aim for 24000 UTF-8 bytes of source, maximum 48000. Use compact helpers."
     automatic._frozen(marker, dict(response_contract=contract))
     packet = dict(spec, response_contract=contract)
     def produce():
-        row = agents.ask("python-code", folder, packet, "neon", retry)
+        row = agents.ask("python-code", folder, packet, agents.IMPLEMENTER, retry)
         try:
             _code(row)
         except Stop as exc:
@@ -328,14 +328,14 @@ def _author(folder, attempt, spec, retry):
     def validate(row):
         if not (isinstance(row,dict) and set(row)=={"format_error"} and nonempty(row["format_error"])):
             _code(row)
-    key = ["python-code", "neon", digest(agents.SKILLS / "paper-python-code/SKILL.md"), packet]
+    key = ["python-code", agents.IMPLEMENTER, digest(agents.SKILLS / "paper-python-code/SKILL.md"), packet]
     return research._cached(folder / (name+".json"), key, produce, validate)
 
 
 def _prepare(folder, plan, packet, splits, retry):
     previous = None
     for attempt in range(1, 5):
-        print(f"[python {folder.name}] Neon implementation {attempt}", flush=True)
+        print(f"[python {folder.name}] {agents.IMPLEMENTER.title()} implementation {attempt}", flush=True)
         spec = dict(design=plan, schema=packet["schema"], runtime=CONTRACT, revision=previous)
         code = _author(folder, attempt, spec, retry)
         if "format_error" in code:

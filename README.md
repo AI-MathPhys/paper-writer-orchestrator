@@ -234,6 +234,12 @@ The [mixed workflow](docs/visual-workflow.md#assigned-models) uses **Astra and N
 python -m pwo run local/pilot --live --allow-agy --refresh
 ```
 
+**To conserve Gemini quota**, run `python -m pwo providers --pause-gemini` in the orchestrator checkout, then start the mixed workflow with `--live`. Check the setting with `python -m pwo providers`. The pause persists in the ignored file `local/gemini-paused` and takes precedence over `--allow-agy`. It leaves account logins and other checkouts unchanged.
+
+While paused, Codex handles drafting and experiment implementation. Claude performs independent mathematical reconstruction and Lean work. Both providers review the science and must agree to consolidate. Previously recorded reviews retain their original authors. The two-provider workflow still runs the mixed scientific checks.
+
+Run `python -m pwo providers --resume-gemini` to restore the default team. Restart active controllers after changing the setting. A pause blocks future Gemini launches and retries in updated controllers. It cannot cancel a request already sent. For the three-provider workflow, include `--allow-agy` again.
+
 - A normal run can finish with an open research question and no paper. Repeat the command to continue `EXPLORE`. Run `python -m pwo verify local/pilot` once there is a tagged cycle.
 - `--live` authorizes sending that workspace's research materials to the configured model services. Check each project's confidentiality constraints first. Inputs are copied locally and included in model context. The host does not push project data to a remote.
 - `--refresh` looks up declared identifiers with Crossref or arXiv and requires an exact metadata match. Without it, the host checks cached metadata and withholds acceptance. Network failure stops the cycle. `--discover` separately sends public search terms to Crossref. Results are leads, never automatically admitted citations.

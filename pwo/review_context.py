@@ -180,7 +180,7 @@ def theory_record(file):
     author = _receipt(file.parent/"author.json")
     check(all(author[k]==study[k] for k in ("impact","limitation")), "Changed proposed result")
     audits = {}
-    for model in team.TRIO:
+    for model in team.recorded_panel(study["assessments"]):
         row = _receipt(file.parent/(model+".json"))
         check(all(row[k]==v for k,v in study["assessments"][model].items()),"Changed mathematical audit")
         audits[model]=row

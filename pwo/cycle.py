@@ -74,7 +74,8 @@ def report(decision):
     lines.extend(f"- {k} · {v}" for k, v in decision["open"].items())
     if decision.get("votes"):
         lines += ["", "## Independent recommendations", "",
-                  "| Review | Astra | Neon | Fable |", "|---|---|---|---|"]
+                  "| Review | " + " | ".join(m.title() for m in team.TRIO) + " |",
+                  "|---" * (1 + len(team.TRIO)) + "|"]
         for role, votes in decision["votes"].items():
             lines.append("| " + role + " | " + " | ".join(votes[m] for m in team.TRIO) + " |")
     if decision["editorial"]:
@@ -106,8 +107,8 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                   "Fixture mode only supports the unmodified example")
         routes = team.schedule(codex_only)
         check(not git(root, "diff", "--cached", "--name-only"), "Commit your staged work first")
-        check(not (experiments and (codex_only or not allow_agy)),
-              "Mixed-model experiment execution requires --allow-agy and Gemini Neon")
+        check(not (experiments and (codex_only or not (agents.GEMINI_PAUSED or allow_agy))),
+              "Experiment execution requires the mixed team")
         if live and (root/"intake/sources.json").is_file():
             index = read(root/"intake/sources.json")
             if index.get("notes") or index.get("author_instructions"):
@@ -133,14 +134,14 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
             light = dict(explorer=routes["explorer"], probe=routes["math"], novelty="astra",
                          questioner=routes["storyline"], investigator=routes["triage"],
                          mechanism=routes["math"], rival=routes["triage"], synthesis=routes["storyline"],
-                         transfer="astra" if codex_only else "neon",
-                         impact="astra" if codex_only else "neon", triage=routes["triage"])
+                         transfer="astra" if codex_only else agents.IMPLEMENTER,
+                         impact="astra" if codex_only else agents.IMPLEMENTER, triage=routes["triage"])
             light.update({"applications": routes["storyline"], "application-review": light["impact"]})
             light[opportunity.ROLE] = routes[opportunity.ROLE]
             if applications_only:
                 light = {k: light[k] for k in ("applications", "application-review")}
             if live:
-                check(codex_only or allow_agy, "Use --allow-agy for the mixed exploration panel or --codex-only")
+                check(codex_only or agents.GEMINI_PAUSED or allow_agy, "Use --allow-agy for the mixed exploration panel or --codex-only")
                 for provider in set(map(agents.family, light.values())):
                     agents.auth(provider)
             pivot = previous.get("verdict") == "PIVOT_TO_RESEARCH" and previous.get("open")
@@ -246,10 +247,11 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                         config["references"] if role == "literature" else refs if role == "novelty" else None),
                         proofs=proofs if role == "theory" else None, resume=resume)
                 elif mode == "live" and role == "writer":
-                    first, second = routes["writer"]
-                    initial = agents.ask(role, snapshot, context, first, retry)
-                    write(folder / "work" / f"{first}-draft.json", initial)
-                    data = agents.ask(role, snapshot, dict(context, draft_to_revise=initial), second, retry)
+                    first, *revisers = routes["writer"]
+                    data = agents.ask(role, snapshot, context, first, retry)
+                    write(folder / "work" / f"{first}-draft.json", data)
+                    for model in revisers:
+                        data = agents.ask(role, snapshot, dict(context, draft_to_revise=data), model, retry)
                 elif live:
                     data = agents.ask(role, snapshot, context, routes[role], retry)
                 else:

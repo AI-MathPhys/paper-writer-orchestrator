@@ -127,14 +127,14 @@ def _propose(folder, context, reduced, retry):
             [context, team.TRIO, digest(agents.SKILLS / "paper-experiment-plan/SKILL.md")],
             lambda: team.consult("experiment-plan", folder, context, folder, retry),
             lambda x: check(nonempty(x["plan"]) and strings(x["gaps"]), "Invalid consultation"))
-    return _ask(folder, "design", "study-design", "astra" if reduced else "neon", packet,
+    return _ask(folder, "design", "study-design", "astra" if reduced else agents.IMPLEMENTER, packet,
                 lambda x: _design(x, context["objections"], breadth="breadth" in packet), retry)
 
 
 def _author(folder, design, schema, reduced, retry, attempt, previous):
     print(f"[autonomous {folder.name}] implementing {design['study']} attempt {attempt}", flush=True)
     packet = _runtime(folder, dict(design=design, data_schema=schema, revision=previous))
-    return _ask(folder, f"code-{attempt}", "study-code", "astra" if reduced else "neon", packet,
+    return _ask(folder, f"code-{attempt}", "study-code", "astra" if reduced else agents.IMPLEMENTER, packet,
                 lambda x: check(nonempty(x.get("source")) and len(x["source"].encode()) <= 48000
                                 and nonempty(x.get("notes")), "Expected complete numerical study source"), retry)
 
@@ -402,7 +402,7 @@ def iterate(root, *, live, codex_only=False, allow_agy=False, rounds=None, retry
     if rounds is None and codex_only:
         rounds = 3
     check(live and (rounds is None or 1 <= rounds <= 24), "Use --live and an optional limit of 1–24 studies")
-    check(codex_only or allow_agy, "Use --allow-agy for mixed research")
+    check(codex_only or agents.GEMINI_PAUSED or allow_agy, "Use --allow-agy for mixed research")
     root = root.resolve()
     mode = "codex-only" if codex_only else "live"
     with research.lock(root):

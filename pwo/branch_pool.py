@@ -102,7 +102,7 @@ def build(folder, cfg, lead, choice, source, inventory, attempt, revision):
                   metadata={k:v for k,v in source.items() if k not in ("url","repository_url")},
                   contract=BIT if cfg.get("protocol")=="one_bit" else GENERAL,
                   inventory=inventory, revision=revision)
-    return automatic._ask(folder,f"adapter-{attempt}","table-builder","neon",packet,_adapter,False)
+    return automatic._ask(folder,f"adapter-{attempt}","table-builder",agents.IMPLEMENTER,packet,_adapter,False)
 
 
 def _partition(rows, split):
@@ -176,7 +176,7 @@ def _transform(folder, cfg, lead, choice, source, path, inventory, stage):
     bit=cfg.get("protocol")=="one_bit"
     revision=None
     for attempt in range(1,4):
-        stage("PREPARING",f"Neon adapter {attempt}",source["id"])
+        stage("PREPARING",f"{agents.IMPLEMENTER.title()} adapter {attempt}",source["id"])
         spec=build(folder,cfg,lead,choice,source,inventory,attempt,revision)
         check(not spec.get("unusable"),"Infeasible archive: "+str(spec.get("unusable","")))
         failure=folder/f"repair-{attempt}.json"
@@ -527,7 +527,7 @@ def _schedule(root,cfg,once=False,retry=False,*,inflight=None):
 
 def run(root,*,live=False,allow_agy=False,once=False,retry=False):
     root=Path(root).resolve()
-    check(live and allow_agy, "Use --live --allow-agy for a mixed-provider branch pool")
+    check(live and (agents.GEMINI_PAUSED or allow_agy), "Use --live --allow-agy for a mixed-provider branch pool")
     check(not (root/"research/strategy/control.json").exists() or
           not read(root/"research/strategy/control.json")["enabled"],
           "Strategic review controls recruitment. Resume with pwo strategy --follow or explicitly release it.")

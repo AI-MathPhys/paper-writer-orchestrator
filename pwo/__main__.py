@@ -83,6 +83,10 @@ def main():
     parser = argparse.ArgumentParser(description="Run isolated, evidence-grounded writing cycles.")
     commands = parser.add_subparsers(required=True, dest="command")
     commands.add_parser("doctor")
+    providers = commands.add_parser("providers", help="Inspect or change providers for this checkout")
+    toggles = providers.add_mutually_exclusive_group()
+    toggles.add_argument("--pause-gemini", action="store_true")
+    toggles.add_argument("--resume-gemini", action="store_true")
     from . import branch_pool
     branch_pool.arguments(commands.add_parser("branches", help="Run or inspect parallel public-data studies"))
     strategy = commands.add_parser("strategy", help="Review the scientific case for further exploration")
@@ -238,6 +242,17 @@ def main():
     for command in (execute, explore, confirm):
         command.add_argument("--no-lean", action="store_true", help="Disable Lean for this mathematical physics invocation")
     args = parser.parse_args()
+    if args.command == "providers":
+        marker = agents.GEMINI_PAUSE
+        if args.pause_gemini:
+            marker.parent.mkdir(exist_ok=True)
+            marker.touch()
+        elif args.resume_gemini:
+            marker.unlink(missing_ok=True)
+        print("Codex + Claude" + (" (Gemini paused)" if marker.exists() else " + Gemini"))
+        if args.pause_gemini or args.resume_gemini:
+            print("Restart running controllers to apply the new assignments.")
+        return 0
     if args.command=="notes":
         from . import prior
         prior.search(args.root,args.query)
@@ -299,12 +314,13 @@ def main():
     if args.command == "doctor":
         from . import team
         for name, model in agents.MODELS.items():
-            print(name, *model)
+            if model[0] in agents.PROVIDERS:
+                print(name, *model)
         for role, model in team.ROUTES.items():
             print(role, " + ".join(model) if isinstance(model, tuple) else model)
         for binary in ["git", "pdflatex", "pdftoppm", "pdftotext"]:
             print(binary, "available" if shutil.which(binary) else "missing")
-        for name in ("codex", "claude", "agy"):
+        for name in agents.PROVIDERS:
             try:
                 print(name, auth(name))
             except (Stop, OSError, ValueError, subprocess.TimeoutExpired) as exc:

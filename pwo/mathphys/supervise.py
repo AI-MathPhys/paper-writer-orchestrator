@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import time
 
+from .. import agents
 from ..common import Stop, check, nonempty, read, strings, write
 from ..formal import fingerprint
 from . import run, selected, telemetry
@@ -93,7 +94,7 @@ def supervise(root,*,codex_only,allow_agy,stagnation=3,refresh=False):
     root = root.resolve()
     check(selected(root) and not read(root/"project.json").get("example"),"Select a real mathematical physics project")
     check(stagnation>=2,"Confirm stagnation across at least two attempts")
-    check(bool(codex_only)!=bool(allow_agy),"Choose --codex-only or --allow-agy")
+    check((codex_only and not allow_agy) or (not codex_only and (agents.GEMINI_PAUSED or allow_agy)),"Choose --codex-only or --allow-agy")
     check(read(root/"project.json").get("references"),"Register literature before unattended drafting")
     settings = dict(live=True,codex_only=codex_only,allow_agy=allow_agy)
     timeline = root/"work/monitor/history.json"
@@ -103,7 +104,7 @@ def supervise(root,*,codex_only,allow_agy,stagnation=3,refresh=False):
     attempts = 0
     while True:
         try:
-            result = run(root,"run",rounds=1,supervised=True,autonomous=True,refresh=refresh or allow_agy,**settings)
+            result = run(root,"run",rounds=1,supervised=True,autonomous=True,refresh=refresh or not codex_only,**settings)
             verdict = result["verdict"]
             print(result["cycle"],verdict,result["output"],flush=True)
             if verdict in ("READY_FOR_AUTHOR_REVIEW","AUTOMATED_REVIEW_COMPLETE","ADVISORY_ONLY"):
