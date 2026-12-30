@@ -9,6 +9,7 @@ from .engine import GUIDES
 from .research import RIGOROUS
 
 COMMANDS = paper.MATH | set(("mathfrak mathbf operatorname mathsf mathrm mathit mathscr "
+    "asymp sinh cosh tanh coth "
     "equiv sim simeq cong perp circ oplus otimes int iint oint nabla partial "
     "ldots cdots dots mapsto longrightarrow implies iff langle rangle lvert rvert lVert rVert "
     "det dim ker lim sup inf log sin cos tan deg max min limsup liminf Pr lceil rceil lfloor rfloor "

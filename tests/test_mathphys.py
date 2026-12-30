@@ -97,6 +97,12 @@ class Contracts(unittest.TestCase):
         with self.assertRaises(Stop):
             engine.packet_text("audit",task,codex_only=True)
 
+    def test_standard_asymptotics_and_hyperbolic_functions(self):
+        expr = r"x\asymp \cosh t + \sinh t + \tanh t + \coth t"
+        self.assertEqual(render.math_text(expr),expr)
+        with self.assertRaises(Stop):
+            render.math_text(expr+r"\input{x}")
+
     def test_geometric_figure(self):
         scene = example.answer("figure",dict(job={"section":2}))
         self.assertIn("controls", render.diagram(scene,1,str))
