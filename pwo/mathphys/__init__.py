@@ -139,6 +139,9 @@ def run(root, command="run", **opts):
         feedback = prior.get("tasks", [])
         history = prior.get("history", [])
         last = prior.get("synthesis")
+        if opts.get("supervised"):
+            from . import agenda
+            plan = agenda.initial(prior)
         if opts.get("supervised") and prior and prior["verdict"]=="REVISE":
             previous_article = (root/"cycles"/previous["cycle"]/"snapshot"/
                                 f"round-{previous['round']}"/"manuscript/article.json")
@@ -166,12 +169,14 @@ def run(root, command="run", **opts):
                 write(rnd / "graph.json", claims)
             else:
                 context = dict(packet, past_directions=history)
+                if opts.get("supervised"):
+                    context.update(focus=plan["active"], extension_used=bool(plan["completed"]))
+                    write(rnd/"incoming-agenda.json", plan)
                 last, claims = research.explore(session, context, rnd, last, feedback,
                     opts.get("experiments") or opts.get("autonomous"), mature and idx == 1 and not opts.get("supervised"))
                 if opts.get("supervised"):
-                    from .supervise import challenge
                     session.tracker.event("explored",ready=last["ready"])
-                    challenge(session,packet,last,feedback,history,rnd)
+                    plan = agenda.challenge(session,packet,last,feedback,history,rnd,plan)
                 history = (history + [dict(thesis=last["thesis"], selection=last["selection"],
                                            deferred=last["deferred"], next=last["next"])])[-24:]
             if auto:
@@ -229,6 +234,9 @@ def run(root, command="run", **opts):
         check(signature() == stamp, "Project inputs changed during the cycle")
         last_run = dict(cycle=code, signature=stamp, verdict=verdict, round=idx, history=history,
                         tasks=feedback, synthesis=last, mode=session.mode, formalization=config["formalization"])
+        if opts.get("supervised"):
+            last_run["agenda"] = plan
+            write(snap/"follow-ups.json", plan["follow_ups"])
         write(snap / "decision.json", last_run)
         folder.mkdir(parents=True)
         snap.rename(folder / "snapshot")

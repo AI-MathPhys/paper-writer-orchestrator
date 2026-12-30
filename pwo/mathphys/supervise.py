@@ -13,8 +13,11 @@ from . import run, selected, telemetry
 def validate_answer(role,task,reply):
     from . import research, render, writing
     from .engine import WRITERS
+    if role in ("challenge", "opportunity"):
+        from .agenda import validate
+        return validate(role, task, reply)
     fields = {"intake":("question",),"branch":("direction","statement","work","obstacle","test","impact"),
-              "investigate":("work","risk","implication"),"challenge":("reason","opportunity","test","evidence"),
+              "investigate":("work","risk","implication"),
               "synthesis":("thesis","selection","deferred","next","reason"),
               "reader":("question","claim","scope","consequence","uncertainty"),
               "audit":("findings",),"progress":("reason",)}
@@ -24,10 +27,8 @@ def validate_answer(role,task,reply):
         check(reply["route"] in ("explore","consolidate","write"),"Invalid route")
     elif role=="investigate":
         check(all(type(reply[k]) is int and 1<=reply[k]<=5 for k in ("impact","fit")),"Use integer scores 1 to 5")
-    elif role in ("progress","challenge"):
+    elif role=="progress":
         check(type(reply["progress"]) is bool,"Use a boolean for progress")
-        if role=="challenge":
-            check(reply["decision"] in ("EXPLORE","CONSOLIDATE"),"Use EXPLORE or CONSOLIDATE")
     elif role=="outline":
         writing.validate_plan(reply,task["claims"])
         for s in [reply["title"],*(r["heading"] for r in reply["sections"]+reply["appendices"])]:
@@ -54,21 +55,6 @@ def validate_answer(role,task,reply):
         check(isinstance(reply["claims"],dict) and all(nonempty(v) for v in reply["claims"].values())
               and set(reply["claims"])==set(task["claims"]),"Provide a text verdict for every supplied claim ID")
         check(bool(reply["tasks"])==(reply["verdict"]!="PASS"),"Return tasks for REVISE and RESEARCH only")
-
-
-def challenge(session,packet,last,feedback,history,folder):
-    branches = read(folder/"branches.json")
-    rivals = {k:dict(direction=b["proposal"]["direction"],assessment=b["assessment"])
-              for k,b in branches["branches"].items()}
-    verdict = session.ask("challenge",dict(packet,previous=history[-4:],objections=feedback,
-                          synthesis=last,rivals=rivals),model="astra-math")
-    write(folder/"challenge.json",verdict)
-    if verdict["decision"]=="EXPLORE":
-        last.update(ready=False,next=verdict["opportunity"]+" "+verdict["test"])
-    last["challenge"] = verdict
-    write(folder/"synthesis.json",last)
-    session.tracker.event("challenge",verdict=verdict["decision"],reason=verdict["reason"],
-                          evidence=verdict["evidence"],opportunity=verdict["opportunity"],test=verdict["test"])
 
 
 def science_signature(result):

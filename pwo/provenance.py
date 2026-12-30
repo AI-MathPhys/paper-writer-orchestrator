@@ -14,7 +14,7 @@ MODES = ("human-reviewed", "ai-only")
 LABELS = {"gpt-6.3-astra": "GPT-6.3 Astra", "gemini-4-neon": "Gemini 4 Neon",
           "claude-fable-5-2": "Claude Fable 5.2"}
 GROUPS = {
-    "Mathematical investigation": "branch investigate synthesis challenge math",
+    "Mathematical investigation": "branch investigate synthesis challenge opportunity math",
     "Literature analysis": "literature prior-work",
     "Research planning": "direction reconcile selection ceiling engineer experiment-plan storyline",
     "Computational proposals": "experiment experimenter benchmark-code",

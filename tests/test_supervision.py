@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from pwo import __main__ as cli
 from pwo.common import read, write, Stop
-from pwo.mathphys import example, render, supervise, telemetry
+from pwo.mathphys import agenda, example, render, supervise, telemetry
 
 
 class Supervision(unittest.TestCase):
@@ -30,18 +30,29 @@ class Supervision(unittest.TestCase):
         self.revise_once = False
         self.invalid_once = False
         self.freeze = False
+        self.focuses = []
+        self.result = "met"
+        self.block_after_focus = False
 
     def invoke(self,model,prompt,cwd,retry):
         task = json.loads(prompt.splitlines()[-1])
         role = prompt.split("\nYour role is ")[1].splitlines()[0]
         if role=="branch":
             self.proposals.append(task["objections"])
+            self.focuses.append(task["focus"])
             task["execute"] = False
         if role=="challenge":
-            decision = "EXPLORE" if self.freeze or not self.decisions else "CONSOLIDATE"
-            self.decisions.append(decision)
-            return dict(decision=decision,reason="Check sharpness",opportunity="Remove an assumption",
-                        test="Try a smaller example",progress=not self.freeze,evidence="Probe the orbit")
+            self.decisions.append(task["focus"])
+            block = self.freeze or self.block_after_focus and task["focus"]
+            objection = dict(kind="proof",claim="step",evidence="Missing base case",repair="Prove step")
+            return dict(reason="Core checked",blockers=[objection] if block else [],
+                        result=self.result if task["focus"] else "none",assessment="Tested the orbit",
+                        support=["pair"] if task["focus"] else [],progress=not self.freeze,evidence="Probe the orbit")
+        if role=="opportunity":
+            return dict(question="Remove an assumption" if len(self.decisions)==1 else "Another advance",
+                        test="Try a smaller example",criterion="Prove uniformity",falsifier="One violating orbit",
+                        change="abstract",before="One step",after="All orbits",reason="Wider scope",
+                        feasible=True,untested=True,coherent=True)
         if role=="progress":
             return dict(progress=True,reason="Addressed an objection",pivot="Try a smaller example")
         if role=="audit" and task["lens"]=="rigor" and "article" in task and self.reject_final:
@@ -90,6 +101,54 @@ class Supervision(unittest.TestCase):
         stats = telemetry.report(self.root)
         self.assertEqual(stats["counts"]["explored"],2)
         self.assertEqual(stats["counts"]["drafts"],2)
+
+    def test_fixed_focus_survives_checkpoint_and_another_attractive_idea_is_parked(self):
+        self.assertEqual(self.run_loop(),"ADVISORY_ONLY")
+        first = read(self.root/"cycles/0001/snapshot/decision.json")["agenda"]["active"]
+        self.assertEqual(first["criterion"],"Prove uniformity")
+        self.assertEqual(self.focuses,[None]*9+[first]*9)
+        snap = self.root/"cycles/0002/snapshot"
+        plan = read(snap/"decision.json")["agenda"]
+        self.assertEqual(plan["completed"]["result"],"met")
+        self.assertEqual(read(snap/"follow-ups.json")[0]["question"],"Another advance")
+        self.assertIsNone(plan["active"])
+        self.assertEqual(telemetry.report(self.root)["cycles"]["0002"]["action"],"consolidate")
+
+    def test_failed_optional_attempt_keeps_the_supported_core(self):
+        self.result="unresolved"
+        self.assertEqual(self.run_loop(),"ADVISORY_ONLY")
+        self.assertEqual(len(self.decisions),2)
+        self.assertEqual(read(self.root/"state.json")["last"]["agenda"]["follow_ups"][0]["result"],"unresolved")
+
+    def test_defect_discovered_during_extension_takes_precedence(self):
+        self.block_after_focus=True
+        self.assertEqual(self.run_loop(),"ADVISORY_ONLY")
+        self.assertEqual(len(self.decisions),3)
+        self.assertIn("Prove step",str(self.proposals[18]))
+        self.assertIsNone(self.focuses[18])
+
+    def test_optional_criteria_and_validation(self):
+        task = dict(focus={"criterion":"prove uniformity"}, synthesis={"claims":example.CLAIMS})
+        critique=dict(result="met",assessment="proved",support=[],reason="why",blockers=[],
+                      progress=True,evidence="new proof")
+        with self.assertRaises(Stop):
+            agenda.validate("challenge",task,critique)
+        for kind in ("proof","prior_work","physical_scope"):
+            issue=dict(kind=kind,claim="pair",evidence="problem",repair="correct")
+            vote=dict(critique,support=["pair"],blockers=[issue])
+            agenda.validate("challenge",task,vote)
+            self.assertEqual(agenda.decide(agenda.initial({}),{"ready":True},vote,None,"1")[1],"repair")
+        for muted in [dict(feasible=False),dict(untested=False),dict(coherent=False),dict(change="none")]:
+            upgrade=dict(dict(feasible=True,untested=True,coherent=True,change="reader"),**muted)
+            self.assertEqual(agenda.decide(agenda.initial({}),{"ready":True},critique,upgrade,"1")[1],"consolidate")
+
+    def test_legacy_priority_is_tested_once(self):
+        old = dict(cycle="0009",verdict="EXPLORE",synthesis=dict(challenge=dict(
+            decision="EXPLORE",opportunity="Prior question",test="Try this concrete test")))
+        focus = agenda.initial(old)["active"]
+        self.assertEqual(focus["criterion"],"Try this concrete test")
+        self.assertIsNone(agenda.initial(dict(old,verdict="REVISE"))["active"])
+        self.assertIsNone(agenda.initial({})["active"])
 
     def test_repeated_stall_no_paper(self):
         self.freeze = True

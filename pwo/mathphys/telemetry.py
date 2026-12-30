@@ -79,6 +79,8 @@ def report(root):
                 cycle["verdict"] = r["verdict"]
             if event=="explored":
                 cycle["exploration"] = True
+            if event=="challenge" and "action" in r:
+                cycle.update(action=r["action"], extension_result=r["result"], follow_ups=r["follow_ups"])
             if event=="draft":
                 cycle["draft"] = True
             if event in ("failure","finish"):
@@ -129,6 +131,12 @@ def report(root):
         lines.append(f"{code} | {bool(c.get('exploration'))} | {bool(c.get('draft'))} | {c['calls']} | "
                      f"{c['failed']} | {c['seconds']} | {c.get('verdict','pending')}")
     lines += ["","## Decisions",""]
+    for r in decisions:
+        if r["event"]=="challenge" and "action" in r:
+            lines.append(f"* {r['cycle']}.{r['round']} · {r['action']} · assigned test {r['result']} · "
+                         f"{r['follow_ups']} follow-ups")
+            if r.get("criterion") and r["action"]=="focus":
+                lines.append(f"  * Success requires {r['criterion']}")
     lines.extend(f"* {r['cycle']}.{r['round']} {r.get('verdict','')} {r.get('reason','')}" for r in decisions)
     lines += ["","## Agent contributions",""]
     for r in rows:
