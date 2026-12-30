@@ -23,6 +23,7 @@ DISCOVERY = ("source-search", "source-rank", "table-builder", "table-audit", "br
              "strategy-specialist", "strategy-vote", "strategy-theory")
 FOCUSED = (*AUTOMATIC, *PYTHON, *DISCOVERY, "research-continuation", "oral-opportunity", "prior-work", "study-correction", "research-plan", "research-review", "research-panel",
            "section", "reader", "alignment", "explorer", "story-pitch", "story-probe", "triage", "formalizer",
+           "math-statement", "math-reconstruction", "math-comparison",
            "figure-director", "figure-maker", "figure-reviewer", "experimenter", "experiment-plan",
            "risk", "math", "branch", "synthesis", "applications", "application-review",
            "questioner", "investigator", "benchmark-code", "confirmation-review", "intake", "polish",

@@ -91,6 +91,10 @@ def main():
     strategy.add_argument("--report",action="append",default=[],help="Additional scientific report relative to --paper-root")
     for flag in ("live","allow-agy","apply","follow","status","release","adopt"):
         strategy.add_argument("--"+flag, action="store_true")
+    proofs = commands.add_parser("verify-theory", help="Backfill or watch strategic mathematical verification")
+    proofs.add_argument("project", type=Path)
+    for flag in ("live", "allow-agy", "follow", "status"):
+        proofs.add_argument("--"+flag, action="store_true")
     collect = commands.add_parser("collect", help="Cache a catalogued public research dataset")
     collect.add_argument("root", type=Path)
     collect.add_argument("dataset")
@@ -232,6 +236,9 @@ def main():
         return branch_pool.command(args)
     if args.command == "strategy":
         from .strategy import command
+        return command(args)
+    if args.command == "verify-theory":
+        from .verification import command
         return command(args)
     if args.command == "collect":
         from . import datasets

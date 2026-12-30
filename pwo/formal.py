@@ -150,6 +150,23 @@ def coverage(items, cfg, tree, checked):
                 pending=[k for k, v in rows.items() if v["status"] not in ("verified", "notation")])
 
 
+def validate_proposal(reply):
+    """Check the format of inert suggestions, never proof validity."""
+    check(isinstance(reply, dict), "Expected a Lean proposal")
+    kind = reply.get("kind")
+    check(kind in {"proof", "partial", "blocked", "counterexample", "notation"} and
+          nonempty(reply.get("correspondence")) and nonempty(reply.get("remaining")) and
+          strings(reply.get("declarations")) and isinstance(reply.get("source"), str),
+          "Malformed Lean proposal")
+    if kind in ("proof", "partial", "counterexample"):
+        check(nonempty(reply["source"]) and reply["declarations"] and
+              all(NAME.fullmatch(x) for x in reply["declarations"]) and
+              not re.search(r"\b(sorry|admit|axiom|unsafe|native_decide)\b", reply["source"]),
+              "Incomplete or unsafe Lean proposal")
+    else:
+        check(not reply["source"] and not reply["declarations"], "Unexpected Lean proposal")
+
+
 def suggest(root, items, cfg, ledger, output, limit):
     check(type(limit) is int and limit >= 0, "Expected a nonnegative proposal limit")
     keys = sorted(ledger["pending"], key=lambda k: not items[k]["named"])
@@ -169,18 +186,7 @@ def suggest(root, items, cfg, ledger, output, limit):
             break
         calls += 1
         reply = agents.ask("formalizer", root, task, "fable")
-        kind = reply.get("kind")
-        check(kind in {"proof", "partial", "blocked", "counterexample", "notation"} and
-              nonempty(reply.get("correspondence")) and nonempty(reply.get("remaining")) and
-              strings(reply.get("declarations")) and isinstance(reply.get("source"), str),
-              "Malformed Lean proposal")
-        if kind in ("proof", "partial", "counterexample"):
-            check(nonempty(reply["source"]) and reply["declarations"] and
-                  all(NAME.fullmatch(x) for x in reply["declarations"]) and
-                  not re.search(r"\b(sorry|admit|axiom|unsafe|native_decide)\b", reply["source"]),
-                  "Incomplete or unsafe Lean proposal")
-        else:
-            check(not reply["source"] and not reply["declarations"], "Unexpected Lean proposal")
+        validate_proposal(reply)
         write(path, dict(target=key, statement_sha256=row["statement_sha256"], proposal=reply))
 
 

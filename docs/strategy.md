@@ -54,6 +54,23 @@ Long Neon requests use several messages in one CLI session. Each intermediate me
 * Twelve distinct mechanisms with no high-value insight in the latest six trigger a saturation warning. Repeated applications do not inflate the count. A later breakthrough can update a family's position. This warning has no automatic veto. A majority can find diminishing returns earlier with a scientific justification.
 * CONSOLIDATE requires two judges who individually find spotlight-level quality, coherence and diminishing returns, plus no remaining qualified investment. It ends discovery and hands the case to independent confirmation. It cannot certify submission readiness. WAIT protects pending work. REFRAME records insufficient support for either further investment or consolidation. Operational failure is recorded separately.
 
+## Verification during exploration
+
+Both `strategy --apply` and `strategy --follow` start two verification queues before starting the next study. A review without either flag is advisory. The worker picks up existing and newly committed DERIVED and REFUTED theory results, including work saved during handover. Experimental jobs and ballots can continue while verification runs. On exit the controller drains work already submitted. Each queue can handle five results concurrently. A separate lock in `research/verification` prevents duplicate watchers.
+
+```sh
+python -m pwo verify-theory PROJECT --status
+python -m pwo verify-theory PROJECT --live --allow-agy
+python -m pwo verify-theory PROJECT --live --allow-agy --follow
+```
+
+The second command backfills a stopped campaign. Use the last command to attach to a controller started before the automatic queues were available. It follows the strategy lock until the controller exits. A pause marker in `research/verification/PAUSE` stops intake without pausing experiments. Remove that marker and run the backfill command to resume. Interrupted calls can be retried with the same command. Successful receipts are reused.
+
+* Astra first extracts a self-contained problem statement. Neon receives only the model, assumptions and claim. Once the reconstruction is saved, Astra at extra high compares it with the author's argument, checks for drift in the statement and records discrepancies. A match is model evidence only.
+* Fable at high works separately from the proposed argument and the question. It targets Std and the paper's `lean/lean-toolchain` pin, defaulting to Lean 4.36.0. Inspect the generated source, statement correspondence and gaps in the `lean-*.json` receipt under `research/verification/<direction>/<revision>/`. Generated text stays inert. Review the module before integrating it in the paper's trusted Lean project. Only a local build, an axiom check and an independent statement review can establish coverage. Use the existing manuscript formalization workflow when the result enters the text.
+
+The next review reads completed reports alongside the original provisional result. No verification job changes an earlier claim, spends a discovery slot or counts as a new experiment. An updated question or proposed argument has a different revision. A change to a provider, prompt or compiler target invalidates affected cached calls.
+
 ## Inspect the evidence
 
 Read `research/strategy/report.md` and `latest.json` for the latest hearing, `progress.json` for execution, and `control.json` for the applied allocation. Each review directory retains its input, four briefs, three ballots and decision. Applied work also has a fixed allocation, per-job records and a separate `spinoffs.json` backlog at strategy level. Unfinished studies, unverified notes and failed program implementations cannot contribute completed evidence. A comparison shared across applications counts as a single study. Strategic review uses aggregate scientific evidence and can share that material with the configured signed-in providers. It leaves the paper and prior experiment checkpoints unchanged.

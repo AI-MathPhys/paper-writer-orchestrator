@@ -174,19 +174,28 @@ def _applications(root):
     return pilots,results
 
 
+def theory_record(file):
+    from . import team
+    study = _receipt(file)
+    author = _receipt(file.parent/"author.json")
+    check(all(author[k]==study[k] for k in ("impact","limitation")), "Changed proposed result")
+    audits = {}
+    for model in team.TRIO:
+        row = _receipt(file.parent/(model+".json"))
+        check(all(row[k]==v for k,v in study["assessments"][model].items()),"Changed mathematical audit")
+        audits[model]=row
+    return dict(status=study["outcome"],test=study["test"],proposal=author,audits=audits)
+
+
 def _theory(root):
+    from . import verification
     records = {}
     for file in sorted((root/"research/strategy/theory").glob("*/result.json")):
-        from . import team
-        study = _receipt(file)
-        author = _receipt(file.parent/"author.json")
-        check(all(author[k]==study[k] for k in ("impact","limitation")), "Changed proposed result")
-        audits = {}
-        for model in team.TRIO:
-            row = _receipt(file.parent/(model+".json"))
-            check(all(row[k]==v for k,v in study["assessments"][model].items()),"Changed mathematical audit")
-            audits[model]=row
-        records[file.parent.name]=dict(status=study["outcome"],test=study["test"],proposal=author,audits=audits)
+        name = file.parent.name
+        record = records[name] = theory_record(file)
+        checks = verification.findings(root, name, record)
+        if checks:
+            record["verification"] = checks
     return records
 
 

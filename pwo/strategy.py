@@ -6,7 +6,7 @@ import secrets
 import time
 
 from . import agents, automatic, branch_pool, continuation, domains, exploration, python_research as py
-from . import research, review_context, strategic_policy as policy, team
+from . import research, review_context, strategic_policy as policy, team, verification
 from .common import Stop, check, digest, nonempty, read, slug, write
 from .review_packet import ReviewSizeError
 
@@ -655,9 +655,10 @@ def command(args):
                 print(base/result["id"]/"report.md",flush=True)
                 return 0
         try:
-            if args.adopt:
-                _adopt(root)
-            _review(root,args.apply,args.follow)
+            with verification.running(root, enabled=args.apply or args.follow, attach=True):
+                if args.adopt:
+                    _adopt(root)
+                _review(root,args.apply,args.follow)
         except Exception as exc:
             _progress(root,"INTERRUPTED",reason=str(exc)[:350])
             raise
