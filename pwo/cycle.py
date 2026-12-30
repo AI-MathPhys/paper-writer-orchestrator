@@ -73,11 +73,13 @@ def report(decision):
     lines += ["", "## Open findings", ""]
     lines.extend(f"- {k} · {v}" for k, v in decision["open"].items())
     if decision.get("votes"):
+        panel = team.recorded_panel(next(iter(decision["votes"].values())))
         lines += ["", "## Independent recommendations", "",
-                  "| Review | " + " | ".join(m.title() for m in team.TRIO) + " |",
-                  "|---" * (1 + len(team.TRIO)) + "|"]
+                  "| Review | " + " | ".join(m.title() for m in panel) + " |",
+                  "|---" * (1 + len(panel)) + "|"]
         for role, votes in decision["votes"].items():
-            lines.append("| " + role + " | " + " | ".join(votes[m] for m in team.TRIO) + " |")
+            check(team.recorded_panel(votes) == panel, "Inconsistent review panels")
+            lines.append("| " + role + " | " + " | ".join(votes[m] for m in panel) + " |")
     if decision["editorial"]:
         lines += ["", "## Manuscript edits", ""]
         lines.extend(f"- {key}" for key in decision["editorial"])

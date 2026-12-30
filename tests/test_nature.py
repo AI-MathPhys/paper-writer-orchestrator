@@ -44,6 +44,21 @@ def votes(venue=NCS, **kwargs):
 
 
 class Decisions(unittest.TestCase):
+    def test_two_providers_cannot_count_as_three_to_lower_target(self):
+        class Panel:
+            mode = "mixed"
+            def ask(self, role, task, model):
+                if role == "selection":
+                    return votes(s.FLOOR, limit="FALSIFIED")[task["lens"]]
+                return dict(target=s.FLOOR, why="Restricted scope.", test="Check controls.")
+        first = s.decide(votes(), {}, {"f1a":1})
+        with tempfile.TemporaryDirectory() as tmp, patch.object(s.agents, "IMPLEMENTER", "astra"):
+            decision = s.evaluate(Panel(), {}, first, {"f1a":2}, Path(tmp))
+            self.assertEqual(decision["target"], NCS)
+            self.assertFalse(decision["ready"])
+            self.assertEqual(decision["review_models"],
+                             dict(editor="astra", specialist="astra", challenger="fable"))
+
     def test_results_are_independent_of_figure_count(self):
         outline = example.answer("outline",{})
         style.validate(outline,4)
@@ -173,7 +188,7 @@ Theory."""
                     return votes(s.FLOOR,limit="FALSIFIED")[task["lens"]]
                 assert role=="ceiling"
                 return dict(target=NCS,why="An untreated rival remains.",test="Match the controls.")
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, patch.object(s.agents, "IMPLEMENTER", "neon"):
             first = s.evaluate(Panel(),{}, {}, {"f1a":1}, Path(tmp))
             second = s.evaluate(Panel(),{}, first, {"f1a":2}, Path(tmp))
             for row in [first,second]:

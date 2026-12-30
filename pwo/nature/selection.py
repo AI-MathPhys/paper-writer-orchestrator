@@ -1,4 +1,5 @@
 """Persistent scientific ambition and independent journal-fit decisions."""
+from .. import agents
 from ..common import check, nonempty, strings, write
 from ..formal import fingerprint
 from ..mathphys.engine import parallel
@@ -53,7 +54,7 @@ def validate(vote, anchors):
 
 def decide(votes, previous, anchors, *, independent=True):
     """Compare against the highest live opportunity. Time, cost and effort have no vote."""
-    check(set(votes) == {"editor", "challenger", "specialist"}, "Need three independent venue assessments")
+    check(set(votes) == {"editor", "challenger", "specialist"}, "Need all three venue assessments")
     rows = [validate(votes[k], anchors) for k in ("editor", "challenger", "specialist")]
     old = previous.get("target")
     signatures = {k:fingerprint(v) for k,v in anchors.items()}
@@ -95,14 +96,21 @@ def decide(votes, previous, anchors, *, independent=True):
 
 
 def evaluate(session, packet, previous, anchors, folder):
+    models = {"editor":"astra", "challenger":"fable", "specialist":agents.IMPLEMENTER}
+    if session.mode == "codex-only":
+        models = dict.fromkeys(models, "astra")
     def assess(lens):
-        provider = {"editor":"astra", "challenger":"fable", "specialist":"neon"}[lens]
+        provider = models[lens]
         data = dict(packet, lens=lens, journals=VENUES, current_target=previous.get("target"),
                     original_case=previous.get("opportunity"),
                     eligible_anchors=sorted(anchors))
         return session.ask("selection", data, model=provider)
-    decision = decide(parallel(("editor","challenger","specialist"), assess), previous, anchors,
-                      independent=session.mode != "codex-only")
+    # Two perspectives from one provider cannot authorize lowering the target.
+    independent = len({agents.family(m) for m in models.values()}) == len(models)
+    decision = decide(parallel(models, assess), previous, anchors,
+                      independent=session.mode == "example" or independent)
+    if session.mode != "example":
+        decision["review_models"] = models
     old, target = previous.get("target"), decision["target"]
     if target != QUANTUM and (target == FLOOR or (old and level(target)<level(old))) and not any(
             v["quantum_heavy"] for v in decision["votes"].values()):
@@ -123,6 +131,8 @@ def evaluate(session, packet, previous, anchors, folder):
     write(folder / "selection.json", decision)
     lines = ["# " + decision["target"], "", decision["justification"], "",
              *["- " + g for g in decision["guards"]], ""]
+    if "review_models" in decision:
+        lines.extend(["Review assignments · " + ", ".join(f"{k} ({v})" for k,v in models.items()), ""])
     if "ceiling" in decision:
         lines.extend(["## Scientific ceiling", "", review["why"], "", review["test"], ""])
     for lens, row in decision["votes"].items():

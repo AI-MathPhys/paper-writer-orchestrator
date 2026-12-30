@@ -59,6 +59,21 @@ class Logins(unittest.TestCase):
 
 
 class Decisions(unittest.TestCase):
+    def test_saved_recommendations_keep_the_panel_that_cast_the_votes(self):
+        from pwo import cycle
+        record = dict(verdict="REVISE", reason="Check assumptions.", cycle="0001",
+                      mode="live", score=24, guards=[], tasks=[], open={}, editorial=[])
+        for original, current in ((team.FULL_PANEL, team.DUAL_PANEL),
+                                  (team.DUAL_PANEL, team.FULL_PANEL)):
+            with patch.object(team, "TRIO", current):
+                votes = dict(theory={k:"PASS" for k in original})
+                report = cycle.report(dict(record, votes=votes))
+                self.assertEqual("Neon" in report, "neon" in original)
+                self.assertEqual(report.count("PASS"), len(original))
+                votes["chair"] = dict.fromkeys(current, "ACCEPT")
+                with self.assertRaises(Stop):
+                    cycle.report(dict(record, votes=votes))
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
