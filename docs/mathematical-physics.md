@@ -40,6 +40,24 @@ For an existing manuscript, polish, finalize or run --review-only returns sectio
 
 For live citations, populate project.json references and references.lock.json using the existing bibliographic schema. The --refresh option queries the registered DOI or arXiv identifiers. The --discover option sends only an explicit public_query from project.json to Crossref and supplies leads. Metadata does not establish that a reference supports a claim. The scientific referee must check that separately.
 
+## Choosing when to write
+
+After a supervised round reopens research, a separate scope editor compares the original question with the claim graph, source coverage, reviewer objections and earlier decisions. It identifies one headline and the supporting results needed to establish it. The host follows both declared dependencies and explicit mathematical cross-references. The unselected claims stay in the research checkpoint.
+
+* **EXPLORE** protects an already assigned ambitious test. Otherwise the editor must name a concrete obstacle, a next test, what success would change and how to know when to stop. These go to the branches and synthesis. The editor distinguishes progress on the obstacle from extra results elsewhere.
+* **DRAFT** freezes the compact claim set and starts the manuscript. Section, figure and scientific reviews still run. Two further passes may repair those claims and the exposition. Any open issue after the second pass pauses work and preserves the latest PDF and reviews. Repeating the same compact command reuses saved drafts.
+* **PAUSE** identifies a missing input or an exhausted route when even a narrower paper would be unsupported. Two tests without progress on the core trigger a pause even if the agent keeps changing objections. Continued exploration on the basis of progress requires evidence from the preceding test. Two ordinary manuscript revisions with open edits also trigger a pause. The whole-run stagnation check remains in effect.
+
+Journal fit and scientific validity are separate. The editor retains the ambitious target while a consequential test remains. It can recommend a specialist journal when there is evidence for a narrower audience and a tested limitation to broader significance. The assessment records the audience, the evidence and what result could change the recommendation. The recommendation informs drafting while retaining the mathematical physics template. It does not change the configured venue, submit the article or relax review.
+
+To request a working draft immediately from the latest verified live checkpoint, use the original provider mode.
+
+~~~sh
+python -m pwo.mathphys.compact local/project --codex-only
+~~~
+
+An optional --context file supplies an attribution string, additional references keyed by citation ID and a required_citations list. This context goes to the writing and review agents. Keep it within the authorized provider scope. The compact draft lives under work/consolidation. Open latest.json for its directory. Read editor.md for the decision, selection.json for selected and archived claims, and each draft-N/decision.json for open issues. A compact draft is separate from the original tagged research snapshots. The Codex-only route can reach ADVISORY_ONLY. A paused draft has outstanding issues.
+
 ## Reading public sources
 
 For supervised CMP and ATMP projects, set `public_literature` to true in project.json before the first launch, or create `work/literature/links.json` containing an empty object in an existing workspace. The latter preserves the research checkpoint. Public arXiv identifiers go directly to arXiv. DOI lookups check OpenAlex and Semantic Scholar for open arXiv copies. The host sends only public identifiers to registries. No paper drafts or project search strings go to these services. No source text is executed. A dedicated Codex reader sees the public text and relevant private review context through the same authorized account as the supervisor.

@@ -428,7 +428,7 @@ def main():
                 verdict = supervise(path,codex_only=opts["codex_only"],allow_agy=opts["allow_agy"],
                                     refresh=opts["refresh"])
                 print(path.name,verdict,path/"work/monitor/status.md")
-                return verdict!="STALLED"
+                return verdict not in ("STALLED","PAUSED")
             from . import nature
             if nature.selected(path):
                 result = nature.run(path, args.command, **opts)

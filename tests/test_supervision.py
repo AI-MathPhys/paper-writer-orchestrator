@@ -47,7 +47,7 @@ class Supervision(unittest.TestCase):
                         advanced=not self.freeze,same_blocker=self.freeze,next_test="Iterate twice.",
                         gain="Uniform control.",stop_condition="Equality for all states.",journal="Quantum",
                         audience="Dynamics",fit_reason="Narrow scope.",higher_bar="A general theorem.",
-                        boundary_tested=False)
+                        advance_evidence="Established the second iterate.",boundary_tested=False)
         if role=="core-repair":
             return dict(response="Tightened hypotheses.",changes=[],unresolved=[])
         if self.persistent and role=="audit" and task["lens"]=="rigor" and "article" in task:
@@ -76,7 +76,7 @@ class Supervision(unittest.TestCase):
             self.reject_final = False
             return dict(verdict="RESEARCH",findings="Missing limit",tasks=["Check the limit"],
                         claims={k:"Check" for k in task["claims"]})
-        if role=="audit" and task["lens"]=="exposition" and self.revise_once:
+        if role=="audit" and task["lens"]=="exposition" and (self.revise_once or getattr(self,"repeat_edits",False)):
             self.revise_once = False
             return dict(verdict="REVISE",findings="Unclear",tasks=["Clarify the opening"],
                         claims={k:"Check" for k in task["claims"]})
@@ -127,6 +127,16 @@ class Supervision(unittest.TestCase):
         stats = telemetry.report(self.root)
         self.assertEqual(stats["counts"]["explored"],2)
         self.assertEqual(stats["counts"]["drafts"],2)
+        latest=read(self.root/"work/consolidation/latest.json")
+        self.assertTrue(latest["editor"]["assessment_only"])
+        self.assertTrue((Path(latest["result"]["path"])/"article.json").exists())
+
+    def test_repeated_manuscript_edits_stop_after_two_repairs(self):
+        self.repeat_edits=True
+        self.assertEqual(self.run_loop(),"PAUSED")
+        stats=telemetry.report(self.root)
+        self.assertEqual(stats["counts"]["drafts"],3)
+        self.assertEqual(stats["counts"]["explored"],2)
 
     def test_frozen_draft_pauses_after_two_repairs_and_resumes_without_extra_calls(self):
         self.assertEqual(self.run_loop(),"ADVISORY_ONLY")
@@ -151,7 +161,12 @@ class Supervision(unittest.TestCase):
         second=compact.decide(row,first,"CMP")
         third=compact.decide(row,second,"CMP")
         self.assertEqual(third["action"],"PAUSE")
-        self.assertEqual(third["recommended"],"Quantum")
+        unrelated=compact.decide(dict(row,same_blocker=False,blocker="Optional example"),first,"CMP")
+        drift=compact.decide(dict(row,same_blocker=False,blocker="Another lemma"),unrelated,"CMP")
+        self.assertEqual(drift["action"],"PAUSE")
+        self.assertEqual(drift["stalled_repairs"],0)
+        self.assertEqual(third["recommended"],"CMP")
+        self.assertEqual(compact.decide(dict(row,action="DRAFT"),None,"CMP")["recommended"],"Quantum")
         self.assertEqual(compact.decide(dict(row,action="DRAFT"),second,"CMP",focus=True)["action"],"EXPLORE")
         self.assertEqual(compact.decide(dict(row,advanced=True),second,"CMP")["stalled_repairs"],0)
         self.assertEqual(compact.decide(dict(row,boundary_tested=False),None,"CMP")["recommended"],"CMP")
@@ -213,9 +228,18 @@ class Supervision(unittest.TestCase):
 
     def test_repeated_stall_no_paper(self):
         self.freeze = True
-        self.assertEqual(self.run_loop(),"STALLED")
-        self.assertEqual(len(self.decisions),4)
+        self.assertEqual(self.run_loop(),"PAUSED")
+        self.assertEqual(len(self.decisions),3)
         self.assertFalse(list(self.root.glob("cycles/**/main.pdf")))
+
+    def test_editor_stops_expansion_after_assigned_test(self):
+        self.editor_action="DRAFT"
+        self.reject_final=True
+        self.assertEqual(self.run_loop(),"ADVISORY_ONLY")
+        self.assertEqual(len(self.decisions),2)
+        history=read(self.root/"work/consolidation/editor-history.json")
+        self.assertEqual([r["action"] for r in history],["EXPLORE","DRAFT"])
+        self.assertEqual(history[1]["selected"],["step","pair"])
 
     def test_progress_resets_stagnation(self):
         history = [dict(progress=b) for b in [False,False,True,False,False]]

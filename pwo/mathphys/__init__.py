@@ -151,6 +151,15 @@ def run(root, command="run", **opts):
             if previous_article.is_file():
                 packet["prior_draft_for_revision"] = read(previous_article)
         if opts.get("supervised") and prior:
+            editorial = root/"work/consolidation/editor-history.json"
+            decisions = read(editorial) if editorial.exists() else []
+            if decisions and not plan["active"]:
+                editor = decisions[-1]
+                if (editor["cycle"]==prior["cycle"] and editor["signature"]==stamp
+                        and editor["action"]=="EXPLORE"):
+                    packet["editor_test"] = {k:editor[k] for k in
+                                             ("blocker","next_test","gain","stop_condition")}
+                    write(snap/"editor-test.json",packet["editor_test"])
             log = root/"work/monitor/history.json"
             attempts = read(log) if log.exists() else []
             if attempts and not attempts[-1]["progress"] and attempts[-1]["cycle"]==prior["cycle"]:

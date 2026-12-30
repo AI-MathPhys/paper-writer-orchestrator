@@ -4,7 +4,7 @@ import copy
 import re
 from pathlib import Path
 
-from .. import cycle
+from .. import cycle, provenance
 from ..common import Stop, check, git, manifest, nonempty, read, strings, write
 from ..formal import fingerprint
 from . import engine, render, research, telemetry, writing
@@ -38,25 +38,36 @@ def validate_editor(answer, task):
     if task["draft_now"] or answer["action"]=="DRAFT":
         check(answer["action"]=="DRAFT" and any(task["index"][k]["kind"] in research.RIGOROUS for k in ids),
               "Select a supported working draft with at least one proved result")
-    if answer["action"]=="PAUSE":
+    if answer["action"]!="DRAFT":
         check(nonempty(answer["blocker"]), "Explain what prevents a draft")
+    if answer["action"]=="EXPLORE" and task.get("previous") and answer["advanced"]:
+        check(nonempty(answer.get("advance_evidence")), "Name the result of the previous test and how it advanced the core")
+    if answer["boundary_tested"] and answer["journal"]!=task["target"]:
+        check(nonempty(answer.get("boundary_evidence")),"Identify the test and its actual result before changing venues")
 
 
 def decide(answer, previous, target, *, draft_now=False, focus=False):
     """Any change of journal is advisory and leaves scientific review intact."""
     result = dict(answer)
     result["target"] = target
-    result["recommended"] = (answer["journal"] if answer["boundary_tested"] else target)
+    result["recommended"] = (answer["journal"] if answer["boundary_tested"] and
+                             result["action"]=="DRAFT" and not focus else target)
     result["stalled_repairs"] = 0
+    result["unproductive_rounds"] = 0
     if draft_now:
         result["action"]="DRAFT"
     elif focus:
         result["action"]="EXPLORE"
         result["guard"]="Complete the recorded high-impact test before selecting a draft."
-    elif previous and previous.get("blocker") and answer["same_blocker"] and not answer["advanced"]:
+    elif (previous and previous.get("blocker") and answer["blocker"] and not answer["advanced"]
+          and (answer["same_blocker"] or answer["blocker"].strip().casefold()==previous["blocker"].strip().casefold())):
         result["stalled_repairs"] = previous["stalled_repairs"]+1
         if result["stalled_repairs"]>=REPAIRS and result["action"]!="DRAFT":
             result.update(action="PAUSE",guard="Two attempts left the same core objection unresolved.")
+    if previous and not focus and result["action"]=="EXPLORE" and not answer["advanced"]:
+        result["unproductive_rounds"]=previous.get("unproductive_rounds",0)+1
+        if result["unproductive_rounds"]>=REPAIRS:
+            result.update(action="PAUSE",guard="Two tests failed to advance the central question despite changing objections.")
     return result
 
 
@@ -116,10 +127,16 @@ def assess(session, snap, last, prior, draft_now=False, context=None):
     index = {k:dict(kind=c["kind"], statement=c["statement"], size=len(closure(graph,[k])))
              for k,c in graph.items()}
     first = session.root/"cycles/0001/snapshot/intake.json"
-    task = dict(index=index, original=read(first if first.exists() else snap/"intake.json")["question"],
+    same = first.is_file() and read(first.parent/"decision.json")["signature"]==last["signature"]
+    task = dict(index=index, original=read(first if same else snap/"intake.json")["question"],
                 target=session.cfg["venue"], selection=synth["selection"], objections=last["tasks"],
                 challenge=synth.get("challenge"), previous=prior[-3:], draft_now=draft_now,
                 inherited=(context or {}).get("attribution",""))
+    packet=read(snap/"sources.json")
+    task.update(source_status={k:dict(status=v["status"],limits=[r["limits"] for r in v.get("readings",[])])
+                               for k,v in packet.get("source_reviews",{}).items()},
+                completed_test=last.get("agenda",{}).get("completed"),
+                last_decision=last["verdict"],current_evidence=synth["reason"])
     reply = ask_checked(session,"scope-editor",task,lambda row:validate_editor(row,task),"astra")
     verdict=decide(reply,prior[-1] if prior else None,task["target"],draft_now=draft_now,
                    focus=bool(last.get("agenda",{}).get("active")))
@@ -162,7 +179,13 @@ def draft(session,snap,last,decision,directory,context):
     raw={c["id"]:c for c in last["synthesis"]["claims"] if c["id"] in selected}
     check(set(raw)==selected and selected, "Empty or unknown core")
     packet.update(attribution=context.get("attribution",""), scope=decision["thesis"],
-                  audience=decision["audience"])
+                  audience=decision["audience"], recommended_journal=decision["recommended"])
+    if decision.get("blocker"):
+        packet["editor_objection"]=decision["blocker"]
+    pub=session.cfg.get("publication",{})
+    auto=provenance.enabled(pub)
+    if auto:
+        session.contributions.extend(provenance.carried(session.root,last))
     base=session.work
     prev=None
     issues=[]
@@ -177,13 +200,16 @@ def draft(session,snap,last,decision,directory,context):
             if saved["verdict"]!="REPAIR":
                 return saved
             raw,issues=saved["claims"],saved["issues"]
+            if auto:
+                session.contributions.extend(read(folder/"contributions.json"))
             prev=folder/"manuscript"
             continue
         out=folder/"manuscript"
         unresolved=[]
         if attempt:
             article=read(prev/"article.json")
-            work=dict(packet,claims=raw,article=article,objections=issues)
+            work=dict({k:v for k,v in packet.items() if k!="prior_draft_for_revision"},
+                      claims=raw,article=article,objections=issues)
             patch=ask_checked(session,"core-repair",work,lambda row:corrected(raw,row,refs),"astra-math")
             raw=corrected(raw,patch,refs)
             unresolved=patch["unresolved"]
@@ -201,6 +227,14 @@ def draft(session,snap,last,decision,directory,context):
         review_packet={k:v for k,v in packet.items() if k not in ("prior_draft_for_revision","repair_response")}
         reports=research.audit(session,review_packet,graph,out,article)
         issues=list(dict.fromkeys([*unresolved,*edits,*(t for r in reports.values() for t in r["tasks"])]))
+        if auto:
+            record=provenance.build(pub,article["title"],session.contributions,profile=session.cfg["venue"],
+                mode=session.mode,cycle="C"+last["cycle"],round_id=attempt,reports=reports,tasks=issues,
+                coverage=provenance.lean_record(folder/"lean/coverage.json"),source=out/"article.json")
+            render.compile_paper(out/"paper",dict(article,publication=pub,provenance=record,
+                                  byline=session.cfg.get("byline",{})),graph,refs)
+            provenance.save(out,record,reports)
+            write(folder/"contributions.json",session.contributions)
         cited=read(out/"paper/citations.json")
         if not cited:
             issues.append("Cite the relevant verified literature.")
@@ -211,6 +245,10 @@ def draft(session,snap,last,decision,directory,context):
         if overfull:
             issues.append("Fix overflowing material. "+" ".join(overfull)[:1100])
         verdict=disposition(issues,attempt,session.mode=="codex-only")
+        if auto:
+            if verdict=="READY_FOR_AUTHOR_REVIEW":
+                verdict="AUTOMATED_REVIEW_COMPLETE"
+            provenance.decision(out,verdict,issues)
         saved=dict(verdict=verdict,repairs=attempt,claims=raw,issues=issues,
                    path=str(out),hashes=manifest(out),journal=decision["recommended"])
         write(done,saved)
@@ -221,7 +259,7 @@ def draft(session,snap,last,decision,directory,context):
         prev=out
 
 
-def run(root,settings,*,draft_now=False,context=None):
+def run(root,settings,*,draft_now=False,context=None,fit_only=False):
     root=Path(root).resolve()
     context=context or {}
     with cycle.lock(root):
@@ -232,7 +270,7 @@ def run(root,settings,*,draft_now=False,context=None):
         check(last["mode"]==("codex-only" if settings["codex_only"] else "mixed"),"Preserve the provider profile")
         area=root/"work/consolidation"
         directory=area/number
-        key=fingerprint([last["signature"],settings["codex_only"],context,draft_now])
+        key=fingerprint([last["signature"],settings["codex_only"],context,draft_now,fit_only])
         directory=directory/key[:16]
         session=JournalSession(root,cfg,directory,**settings)
         session.tracker=telemetry.Tracker(root,"C"+number)
@@ -242,15 +280,31 @@ def run(root,settings,*,draft_now=False,context=None):
         selection=directory/"selection.json"
         if selection.exists():
             verdict=read(selection)
+            check(verdict["signature"]==last["signature"] and verdict["cycle"]==number,
+                  "Mismatched editorial selection")
         else:
-            verdict=assess(session,snap,last,prior,draft_now,context)
+            verdict=assess(session,snap,last,prior,draft_now or fit_only,context)
+            if fit_only:
+                verdict["assessment_only"]=True
             verdict["signature"]=last["signature"]
             write(selection,verdict)
         write(index,[r for r in history if r["cycle"]!=number]+[verdict])
+        write(directory/"editor.md","\n\n".join([
+            "# Journal assessment · "+verdict["action"],verdict["thesis"],
+            "## Recommended venue · "+verdict["recommended"],verdict["fit_reason"],
+            "## What could change the recommendation",verdict["higher_bar"],
+            verdict.get("boundary_evidence",""),"## Scope",verdict["rationale"],verdict.get("advance_evidence",""),
+            "## Separate work",verdict["archived"],"## Open issue",
+            verdict["blocker"] or "None identified by the editor.",
+            "## Next test",verdict["next_test"],verdict["gain"],verdict["stop_condition"],
+            verdict.get("guard","")])+"\n")
         write(area/"latest.json",dict(path=str(directory),editor=verdict))
         session.tracker.event("editor",verdict=verdict["action"],reason=verdict["rationale"],
                               journal=verdict["recommended"],selected=verdict["selected"])
-        if verdict["action"]=="DRAFT":
+        if fit_only:
+            result=dict(verdict=last["verdict"],path=str(snap/f"round-{last['round']}"/"manuscript"),
+                        journal=verdict["recommended"])
+        elif verdict["action"]=="DRAFT":
             result=draft(session,snap,last,verdict,directory,context)
         else:
             result=dict(verdict="PAUSED" if verdict["action"]=="PAUSE" else "EXPLORE",
@@ -259,7 +313,7 @@ def run(root,settings,*,draft_now=False,context=None):
         if result["verdict"]!="EXPLORE":
             session.tracker.event("end",verdict=result["verdict"],reason=result["path"])
         telemetry.report(root)
-        return result
+        return dict(result,editor=verdict)
 
 
 if __name__=="__main__":

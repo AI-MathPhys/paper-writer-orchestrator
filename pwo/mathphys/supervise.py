@@ -102,6 +102,7 @@ def stalled(history,limit):
 
 
 def supervise(root,*,codex_only,allow_agy,stagnation=3,refresh=False):
+    from . import compact
     root = root.resolve()
     check(selected(root) and not read(root/"project.json").get("example"),"Select a real mathematical physics project")
     check(stagnation>=2,"Confirm stagnation across at least two attempts")
@@ -113,23 +114,43 @@ def supervise(root,*,codex_only,allow_agy,stagnation=3,refresh=False):
     tracker = telemetry.Tracker(root,"supervisor")
     tracker.event("launch")
     attempts = 0
+    # A transport retry or restart must resume the same editorial checkpoint.
+    pending = root/"work/monitor/pending-editor.json"
     while True:
         try:
+            if pending.is_file():
+                job=read(pending)
+                check(read(root/"state.json")["last"]["cycle"]==job["cycle"],"Stale editorial checkpoint")
+                review=compact.run(root,settings,fit_only=job["fit_only"])
+                pending.unlink()
+                if review["verdict"]!="EXPLORE":
+                    print("Journal assessment",review["editor"]["recommended"],review["path"],flush=True)
+                    tracker.event("end",verdict=review["verdict"],reason=review["path"])
+                    telemetry.report(root)
+                    return review["verdict"]
+                attempts=0
             result = run(root,"run",rounds=1,supervised=True,autonomous=True,refresh=refresh or not codex_only,**settings)
             verdict = result["verdict"]
             print(result["cycle"],verdict,result["output"],flush=True)
             if verdict in ("READY_FOR_AUTHOR_REVIEW","AUTOMATED_REVIEW_COMPLETE","ADVISORY_ONLY"):
-                tracker.event("end",verdict=verdict,reason=result["output"])
-                telemetry.report(root)
-                return verdict
+                write(pending,dict(cycle=result["cycle"],fit_only=True))
+                continue
             row = assess(root,result,history,settings)
             history.append(row)
             write(timeline,history)
             tracker.event("progress",verdict=verdict,reason=row["reason"],progress=row["progress"])
+            if verdict=="REVISE" and len(history)>compact.REPAIRS and all(
+                    item["verdict"]=="REVISE" and int(item["cycle"])==int(result["cycle"])-offset
+                    for offset,item in enumerate(reversed(history[-(compact.REPAIRS+1):]))):
+                tracker.event("end",verdict="PAUSED",reason="Two manuscript revisions still require edits. "+result["output"])
+                telemetry.report(root)
+                return "PAUSED"
             if stalled(history,stagnation):
                 tracker.event("end",verdict="STALLED",reason=row["reason"])
                 telemetry.report(root)
                 return "STALLED"
+            if verdict=="EXPLORE":
+                write(pending,dict(cycle=result["cycle"],fit_only=False))
             telemetry.report(root)
             attempts = 0
         except (Stop,OSError,ValueError,KeyError,TypeError,subprocess.TimeoutExpired) as exc:

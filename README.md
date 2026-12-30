@@ -8,7 +8,7 @@
 
 All three tracks support [prior research at intake](docs/prior-work.md). Supply `--idea` and `--instructions` alongside repeatable `--notes` files or directories. For renewal geometry use `--grand-tensor FILE` to pin an edition or `--renewal-geometry` to select the configured monograph. The first live reviewer distinguishes inherited results, consolidation tasks and open research before routing the paper.
 
-For a live mathematical physics project, [supervised exploration](docs/mathematical-physics.md#supervised-exploration) adds an independent scientific challenge before writing, automatic continuation through revisions, stagnation detection and per-agent timing reports.
+For a live mathematical physics project, [supervised exploration](docs/mathematical-physics.md#supervised-exploration) adds an independent scientific challenge, stagnation detection and per-agent timing reports. A [scope editor](docs/mathematical-physics.md#choosing-when-to-write) decides whether to pursue a specific test, draft a compact paper or pause on a persistent obstacle. It assesses journal fit separately. Compact drafts have two focused repair passes. [Public-source reading](docs/mathematical-physics.md#reading-public-sources) supplies page-linked evidence for theorem comparisons.
 
 The [Nature Portfolio workflow](docs/nature-portfolio.md) selects a journal, challenges the scientific ceiling, and plans four to six multirow figures. It protects ambitious targets across cycles and routes quantum-heavy contributions to npj Quantum Information.
 

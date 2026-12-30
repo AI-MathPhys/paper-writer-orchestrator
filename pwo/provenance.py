@@ -14,9 +14,9 @@ MODES = ("human-reviewed", "ai-only")
 LABELS = {"gpt-6.3-astra": "GPT-6.3 Astra", "gemini-4-neon": "Gemini 4 Neon",
           "claude-opus-5-6": "Claude Opus 5.6", "claude-fable-5-2": "Claude Fable 5.2"}
 GROUPS = {
-    "Mathematical investigation": "branch investigate synthesis challenge opportunity math",
-    "Literature analysis": "literature prior-work",
-    "Research planning": "direction reconcile selection ceiling engineer experiment-plan storyline",
+    "Mathematical investigation": "branch investigate synthesis challenge opportunity math core-repair",
+    "Literature analysis": "literature prior-work source-scout source-reader",
+    "Research planning": "direction reconcile selection ceiling engineer experiment-plan storyline scope-editor",
     "Computational proposals": "experiment experimenter benchmark-code",
     "Manuscript preparation": "outline introduction mathematics conclusion abstract appendix write writer polish layout-writer",
     "Figure preparation": "director figure figure-director figure-maker display-director display-maker",

@@ -102,7 +102,7 @@ def report(root):
             group["seconds"] += r.get("seconds",0)
             if r.get("outcome"):
                 group[r["outcome"]] += 1
-        if event in ("challenge","decision","progress","end"):
+        if event in ("challenge","decision","progress","editor","end"):
             decisions.append(r)
         if event in ("failure","blocked","diagnostic-failure","invalid"):
             problems.append(r)
@@ -132,6 +132,8 @@ def report(root):
                      f"{c['failed']} | {c['seconds']} | {c.get('verdict','pending')}")
     lines += ["","## Decisions",""]
     for r in decisions:
+        if r["event"]=="editor":
+            lines.append(f"* {r['cycle']} · {r['journal']} · {len(r['selected'])} selected items")
         if r["event"]=="challenge" and "action" in r:
             lines.append(f"* {r['cycle']}.{r['round']} · {r['action']} · assigned test {r['result']} · "
                          f"{r['follow_ups']} follow-ups")
