@@ -78,7 +78,8 @@ def resolve_candidate(row):
     title = " ".join(m["citation_title"][0].split())
     check(SequenceMatcher(None,normalized(title),normalized(row["title"])).ratio()>=.93,
           "Proposed title differs from arXiv")
-    return dict(id="arxiv:"+code,title=title,authors=m["citation_author"],
+    authors = [" ".join(reversed(name.split(", ",1))) for name in m["citation_author"]]
+    return dict(id="arxiv:"+code,title=title,authors=authors,
                 year=int(m["citation_date"][0][:4]),venue="arXiv")
 
 

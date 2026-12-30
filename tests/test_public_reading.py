@@ -87,3 +87,17 @@ class PublicReading(unittest.TestCase):
         self.assertEqual(json.loads(engine.packet_text("synthesis",data,codex_only=True)),data)
         with self.assertRaises(Stop):
             engine.packet_text("synthesis",dict(data,claims="a"*245000),codex_only=True)
+
+    def test_scout_needs_a_matching_public_record_and_page_evidence(self):
+        write(self.base/"work/literature/links.json",{"_discover":True})
+        title = "Evidence for quantum storage"
+        meta = dict(arxiv_id="1101.0001", title=title, author="Surname, Firstname", date="2011/01/01")
+        html = "".join(f'<meta name="citation_{k}" content="{v}">' for k,v in meta.items())
+        self.session.ask.side_effect = [dict(papers=[dict(arxiv="1101.0001",title=title)]), ANSWER]
+        record = dict(edition="arXiv 1101.0001",url="https://arxiv.org/pdf/1101.0001",sha256="fixture")
+        with patch.object(lit,"fetch",return_value=html.encode()), \
+             patch.object(lit,"acquire",side_effect=[OSError(),(record,PAGES)]):
+            lit.attach(self.session,self.packet,[],self.base)
+        key, = set(self.packet["references"])-{"ref"}
+        self.assertEqual(self.packet["references"][key]["authors"],["Firstname Surname"])
+        self.assertEqual(self.packet["source_reviews"][key]["status"],"read")
