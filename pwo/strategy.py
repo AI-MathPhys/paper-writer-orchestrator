@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import json
+import secrets
 import time
 
 from . import agents, automatic, branch_pool, continuation, domains, exploration, python_research as py
@@ -230,7 +231,13 @@ def assess(root, packet):
     automatic._frozen(folder/"input.json",packet)
     def brief(role):
         print(f"[strategy] {role} · {policy.ROLES[role]}",flush=True)
-        return _ask(folder,role,"strategy-specialist",policy.ROLES[role],dict(packet,role=role),
+        request = dict(packet,role=role)
+        if role=="coherence":
+            request["required_placements"] = dict.fromkeys(packet["leads"],"Replace with a scope and reason object")
+            request["output_constraint"] = ("Return placements with EXACTLY the keys of required_placements, "
+                "including NEEDS_DATA and INTERRUPTED. Do not include primary directions from pending, "
+                "new bets, history or completed evidence in placements. No other keys in placements.")
+        return _ask(folder,role,"strategy-specialist",policy.ROLES[role],request,
                     lambda r: policy.specialist(r,role,packet))
     with ThreadPoolExecutor(max_workers=4) as workers:
         briefs = dict(zip(policy.ROLES,workers.map(brief,policy.ROLES)))
@@ -259,7 +266,18 @@ def assess(root, packet):
 
 def _theory(root, result, bet):
     folder = root/BASE/"theory"/slug(bet["direction"])
-    packet = dict(charter=result["charter"], test=bet, role="author")
+    packet = dict(charter=result["charter"], test=bet, role="author",
+                  objections=[r["risk"] for r in result["votes"].values()])
+    if research._imported(root):
+        # Only the already reviewed mathematical text. Never send the raw archive.
+        snap = root.parent/"snapshot"
+        article = (snap/"paper/main.tex").read_text(encoding="utf-8")
+        body = article.partition(r"\section{Methods}")[2].partition(r"\section{Experiments}")[0]
+        if body:
+            packet["methods"] = body[:22000]
+        appendix = snap/"proofs/appendix.tex"
+        if appendix.is_file() and appendix.resolve()==appendix:
+            packet["proofs"] = appendix.read_text(encoding="utf-8")[:25000]
     def validate(r):
         check(r.get("status") in ("DERIVED","REFUTED","OPEN") and
               all(nonempty(r.get(k)) for k in ("argument","limitation","impact")), "Incomplete mathematical analysis")
@@ -316,12 +334,20 @@ def _busy(root):
     return any(p.exists() for p in (root/".running",root/"research/branches/.running"))
 
 
-def _allocate(root, result):
+def _independent_work(result):
+    return result["action"]=="EXPLORE" and bool(result["funded"]) and all(
+        result["candidates"][k]["application"]=="theory" for k in result["funded"])
+
+
+def _allocate(root, result, *, concurrent=False):
     """Commit the chosen directions once. Failed launches also consume a final-challenge slot."""
     base = root/BASE
     folder = base/result["id"]
-    check(result==read(folder/"decision.json") and not _busy(root), "Finish active studies before applying a review")
-    check(not result["pending"] and result["action"]!="WAIT", "Outstanding results prevent allocation")
+    independent = concurrent and _independent_work(result)
+    check(result==read(folder/"decision.json") and (independent or not _busy(root)),
+          "Finish active studies before applying a review")
+    check(independent or (not result["pending"] and result["action"]!="WAIT"),
+          "Outstanding results prevent allocation")
     bets = [result["candidates"][k] for k in result["funded"]]
     committed = result["committed"]+[_direction(b) for b in bets]
     challenge = dict(result["challenge"])
@@ -337,10 +363,11 @@ def _allocate(root, result):
     return allocation
 
 
-def _execute(root, allocation):
+def _execute(root, allocation, *, concurrent=False):
     folder = root/BASE/allocation["id"]
     bets = [allocation["candidates"][k] for k in allocation["funded"]]
-    check(allocation["action"]=="EXPLORE" and bets and not _busy(root), "No executable strategic wave")
+    check(allocation["action"]=="EXPLORE" and bets and
+          (not _busy(root) or (concurrent and _independent_work(allocation))), "No executable strategic wave")
     public = [b for b in bets if b["application"]=="public"]
     base = root/"research/branches"
     _progress(root,"RUNNING",decision=allocation["id"],directions=[b["direction"] for b in bets])
@@ -430,6 +457,44 @@ def _review(root, apply, follow):
             return
 
 
+def _adopt(root):
+    """Own a drain marker, leaving all previous checkpoints and jobs intact."""
+    base = root/BASE
+    marker = root/"research/PAUSE"
+    lease = base/"drain.json"
+    if lease.exists():
+        token = read(lease)["token"]
+        check(nonempty(token) and marker.is_file() and marker.read_text()==token, "Pause changed during handover")
+    else:
+        check(not marker.exists(), "Another pause is already in effect")
+        token = secrets.token_hex(24)
+        with marker.open("x") as stream:
+            stream.write(token)
+        write(lease,dict(token=token))
+    if _busy(root) and not (base/"control.json").exists() and (base/"latest.json").exists():
+        review = read(base/"latest.json")
+        folder = base/slug(review["id"])
+        if _independent_work(review) and not (root/"research/branches/PAUSE").exists():
+            current = snapshot(root)
+            pinned = read(folder/"input.json")
+            # Workers can advance from coding to audit during a hearing.
+            # Never disregard a new result, direction, charter or evidence change.
+            for packet in (current, pinned):
+                for key,lead in packet["leads"].items():
+                    if key in packet["pending"]:
+                        lead.pop("phase",None)
+            if current==pinned and marker.read_text()==token:
+                allocation = _allocate(root,review,concurrent=True)
+                _execute(root,allocation,concurrent=True)
+    while _busy(root):
+        check(marker.read_text()==token, "Pause ownership changed")
+        _progress(root,"DRAINING",reason="Waiting for earlier experiments before reassessment.")
+        time.sleep(10)
+    check(marker.read_text()==token, "Pause ownership changed")
+    marker.unlink()
+    lease.unlink()
+
+
 def command(args):
     root = args.project.resolve()
     base = root/BASE
@@ -438,6 +503,7 @@ def command(args):
         print(json.dumps(read(base/"progress.json"),indent=2))
         return 0
     check(args.release or (args.live and args.allow_agy), "Strategy requires --live --allow-agy")
+    check(not args.adopt or (args.follow and not args.release), "Use --adopt with --follow")
     base.mkdir(parents=True,exist_ok=True)
     with research.exclusive(base):
         if args.release:
@@ -449,6 +515,8 @@ def command(args):
         for model in team.TRIO:
             agents.auth(model)
         try:
+            if args.adopt:
+                _adopt(root)
             _review(root,args.apply,args.follow)
         except Exception as exc:
             _progress(root,"INTERRUPTED",reason=str(exc)[:350])

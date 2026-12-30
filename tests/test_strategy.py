@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -171,3 +170,42 @@ class StrategyTests(TestCase):
                 s._review(self.root,True,False)
                 snap.assert_not_called()
             (self.root/name).unlink()
+
+    def test_adoption_never_clears_a_user_pause(self):
+        marker = self.root/"research/PAUSE"
+        write(marker,"manual pause")
+        with self.assertRaises(Stop):
+            s._adopt(self.root)
+        self.assertEqual(marker.read_text(),"manual pause")
+
+    def test_parallel_handover_only_for_approved_theory(self):
+        for route in ("primary","public","theory"):
+            result = dict(funded=["a"],action="EXPLORE", candidates={"a":bet(app=route)})
+            self.assertEqual(s._independent_work(result),route=="theory")
+        task = packet()
+        task["pending"] = ["still_running"]
+        def ask(role,folder,ctx,model,retry):
+            if "role" in ctx:
+                row = advisor(ctx["role"])
+                if row["bets"]:
+                    row["bets"][0]["application"]="theory"
+                return row
+            return vote(fund=["ambition_1"])
+        with patch.object(s.agents,"ask",side_effect=ask):
+            decision=s.assess(self.root,task)
+        with self.assertRaises(Stop):
+            s._allocate(self.root,decision)
+        with patch.object(s,"snapshot",return_value=task),patch.object(s,"_busy",side_effect=[True,True,False]), \
+                patch.object(s,"_theory") as author:
+            s._adopt(self.root)
+            author.assert_called_once()
+        self.assertFalse((self.root/"research/PAUSE").exists())
+        self.assertEqual(s._history(self.root)["committed"][0]["direction"], "experiment")
+
+    def test_change_during_review_cannot_authorize_work(self):
+        task = packet()
+        with patch.object(s,"snapshot",side_effect=[task,dict(task, new_evidence=["py2"])]), \
+                patch.object(s,"assess",return_value={"action":"EXPLORE"}),patch.object(s,"_allocate") as launch:
+            s._review(self.root, True,False)
+        launch.assert_not_called()
+        self.assertEqual(read(self.root/s.BASE/"progress.json")["phase"],"STALE")

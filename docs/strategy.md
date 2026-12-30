@@ -15,6 +15,8 @@ python -m pwo strategy PROJECT --live --allow-agy --follow
 
 Use either `--apply` for one allocation or `--follow` for successive waves. Stop previous continuous and branch schedulers at experiment boundaries with `PROJECT/research/PAUSE`, then remove that marker after they finish. Use the same marker to pause strategic discovery between waves. A control receipt prevents the original Python and public-data schedulers from launching competing work. Use `python -m pwo strategy PROJECT --release` to return control after a completed wave. The strategic ledger survives release. Unchanged reviews reuse verified receipts.
 
+To switch a running campaign automatically, run the review first, then use `python -m pwo strategy PROJECT --live --allow-agy --follow --adopt`. The controller requests a pause between studies and waits for both previous schedulers to finish. It never takes ownership of a user-created pause. A previously approved theory-only allocation can begin during that wait if the evidence is unchanged. Mathematical work on imported papers receives the reviewed Methods and proof excerpts. It writes a proposed argument and independent audits. A new empirical test or a decision to consolidate must wait for all outstanding results.
+
 The first applied review fixes the scientific question, innovation, intended audience and boundaries from the reviewed storyline and author brief. To supply an explicit charter before activation, put these four nonempty text fields in `PROJECT/research-charter.json` with keys `question`, `innovation`, `audience` and `boundaries`. The answer can evolve. Use a fresh campaign for a different research question.
 
 ## How the decision works
