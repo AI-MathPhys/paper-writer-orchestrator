@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from pwo import __main__ as cli
 from pwo.common import read, write, Stop
-from pwo.mathphys import agenda, example, render, supervise, telemetry
+from pwo.mathphys import agenda, compact, example, render, supervise, telemetry
 
 
 class Supervision(unittest.TestCase):
@@ -34,10 +34,25 @@ class Supervision(unittest.TestCase):
         self.branch_packets = []
         self.result = "met"
         self.block_after_focus = False
+        self.editor_action = "EXPLORE"
+        self.persistent = False
 
     def invoke(self,model,prompt,cwd,retry):
         task = json.loads(prompt.splitlines()[-1])
         role = prompt.split("\nYour role is ")[1].splitlines()[0]
+        if role=="scope-editor":
+            return dict(action="DRAFT" if task["draft_now"] else self.editor_action,
+                        thesis=example.QUESTION,roots=["pair"],rationale="Check the invariant.",
+                        archived="Leave higher powers aside.",blocker="Check the premise.",
+                        advanced=not self.freeze,same_blocker=self.freeze,next_test="Iterate twice.",
+                        gain="Uniform control.",stop_condition="Equality for all states.",journal="Quantum",
+                        audience="Dynamics",fit_reason="Narrow scope.",higher_bar="A general theorem.",
+                        boundary_tested=False)
+        if role=="core-repair":
+            return dict(response="Tightened hypotheses.",changes=[],unresolved=[])
+        if self.persistent and role=="audit" and task["lens"]=="rigor" and "article" in task:
+            return dict(verdict="RESEARCH",findings="Missing limit",tasks=["Check the limit"],
+                        claims={k:"Check" for k in task["claims"]})
         if role=="branch":
             self.branch_packets.append(task)
             self.proposals.append(task["objections"])
@@ -112,6 +127,41 @@ class Supervision(unittest.TestCase):
         stats = telemetry.report(self.root)
         self.assertEqual(stats["counts"]["explored"],2)
         self.assertEqual(stats["counts"]["drafts"],2)
+
+    def test_frozen_draft_pauses_after_two_repairs_and_resumes_without_extra_calls(self):
+        self.assertEqual(self.run_loop(),"ADVISORY_ONLY")
+        self.persistent=True
+        with patch("pwo.agents.auth"),patch("pwo.agents.invoke",side_effect=self.invoke) as invoke, \
+                patch.object(render,"compile_paper",side_effect=self.compile):
+            settings=dict(live=True,codex_only=True,allow_agy=False)
+            result=compact.run(self.root,settings,draft_now=True)
+            self.assertEqual(result["verdict"],"PAUSED")
+            self.assertEqual(result["repairs"],2)
+            self.assertIn("Check the limit",result["issues"])
+            self.assertEqual(list(result["claims"]),["step","pair"])
+            self.assertEqual(result["journal"],"CMP")
+            count=invoke.call_count
+            self.assertEqual(compact.run(self.root,settings,draft_now=True),result)
+            self.assertEqual(invoke.call_count,count)
+
+    def test_editor_protects_focus_and_limits_stalled_repairs(self):
+        row=dict(action="EXPLORE",journal="Quantum",boundary_tested=True,same_blocker=True,
+                 blocker="Earlier proof",advanced=False)
+        first=compact.decide(row,None,"CMP")
+        second=compact.decide(row,first,"CMP")
+        third=compact.decide(row,second,"CMP")
+        self.assertEqual(third["action"],"PAUSE")
+        self.assertEqual(third["recommended"],"Quantum")
+        self.assertEqual(compact.decide(dict(row,action="DRAFT"),second,"CMP",focus=True)["action"],"EXPLORE")
+        self.assertEqual(compact.decide(dict(row,advanced=True),second,"CMP")["stalled_repairs"],0)
+        self.assertEqual(compact.decide(dict(row,boundary_tested=False),None,"CMP")["recommended"],"CMP")
+        self.assertEqual(compact.disposition([],2,True),"ADVISORY_ONLY")
+
+    def test_textual_dependency_closure(self):
+        graph={r["id"]:dict(r,depends=[]) for r in example.CLAIMS}
+        self.assertEqual(list(compact.closure(graph,["pair"])),["step","pair"])
+        with self.assertRaises(Stop):
+            compact.closure(graph,["unknown"])
 
     def test_fixed_focus_survives_checkpoint_and_another_attractive_idea_is_parked(self):
         self.assertEqual(self.run_loop(),"ADVISORY_ONLY")
