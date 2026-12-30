@@ -93,8 +93,9 @@ def shortlist(packet, briefs):
     return out, backlog
 
 
-def decide(packet, votes):
-    check(votes.keys() == set(team.TRIO), "Require a vote from every active strategy reviewer")
+def decide(packet, votes, *, milestone=False):
+    panel = team.MILESTONE_PANEL if milestone else team.TRIO
+    check(votes.keys() == set(panel), "Require a vote from every active strategy reviewer")
     for row in votes.values():
         ballot(row,packet)
     rows = list(votes.values())

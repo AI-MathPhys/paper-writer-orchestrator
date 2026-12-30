@@ -307,7 +307,7 @@ def command(args):
         print(json.dumps(status(root), indent=2, ensure_ascii=False))
         return 0
     lean_only = getattr(args, "lean_only", False)
-    check(args.live and (lean_only or agents.GEMINI_PAUSED or args.allow_agy), "Verification requires --live --allow-agy")
+    check(args.live and (lean_only or not agents.GEMINI_FULL or args.allow_agy), "Verification requires --live --allow-agy")
     check((root/"research/strategy").is_dir(), "Expected a strategic research workspace")
     with running(root, lean_only=lean_only, retry=getattr(args, "retry_stalled", False)):
         while args.follow and not _paused(root) and ((root/"research/strategy/.running").exists()

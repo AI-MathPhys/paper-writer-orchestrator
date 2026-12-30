@@ -236,7 +236,14 @@ The [mixed workflow](docs/visual-workflow.md#assigned-models) uses **Astra and N
 python -m pwo run local/pilot --live --allow-agy --refresh
 ```
 
-**To conserve Gemini quota**, run `python -m pwo providers --pause-gemini` in the orchestrator checkout, then start the mixed workflow with `--live`. Check the setting with `python -m pwo providers`. The pause persists in the ignored file `local/gemini-paused` and takes precedence over `--allow-agy`. It leaves account logins and other checkouts unchanged.
+**Selective Gemini use.** Run `python -m pwo providers --selective-gemini` once per checkout. Check the setting with `python -m pwo providers`. Use `--live --allow-agy` for mixed workflows that can call Gemini. This setting persists in `local/gemini-selective`. It applies only to this orchestrator checkout. Standalone Antigravity sessions have their own settings.
+
+- **Creative research directions.** Neon proposes new questions, applications and replacement branches. In strategic review it proposes ambitious directions at the opening or after a reframe. In mathematical physics it explores unexpected connections. For Nature it proposes a real-world application.
+- **Independent scientific assessment.** Astra and Opus vote first at each strategy hearing. With no pending studies, a proposed transition into the final challenge or consolidation triggers a separate Neon ballot. Neon receives the same evidence without seeing those votes. The three ballots determine the outcome. Neon also reviews completed confirmation studies and the blind novelty, theory and empirical assessments of full ML manuscripts. Mathematical physics uses one novelty assessment per readiness or final review, and Nature uses one overall assessment per gate. Repeated manuscript sections stay with the regular team.
+
+Astra and Opus handle all other work, including routine panels, funding reviews, experiment design and code, proof checking, Lean, drafting, figures, risk and chair decisions. Large eligible assessments can still require several evidence pages or retries. Selective mode limits assignments, with no fixed token budget.
+
+**To pause Gemini completely**, run `python -m pwo providers --pause-gemini` in the orchestrator checkout, then start the mixed workflow with `--live`. The pause persists in the ignored file `local/gemini-paused` and takes precedence over `--allow-agy`. It leaves account logins and other checkouts unchanged.
 
 While paused, Codex handles drafting and experiment implementation. Claude performs independent mathematical reconstruction and Lean work. Both providers review the science and must agree to consolidate. Previously recorded reviews retain their original authors. The two-provider workflow still runs the mixed scientific checks.
 

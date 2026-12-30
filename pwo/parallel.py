@@ -109,7 +109,7 @@ def command(args):
     if args.status:
         print(json.dumps(status(root),indent=2))
         return 0
-    check(args.live and (agents.GEMINI_PAUSED or args.allow_agy), "Use --live and confirm enabled providers")
+    check(args.live and (not agents.GEMINI_FULL or args.allow_agy), "Use --live and confirm enabled providers")
     check(bool(args.hearing)==bool(args.candidate) and (not args.public or args.candidate),
           "Select both --hearing and --candidate for experiments")
     check((root/strategy.BASE).is_dir(), "Expected an existing strategy workspace")

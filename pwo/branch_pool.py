@@ -373,7 +373,8 @@ def _refill(root,cfg,leads,states,limit):
         for idea in row["leads"]:
             _lead(idea)
             check(type(idea.get("value")) is int and idea["value"] in (4,5),"Weak replacement")
-    return automatic._ask(folder,exploration._hash(packet)[:16],"branch-refill","astra",packet,validate,False)
+    key = exploration._hash([agents.IDEATOR,packet] if agents.GEMINI_SELECTIVE else packet)[:16]
+    return automatic._ask(folder,key,"branch-refill",agents.IDEATOR,packet,validate,False)
 
 
 TERMINAL={"COMPLETE","PARKED","NEEDS_DATA","INTERRUPTED"}

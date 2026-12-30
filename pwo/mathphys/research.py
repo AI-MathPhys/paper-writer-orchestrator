@@ -1,11 +1,12 @@
 """Investigate alternatives, then consolidate a dependency-ordered argument."""
 import re
+from .. import agents
 from ..common import Stop, check, nonempty, strings, write
 from ..formal import fingerprint
 from .engine import parallel, scientific_audit
 
 LENSES = ("conjecture", "stronger theorem and sharpness", "generalization", "counterexample",
-          "alternative proof", "unexpected mathematical connection", "physical interpretation",
+          "alternative proof", agents.MATH_CONNECTION, "physical interpretation",
           "computational or exact solvable case", "closest prior theorem and novelty")
 RIGOROUS = {"theorem", "proposition", "lemma", "corollary"}
 OTHER = {"definition", "assumption", "conjecture", "heuristic"}
@@ -57,8 +58,10 @@ def explore(session, packet, folder, prior, feedback, execute, mature=False):
     base = dict(packet, previous=prior, objections=feedback, mature=mature, execute=execute)
     def branch(lens):
         model = "astra-math"
-        if lens == LENSES[7]:
-            model = "neon"
+        if agents.GEMINI_SELECTIVE and lens == agents.MATH_CONNECTION:
+            model = agents.IDEATOR
+        elif lens == LENSES[7]:
+            model = agents.IMPLEMENTER
         proposal = session.ask("branch", dict(base, lens=lens), model=model)
         check(all(nonempty(proposal.get(k)) for k in ("direction", "statement", "work", "obstacle", "test", "impact")),
               "Incomplete exploratory branch")

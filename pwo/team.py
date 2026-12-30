@@ -10,9 +10,10 @@ from .formal import fingerprint
 FULL_PANEL = ("astra", "neon", "opus")
 DUAL_PANEL = ("astra", "opus")
 HISTORICAL_PANELS = (("astra", "neon", "fable"), ("astra", "fable"))
-TRIO = DUAL_PANEL if agents.GEMINI_PAUSED else FULL_PANEL
+TRIO = FULL_PANEL if agents.GEMINI_FULL else DUAL_PANEL
+MILESTONE_PANEL = DUAL_PANEL if agents.GEMINI_PAUSED else FULL_PANEL
 # Keep a reviewer outside the drafting team.
-WRITERS = ("astra",) if agents.GEMINI_PAUSED else ("neon", "astra")
+WRITERS = ("neon", "astra") if agents.GEMINI_FULL else ("astra",)
 
 
 def recorded_panel(rows):
@@ -25,6 +26,7 @@ def recorded_panel(rows):
 
 CONSULTATIONS = ("engineer", "experiment-plan", "literature", "confirmation-review", *agents.PANEL, "risk", "chair")
 ROUTES = dict.fromkeys(CONSULTATIONS, TRIO)
+ROUTES.update(dict.fromkeys(agents.MILESTONE_REVIEWS, MILESTONE_PANEL))
 ROUTES.update(outline="astra", writer=WRITERS,
               section="opus", storyline="astra", reader="astra", alignment="opus",
               math="astra-math", experimenter=agents.IMPLEMENTER, formalizer="opus",
@@ -74,16 +76,17 @@ def _chair(rows):
 
 
 def _panel(role, rows):
+    models = ROUTES[role]
     result = dict(min(rows, key=lambda r: r["score"]))
     result["verdict"] = max((r["verdict"] for r in rows), key=("PASS", "BORDERLINE", "REJECT").index)
-    result["votes"] = {m: r["verdict"] for m, r in zip(TRIO, rows)}
+    result["votes"] = {m: r["verdict"] for m, r in zip(models, rows)}
     for field in ("blockers", "challenges"):
         result[field] = _union(rows, field)
     result["claims"] = [claim for r in rows for claim in r["claims"]]
     if role == "empirical":
         result["pdf_checked"] = all(r.get("pdf_checked") is True for r in rows)
-        result["visual"] = "\n".join(f"{m} · {r['visual']}" for m, r in zip(TRIO, rows))
-        result["pages"] = {m: r.get("pages") for m, r in zip(TRIO, rows)}
+        result["visual"] = "\n".join(f"{m} · {r['visual']}" for m, r in zip(models, rows))
+        result["pages"] = {m: r.get("pages") for m, r in zip(models, rows)}
     else:
         field, good = ("citations", "supported") if role == "novelty" else ("proofs", "valid")
         result[field] = {key: next((r[field][key] for r in rows if r[field][key]["status"] != good),
@@ -137,17 +140,18 @@ def consult(role, snap, context, folder, retry=False, *, refs=None, proofs=None,
         write(stamp, key(row))
         return row
 
+    models = ROUTES[role]
     with ThreadPoolExecutor(max_workers=3) as group:
-        rows = list(group.map(one, TRIO))
+        rows = list(group.map(one, models))
     if role in agents.PANEL:
         return _panel(role, rows)
     if role == "chair":
         return _chair(rows)
     if role == "confirmation-review":
-        votes = {m: r["verdict"] for m, r in zip(TRIO, rows)}
+        votes = {m: r["verdict"] for m, r in zip(models, rows)}
         return dict(verdict=max(votes.values(), key=("SUPPORT", "REOPEN", "REPAIR").index),
                     votes=votes, tasks=_union(rows, "tasks"),
-                    reason="\n".join(f"{m} · {r['reason']}" for m, r in zip(TRIO, rows)))
+                    reason="\n".join(f"{m} · {r['reason']}" for m, r in zip(models, rows)))
     if role == "risk":
         return dict(assessment="\n".join(dict.fromkeys(r["assessment"] for r in rows)),
                     **{k: _union(rows, k) for k in ("desk", "reviewer", "blockers")})

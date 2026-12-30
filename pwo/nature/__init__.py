@@ -5,7 +5,7 @@ import re
 import tempfile
 import uuid
 
-from .. import cycle, evidence, ingest, mathphys, provenance
+from .. import agents, cycle, evidence, ingest, mathphys, provenance
 from ..common import check, git, manifest, nonempty, read, strings, write
 from ..formal import fingerprint
 from ..mathphys import engine
@@ -105,7 +105,7 @@ def observations(data, metrics):
 def research(session, packet, folder, execute):
     from ..mathphys.research import numerical
     lenses = {"new framing or transfer":"astra","mechanism and rival explanation":"opus",
-              "high-impact real use and realistic control":"neon"}
+              agents.NATURE_DIRECTION:"neon" if not agents.GEMINI_PAUSED else "astra"}
     directions = engine.parallel(lenses,lambda lens: session.ask("direction",dict(packet,lens=lens),model=lenses[lens]))
     check(all(nonempty(d[k]) for d in directions.values() for k in ("insight","work","test","falsifier","impact")),
           "Incomplete exploratory branches")
@@ -115,7 +115,7 @@ def research(session, packet, folder, execute):
     write(folder/"research.json",dict(directions=directions,plan=plan))
     entry = dict(target=packet["target"],plan=plan)
     if execute and plan["computable"]:
-        job = session.ask("experiment",dict(packet,plan=plan),model="neon")
+        job = session.ask("experiment",dict(packet,plan=plan),model=agents.IMPLEMENTER)
         entry["diagnostic"] = numerical(job,folder/"pilot")
     return entry
 
@@ -150,7 +150,9 @@ def audit_packets(packet, article):
 def audit(session, packet, folder, article=None):
     phase = "final" if article else "evidence"
     reports = []
-    for task in audit_packets(packet,article):
+    for index, task in enumerate(audit_packets(packet,article)):
+        if agents.GEMINI_SELECTIVE and "scope" in task:
+            task = dict(task, main_assessment=index == 0)
         review = engine.scientific_audit(session, task)
         reports.append(review)
     if len(reports)>1:

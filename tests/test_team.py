@@ -73,6 +73,9 @@ class Decisions(unittest.TestCase):
                 votes["chair"] = dict.fromkeys(current, "ACCEPT")
                 with self.assertRaises(Stop):
                     cycle.report(dict(record, votes=votes))
+                if original == team.FULL_PANEL:
+                    text = cycle.report(dict(record, votes=votes, selective_gemini=True))
+                    self.assertIn("| chair | ACCEPT | — | ACCEPT |", text)
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

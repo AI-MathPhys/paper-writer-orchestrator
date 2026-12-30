@@ -44,7 +44,7 @@ def parallel(keys, job):
 
 
 def coauthor(session, role, task, lead="neon"):
-    if agents.GEMINI_PAUSED and lead == "neon":
+    if not agents.GEMINI_FULL and lead == "neon":
         lead = "astra"
     draft = session.ask(role, task, model=lead)
     if session.mode != "mixed" or len(team.WRITERS) == 1:
@@ -57,7 +57,8 @@ def scientific_audit(session, task, *, claims=None):
     """Evaluate each evidence or final-manuscript packet independently."""
     rigor = task.get("lens") == "rigor"
     summary = "findings" if claims is not None else "why"
-    models = team.TRIO if session.mode == "mixed" else (("astra",) if rigor else ("opus",))
+    panel = team.MILESTONE_PANEL if agents.selective_assignment("audit", task) else team.TRIO
+    models = panel if session.mode == "mixed" else (("astra",) if rigor else ("opus",))
     votes = {}
     for model in models:
         provider = "astra-math" if rigor and model == "astra" else model
@@ -143,7 +144,7 @@ class Session:
                      ("branch", "investigate", "synthesis") else "opus" if role in
                      ("architect", "formalizer", "debugger", "audit", "review", "equivalence") else
                      "neon" if role in WRITERS else "astra")
-        if model == "neon":
+        if model == "neon" and not (agents.GEMINI_SELECTIVE and agents.selective_assignment(role, task)):
             model = agents.IMPLEMENTER
         if self.mode == "codex-only" and model in ("neon", "opus"):
             model = "astra"
@@ -184,7 +185,7 @@ class Session:
                 for n, page in enumerate(images, 1):
                     shutil.copyfile(page, Path(temp) / f"page-{n:03d}.png")
                 def invoke():
-                    return agents.invoke(model, prompt, Path(temp), self.retry)
+                    return agents.assigned_call(model, role, task, prompt, Path(temp), self.retry)
                 if getattr(self,"tracker",None):
                     reply = self.tracker.call(role,model,task,invoke,key,path)
                 else:

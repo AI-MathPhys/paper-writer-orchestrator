@@ -213,6 +213,17 @@ def _ask(folder, name, role, provider, packet, validate):
                 print(f"[strategy] {name} retrying format: {str(exc)[:160]}", flush=True)
                 message["correction"] = "Correct this structural error and return the full object: "+str(exc)[:250]
     receipt = folder/(name+".json")
+    # A provider switch changes the hearing ID. Reuse only identical, verified
+    # assignments from the last completed hearing, never an aggregate verdict.
+    latest = folder.parent/"latest.json"
+    if (agents.GEMINI_SELECTIVE and role in ("strategy-specialist","strategy-vote")
+            and not receipt.exists() and latest.is_file()):
+        prior = folder.parent/slug(read(latest)["id"])/receipt.name
+        if prior.is_file() and prior.resolve() == prior.absolute():
+            entry = read(prior)
+            if entry["input"] == exploration._hash(request):
+                verify(_receipt(prior))
+                write(receipt,entry)
     cached = receipt.is_file()
     row = research._cached(receipt, request, produce, verify)
     if cached:
@@ -264,20 +275,36 @@ def assess(root, packet):
         return _assess(root,packet)
 
 
+def _milestone(packet, outcome):
+    if packet["pending"]:
+        return None
+    if outcome["action"] == "CONSOLIDATE":
+        return "CONSOLIDATE"
+    if outcome["phase"] == "FINAL_CHALLENGE" and not packet["challenge"]["started"]:
+        return "FINAL_CHALLENGE"
+    return None
+
+
 def _assess(root, packet):
-    config = [agents.MODELS, policy.ROLES, digest(Path(policy.__file__)),
+    last = _history(root)
+    roles = dict(policy.ROLES)
+    if agents.GEMINI_SELECTIVE and (not last or last["action"] == "REFRAME"):
+        roles["ambition"] = agents.IDEATOR
+    config = [agents.MODELS, roles, team.TRIO, team.MILESTONE_PANEL, digest(Path(policy.__file__)),
               *(digest(agents.SKILLS/f"paper-{r}/SKILL.md") for r in ("strategy-specialist","strategy-vote"))]
     key = "s"+exploration._hash([packet,config])[:20]
     folder = root/BASE/key
     automatic._frozen(folder/"input.json",packet)
     def brief(role):
         request = dict(packet,role=role)
+        if role == "ambition" and roles[role] == "neon":
+            request["fresh_directions"] = True
         if role=="coherence":
             request["required_placements"] = dict.fromkeys(packet["leads"],"Replace with a scope and reason object")
             request["output_constraint"] = ("Return placements with EXACTLY the keys of required_placements, "
                 "including NEEDS_DATA and INTERRUPTED. Do not include primary directions from pending, "
                 "new bets, history or completed evidence in placements. No other keys in placements.")
-        return _ask(folder,role,"strategy-specialist",policy.ROLES[role],request,
+        return _ask(folder,role,"strategy-specialist",roles[role],request,
                     lambda r: policy.specialist(r,role,packet))
     with ThreadPoolExecutor(max_workers=4) as workers:
         briefs = dict(zip(policy.ROLES,workers.map(brief,policy.ROLES)))
@@ -289,7 +316,14 @@ def _assess(root, packet):
     with ThreadPoolExecutor(max_workers=3) as workers:
         votes = dict(zip(team.TRIO,workers.map(vote,team.TRIO)))
     outcome = policy.decide(hearing,votes)
-    last = _history(root)
+    milestone = _milestone(packet, outcome) if agents.GEMINI_SELECTIVE else None
+    if milestone:
+        # No initial ballots, outcome or reason for convening the panel goes to Neon.
+        independent = dict(hearing, independent_milestone=True)
+        votes["neon"] = _ask(folder,"neon","strategy-vote","neon",independent,
+                             lambda r: policy.ballot(r,independent))
+        outcome = policy.decide(hearing,votes,milestone=True)
+        outcome["milestone"] = milestone
     basis = review_context.identity(packet["current_science"]) if "current_science" in packet else None
     result = dict(outcome, id=key, campaign=packet["campaign"], charter=packet["charter"], basis=basis,
                   briefs=briefs, votes=votes, candidates=candidates,

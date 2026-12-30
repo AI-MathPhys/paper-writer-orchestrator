@@ -1,7 +1,7 @@
 """The chair proposes. These rules determine what can advance."""
 from . import opportunity, policy
 from .common import check, nonempty, strings
-from .agents import PANEL
+from .agents import GEMINI_SELECTIVE, PANEL
 
 ACCEPT = "ACCEPT_FOR_SUBMISSION"
 REVISE = "REVISE_MANUSCRIPT"
@@ -110,6 +110,7 @@ def decide(reviews, proposal, previous, current_hashes, cycle, mode, best, verif
     votes = {role: row["votes"] for role, row in {**reviews, "chair": proposal}.items()
              if mode == "live" and "votes" in row}
     return {"cycle": cycle, "mode": mode, "score": score, "regression": regression,
+            **({"selective_gemini": True} if mode == "live" and GEMINI_SELECTIVE else {}),
             "votes": votes, "opportunity": prospect,
             "verdict": verdict, "reason": proposal["reason"],
             "guards": reasons, "tasks": tasks if reasons else [], "open": pending,

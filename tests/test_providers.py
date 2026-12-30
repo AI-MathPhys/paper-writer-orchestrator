@@ -7,9 +7,9 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from pwo import agents, exploration, research, team, strategic_policy, verification
-from pwo.common import Stop, write
-from test_strategy import packet, vote
+from pwo import agents, exploration, research, strategy, team, strategic_policy, verification
+from pwo.common import Stop, digest, write
+from test_strategy import advisor, packet, vote
 
 
 class ProviderTests(TestCase):
@@ -70,9 +70,95 @@ with patch.object(agents.subprocess, "run") as call:
             raise AssertionError("Gemini invoked")
     call.assert_not_called()
 """)
+            run("-m", "pwo", "providers", "--selective-gemini")
+            self.assertIn("selective", run("-m", "pwo", "providers"))
+            run("-c", """
+from pathlib import Path
+from unittest.mock import patch
+from pwo import agents, team, strategic_policy, verification
+from pwo.common import Stop
+assert agents.IDEATOR == "neon" and agents.IMPLEMENTER == "astra"
+assert team.TRIO == team.DUAL_PANEL and team.WRITERS == ("astra",)
+assert verification.ROUTES["derive"][1] == "opus"
+assert "neon" not in strategic_policy.ROLES.values()
+assert {k for k,v in team.ROUTES.items() if "neon" in v} == set(agents.MILESTONE_REVIEWS)
+assert "neon" not in str(team.schedule(True))
+with patch.object(agents.subprocess, "run") as run:
+    for provider in ("neon", "agy"):
+        for args in (None, ("python-code", {}), ("strategy-vote", {}), ("research-panel", {})):
+            try:
+                agents.invoke(provider, "test", Path.cwd(), assignment=args)
+            except Stop as exc:
+                assert "Selective" in str(exc)
+            else:
+                raise AssertionError("Unauthorized Gemini call")
+    run.assert_not_called()
+    agents.GEMINI_PAUSE.touch()
+    try:
+        agents.invoke("neon", "test", Path.cwd(), assignment=("questioner", {}))
+    except Stop as exc:
+        assert "paused" in str(exc)
+    else:
+        raise AssertionError("Pause must take precedence")
+""")
             run("-m", "pwo", "providers", "--resume-gemini")
             run("-c", "from pwo import team, agents; assert team.TRIO == team.FULL_PANEL "
                 "and agents.IMPLEMENTER == 'neon'")
+
+    def test_selective_strategy_only_invites_neon_at_transitions(self):
+        calls = []
+        last = dict(action="EXPLORE", backlog={}, committed=[])
+        def ask(role, folder, context, model, retry):
+            self.assertNotIn("votes",context)
+            if model == "neon":
+                self.assertTrue(agents.selective_assignment(role,context))
+                calls.append(role)
+            if role == "strategy-specialist":
+                return advisor(context["role"])
+            if context.get("close"):
+                return vote(choice="CONSOLIDATE")
+            return vote(fund=["ambition_1"])
+        with TemporaryDirectory() as tmp, patch.object(agents,"GEMINI_SELECTIVE",True), \
+                patch.object(agents,"IDEATOR","neon"), patch.object(team,"TRIO",team.DUAL_PANEL), \
+                patch.object(team,"MILESTONE_PANEL",team.FULL_PANEL), \
+                patch.dict(strategic_policy.ROLES,investment="opus"), \
+                patch.object(strategy,"_history",return_value=last), patch.object(agents,"ask",side_effect=ask):
+            def assess(**kw):
+                return strategy.assess(Path(tmp),dict(packet(),**kw))
+            assess(pending=["other"])
+            assess(challenge=dict(started=True,spent=1))
+            self.assertFalse(calls)
+            result = assess()
+            self.assertEqual(result["milestone"],"FINAL_CHALLENGE")
+            self.assertEqual(set(result["votes"]),set(team.FULL_PANEL))
+            self.assertEqual(assess(),result)
+            self.assertEqual(calls,["strategy-vote"])
+            # Simulate a new hearing ID with unchanged role inputs.
+            with patch.object(strategy,"digest",side_effect=lambda p:
+                              "new-policy" if p.name=="strategic_policy.py" else digest(p)):
+                restored = assess()
+            self.assertNotEqual(restored["id"],result["id"])
+            self.assertEqual(restored["votes"],result["votes"])
+            self.assertEqual(calls,["strategy-vote"])
+            self.assertEqual(assess(close=True)["milestone"],"CONSOLIDATE")
+            last["action"] = "REFRAME"
+            assess(pending=["other"])
+            self.assertEqual(calls,["strategy-vote","strategy-vote","strategy-specialist"])
+
+    def test_selective_track_boundaries(self):
+        allowed = agents.selective_assignment
+        for role in ("questioner","applications","branch-refill",*agents.MILESTONE_REVIEWS):
+            self.assertTrue(allowed(role,{}))
+        for role in ("writer","experiment","risk","chair","research-panel","math-reconstruction",
+                     "formalizer","strategy-theory","strategy-vote","investigate","application-review"):
+            self.assertFalse(allowed(role,{}))
+        self.assertTrue(allowed("branch",dict(lens=agents.MATH_CONNECTION)))
+        self.assertTrue(allowed("direction",dict(lens=agents.NATURE_DIRECTION)))
+        self.assertFalse(allowed("branch",dict(lens="alternative proof")))
+        self.assertTrue(allowed("audit",dict(lens="novelty")))
+        self.assertFalse(allowed("audit",dict(lens="exposition")))
+        self.assertTrue(allowed("audit",dict(stage="final",scope="main",main_assessment=True)))
+        self.assertFalse(allowed("audit",dict(stage="final",scope="appendix")))
 
     def test_running_process_checks_pause_before_retry(self):
         with TemporaryDirectory() as tmp, patch.object(agents, "GEMINI_PAUSED", False), \

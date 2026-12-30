@@ -88,7 +88,8 @@ def _scout(folder, ctx, previous, cfg, tables, project, retry, history):
                 "Use PUBLIC with the exact catalog id for a matched prepared table. Prefer executable "
                 "contrasts. Also identify a genuinely new application if earlier ideas were exhausted.",
                 primary_domain=cfg.get("primary_domain"), prepared=list(tables))
-    ideas = automatic._ask(folder,"ideas","applications","astra",task,
+    ideas = automatic._ask(folder,"ideas-"+agents.IDEATOR if agents.GEMINI_SELECTIVE else "ideas",
+                           "applications",agents.IDEATOR,task,
                            lambda r: applications.validate_ideas(r,task),retry)
     review = automatic._ask(folder,"review","application-review","opus",
                             dict(task,proposals=ideas),lambda r: applications.validate_review(r,{}),retry)

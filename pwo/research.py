@@ -419,7 +419,7 @@ def _registered(root, *, live, local_runners, codex_only, allow_agy, rounds, ret
         check(type(timeout) is int and timeout > 0, "Invalid study timeout")
         routes = team.schedule(codex_only)
         planner = routes["engineer"] if codex_only else routes["experimenter"]
-        check(codex_only or agents.GEMINI_PAUSED or allow_agy, "Use --allow-agy for mixed-provider research")
+        check(codex_only or not agents.GEMINI_FULL or allow_agy, "Use --allow-agy for mixed-provider research")
         for provider in sorted({"codex"} if codex_only else {agents.family(k) for k in team.TRIO}):
             agents.auth(provider)
         question = registry["question"]

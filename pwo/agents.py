@@ -16,13 +16,20 @@ from .common import Stop, check, clean_env, manifest, nonempty, read, write
 
 SKILLS = Path(__file__).resolve().parents[1] / "skills"
 GEMINI_PAUSE = SKILLS.parent / "local/gemini-paused"
+GEMINI_SELECT = SKILLS.parent / "local/gemini-selective"
 # Freeze assignments for one process. Recheck the local pause before every
 # Antigravity subprocess, including retries by an already running controller.
 GEMINI_PAUSED = GEMINI_PAUSE.exists()
-IMPLEMENTER = "astra" if GEMINI_PAUSED else "neon"
-RECONSTRUCTOR = "opus" if GEMINI_PAUSED else "neon"
+GEMINI_SELECTIVE = not GEMINI_PAUSED and GEMINI_SELECT.exists()
+GEMINI_FULL = not (GEMINI_PAUSED or GEMINI_SELECTIVE)
+IMPLEMENTER = "neon" if GEMINI_FULL else "astra"
+RECONSTRUCTOR = "neon" if GEMINI_FULL else "opus"
+IDEATOR = "neon" if GEMINI_SELECTIVE else "astra"
 PROVIDERS = ("codex", "claude") if GEMINI_PAUSED else ("codex", "claude", "agy")
 PANEL = ("novelty", "theory", "empirical")
+MILESTONE_REVIEWS = (*PANEL, "confirmation-review")
+MATH_CONNECTION = "unexpected mathematical connection"
+NATURE_DIRECTION = "high-impact real use and realistic control"
 ROLES = ("engineer", "outline", "literature", "writer", *PANEL, "chair")
 AUTOMATIC = ("study-design", "study-code", "study-audit")
 PYTHON = ("python-design", "python-code", "python-audit")
@@ -84,6 +91,36 @@ def _enabled(provider):
     if provider == "agy":
         check(not GEMINI_PAUSED and not GEMINI_PAUSE.exists(),
               "Gemini paused. Restart the orchestrator for the current provider selection.")
+        check(GEMINI_SELECTIVE == GEMINI_SELECT.exists(),
+              "Gemini routing changed. Restart the orchestrator.")
+
+
+def selective_assignment(role, task):
+    """Allow only creative proposals and independent scientific gates."""
+    task = task if isinstance(task, dict) else {}
+    if role in ("questioner", "applications", "branch-refill", *MILESTONE_REVIEWS):
+        return True
+    if role == "strategy-specialist":
+        return task.get("role") == "ambition" and task.get("fresh_directions") is True
+    if role == "strategy-vote":
+        return task.get("independent_milestone") is True
+    if role == "branch":
+        return task.get("lens") == MATH_CONNECTION
+    if role == "direction":
+        return task.get("lens") == NATURE_DIRECTION
+    if role == "audit":
+        # One cross-paper assessment per gate. Leave individual parts to the regular team.
+        if "lens" in task:
+            return task["lens"] == "novelty"
+        return task.get("stage") in ("evidence", "final") and (
+            not task.get("scope") or task.get("main_assessment") is True)
+    return False
+
+
+def assigned_call(provider, role, task, prompt, cwd, retry):
+    if family(provider) == "agy" and GEMINI_SELECTIVE:
+        return invoke(provider, prompt, cwd, retry, assignment=(role, task))
+    return invoke(provider, prompt, cwd, retry)
 
 
 def executable(provider):
@@ -277,13 +314,15 @@ def _json_reply(raw):
     return json.loads(raw)
 
 
-def invoke(provider, prompt, cwd, retry=False, timeout=CALL_TIMEOUT):
+def invoke(provider, prompt, cwd, retry=False, timeout=CALL_TIMEOUT, *, assignment=None):
     flags = []
     if provider == "claude":
         provider = "opus"
     if provider in MODELS:
         provider, model, effort = MODELS[provider]
         flags = ["--model", model, "--effort", effort]
+    if provider == "agy" and GEMINI_SELECTIVE:
+        check(assignment and selective_assignment(*assignment), "Selective Gemini requires an eligible assignment")
     path = executable(provider)
     if provider == "codex":
         cmd = [path, "exec", *flags, "--json", "--skip-git-repo-check", "--sandbox", "read-only",
@@ -366,6 +405,8 @@ def _workspace():
 def ask(role, source, context, provider, retry=False, *, images=()):
     """No transcript sharing. Panel members never receive private planning context."""
     check(role in (*ROLES, *FOCUSED, "storyline"), "Unknown role")
+    if GEMINI_SELECTIVE and family(provider) == "agy":
+        check(selective_assignment(role, context), f"Selective Gemini excludes {role}")
     check(role not in PANEL or not context, "Panel must be blind")
     if role == "reader":
         check(isinstance(context, dict) and set(context) == READER_FIELDS
@@ -429,7 +470,7 @@ def ask(role, source, context, provider, retry=False, *, images=()):
             def review_page(page):
                 def inspect(prompt):
                     with _workspace() as isolated:
-                        result = invoke(provider,prompt,Path(isolated),retry)
+                        result = assigned_call(provider,role,context,prompt,Path(isolated),retry)
                         check(not manifest(Path(isolated)),"Unexpected files from evidence reading")
                         return result
                 return review_packet.read_page(cache/"readings",assignment,page,inspect)
@@ -490,11 +531,11 @@ def ask(role, source, context, provider, retry=False, *, images=()):
                     prompt += "\nCorrect the previous format error: "+context["correction"]
                 prompt += ("\nOutput exactly one JSON object. Start the response with { and end with }. "
                            "No commentary, markdown, file edits or tool calls. Use plain text inside strings.")
-        result = invoke(provider, prompt, work, retry)
+        result = assigned_call(provider, role, context, prompt, work, retry)
         if role in (*PANEL, "chair") and policy.filter_report(result) != result:
             # A score or verdict may already reflect an administrative objection. Ask for
             # a fresh scientific judgment rather than automatically treating it as a pass.
-            result = invoke(provider, prompt + "\nReassess from the evidence alone. Exclude every "
+            result = assigned_call(provider, role, context, prompt + "\nReassess from the evidence alone. Exclude every "
                             "administrative topic in the shared scope from scoring and feedback.", work, retry)
         after = manifest(work)
         check(before == after, f"{role} modified its input")

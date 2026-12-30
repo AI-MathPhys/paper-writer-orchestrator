@@ -86,7 +86,9 @@ def main():
     providers = commands.add_parser("providers", help="Inspect or change providers for this checkout")
     toggles = providers.add_mutually_exclusive_group()
     toggles.add_argument("--pause-gemini", action="store_true")
-    toggles.add_argument("--resume-gemini", action="store_true")
+    toggles.add_argument("--selective-gemini", action="store_true",
+                         help="Use Neon only for creative directions and major scientific assessments")
+    toggles.add_argument("--resume-gemini", action="store_true", help="Restore unrestricted Gemini assignments")
     from . import branch_pool
     branch_pool.arguments(commands.add_parser("branches", help="Run or inspect parallel public-data studies"))
     strategy = commands.add_parser("strategy", help="Review the scientific case for further exploration")
@@ -252,13 +254,22 @@ def main():
     args = parser.parse_args()
     if args.command == "providers":
         marker = agents.GEMINI_PAUSE
+        selective = agents.GEMINI_SELECT
         if args.pause_gemini:
             marker.parent.mkdir(exist_ok=True)
             marker.touch()
-        elif args.resume_gemini:
+        elif args.selective_gemini:
+            selective.parent.mkdir(exist_ok=True)
+            selective.touch()
             marker.unlink(missing_ok=True)
-        print("Codex + Claude" + (" (Gemini paused)" if marker.exists() else " + Gemini"))
-        if args.pause_gemini or args.resume_gemini:
+        elif args.resume_gemini:
+            selective.unlink(missing_ok=True)
+            marker.unlink(missing_ok=True)
+        label = (" (Gemini paused)" if marker.exists() else
+                 " + Gemini (selective: creative directions and major scientific assessments only)"
+                 if selective.exists() else " + Gemini (full)")
+        print("Codex + Claude" + label)
+        if args.pause_gemini or args.resume_gemini or args.selective_gemini:
             print("Restart running controllers to apply the new assignments.")
         return 0
     if args.command=="notes":

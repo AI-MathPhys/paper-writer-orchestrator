@@ -78,8 +78,11 @@ def report(decision):
                   "| Review | " + " | ".join(m.title() for m in panel) + " |",
                   "|---" * (1 + len(panel)) + "|"]
         for role, votes in decision["votes"].items():
-            check(team.recorded_panel(votes) == panel, "Inconsistent review panels")
-            lines.append("| " + role + " | " + " | ".join(votes[m] for m in panel) + " |")
+            actual = team.recorded_panel(votes)
+            check(actual == panel or (decision.get("selective_gemini") and role == "chair"
+                                      and panel == team.FULL_PANEL and actual == team.DUAL_PANEL),
+                  "Inconsistent review panels")
+            lines.append("| " + role + " | " + " | ".join(votes.get(m, "—") for m in panel) + " |")
     if decision["editorial"]:
         lines += ["", "## Manuscript edits", ""]
         lines.extend(f"- {key}" for key in decision["editorial"])
@@ -134,11 +137,11 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
             check(not (experiments or full or resume or review_only), "Application review only")
         if applications_only or explore_only or not (full or resume or review_only):
             light = dict(explorer=routes["explorer"], probe=routes["math"], novelty="astra",
-                         questioner=routes["storyline"], investigator=routes["triage"],
+                         questioner="astra" if codex_only else agents.IDEATOR, investigator=routes["triage"],
                          mechanism=routes["math"], rival=routes["triage"], synthesis=routes["storyline"],
                          transfer="astra" if codex_only else agents.IMPLEMENTER,
                          impact="astra" if codex_only else agents.IMPLEMENTER, triage=routes["triage"])
-            light.update({"applications": routes["storyline"], "application-review": light["impact"]})
+            light.update({"applications": light["questioner"], "application-review": light["impact"]})
             light[opportunity.ROLE] = routes[opportunity.ROLE]
             if applications_only:
                 light = {k: light[k] for k in ("applications", "application-review")}
@@ -234,7 +237,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
             write(folder / "run.json", {"mode": mode, "routes": routes if live else {},
                                          "confirmation": active["study"] if confirmation else None,
                                          "models": agents.MODELS if live else {},
-                                         "consultations": team.TRIO if mode == "live" else [],
+                                         "consultations": team.MILESTONE_PANEL if mode == "live" else [],
                                          "refresh": refresh, "experiments": experiments, "review_only": review_only})
         try:
             def ask(role, context=None):

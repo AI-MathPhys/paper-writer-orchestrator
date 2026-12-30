@@ -167,7 +167,7 @@ def _live(config, root, snap, resume, story_only, codex_only, allow_agy):
         agents.auth("opus")
     else:
         check(agents.GEMINI_PAUSED or allow_agy, "Mixed review sends evidence to three providers. Include --allow-agy or --codex-only")
-        for model in team.TRIO:
+        for model in team.MILESTONE_PANEL:
             agents.auth(model)
     write(profile, dict(mode=mode, routes=routes))
     review(config, root, snap, resume, story_only, routes, mode)

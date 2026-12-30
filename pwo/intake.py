@@ -231,7 +231,7 @@ def _dispatch(root, folder, row, packet, mode):
     if row["route"] in ("POLISH", "FINALIZE"):
         if mode == "live":
             agents.auth("opus")
-            if not agents.GEMINI_PAUSED:
+            if agents.GEMINI_FULL:
                 agents.auth("neon")
         return intake_review.review(root, folder, row, packet, mode)
     if row["route"] == "PLAN" or (row["route"] == "CONSOLIDATE" and mode == "codex-only"):
