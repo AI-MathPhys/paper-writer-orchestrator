@@ -81,7 +81,9 @@ class VerificationTests(TestCase):
                 start.wait()
                 self.assertTrue(release.wait(8))
             return self.answer(role, *args)
-        def review(*args):
+        def review(*args, final, experiments):
+            self.assertFalse(final)
+            self.assertFalse(experiments)
             start.wait()
             self.assertTrue((self.base/".running").exists())
             self.assertTrue((self.root/strategy.BASE/".running").exists())
