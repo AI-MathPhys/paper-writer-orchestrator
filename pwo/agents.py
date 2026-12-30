@@ -357,6 +357,16 @@ def ask(role, source, context, provider, retry=False, *, images=()):
     if role == "figure-reviewer":
         check(len(images) == 1, "One rendered figure per review")
     skill = (SKILLS / f"paper-{role}" / "SKILL.md").read_text(encoding="utf-8")
+    if role in ("formalizer", "lean-repair", "lean-coverage") and context.get("resources"):
+        if role == "lean-repair" and context["resources"].get("imports"):
+            skill = skill.replace("Use one import Std, then plain Lean 4 namespaces, pure definitions, inductives and theorems.",
+                "Keep the fixed Mathlib import header and supplied foundation unchanged. Extend the paper-specific "
+                "theorems using real weights, finite sums, PMF, noncomputable definitions and linarith where needed.")
+        skill += ("\nInspect resources.prior_theorems before proposing new work. These are untrusted lexical "
+                  "matches only. Check assumptions, scope and toolchain compatibility. Prefer the checked shared "
+                  "foundation. Cite the pinned link for any adapted result in a Lean comment. Never import "
+                  "or assume an indexed theorem. Supply a proof checked in this environment. Distinguish "
+                  "independent product draws from general couplings. Never count unrelated lemmas as coverage.")
     skill += manuscript_tone(role) + prior_guidance(context)
     skill += "\n" + (SKILLS / "paper-scope.md").read_text(encoding="utf-8")
     if role in RESEARCH:

@@ -9,7 +9,7 @@ import json
 from threading import Event, Thread
 import time
 
-from . import agents, exploration, formal, lean_loop, research, review_context
+from . import agents, exploration, formal, lean_index, lean_loop, mathlib_support, research, review_context
 from .common import Stop, check, digest, nonempty, read, slug, write
 
 BASE = "research/verification"
@@ -72,6 +72,24 @@ def _step(root, name, record, step, problem=None, independent=None, *, run=False
     request = [role, model, agents.MODELS[model], digest(agents.SKILLS/f"paper-{role}/SKILL.md"), packet]
     # Separate revisions preserve old proofs and any independent negative answers.
     path = folder/(step+"-"+exploration._hash(request)[:16]+".json")
+    support = {}
+    if step == "lean":
+        support = mathlib_support.context(root, packet["toolchain"])
+        candidates = lean_index.candidates(root, record, packet["toolchain"])
+        if candidates:
+            support["prior_theorems"] = candidates
+        if support and run:
+            # Stable per-revision discovery evidence for human audit.
+            refs = dict(indices=candidates, mathlib=support.get("library"), foundation=support.get("names", []))
+            write(folder/("reuse-"+exploration._hash(refs)[:16]+".json"), refs)
+        if not path.exists() and support:
+            # Reuse immutable pre-upgrade seeds, otherwise search before the first call.
+            packet["resources"] = {k:v for k,v in support.items() if k in ("prior_theorems", "foundation", "imports")}
+            if support.get("library"):
+                packet["imports"] = list(support["imports"])
+                packet["context"] = ("Mathlib is preloaded. Supply only the new declarations in a module "
+                                     "starting with import Std. The host will prepend the checked foundation.")
+            path = folder/(step+"-"+exploration._hash(request)[:16]+".json")
 
     def validate(row):
         _validate(step, row)
@@ -93,7 +111,8 @@ def _step(root, name, record, step, problem=None, independent=None, *, run=False
                     raise
                 message["correction"] = "Return a complete JSON object strictly following the specified schema."
     if run or path.is_file():
-        return research._cached(path, request, produce, validate)
+        reply = research._cached(path, request, produce, validate)
+        return dict(reply, _support=support) if support else reply
 
 
 def findings(root, name, record):
@@ -194,7 +213,7 @@ def running(root, *, enabled=True, attach=False, lean_only=False, retry=False):
     base.mkdir(parents=True, exist_ok=True)
     with ExitStack() as stack:
         try:
-            lock = base/"lean-only" if lean_only else base
+            lock = base/("lean-mathlib" if (root/mathlib_support.CONFIG).exists() else "lean-only") if lean_only else base
             check(lock.resolve() == lock, "Linked verification lock")
             lock.mkdir(exist_ok=True)
             stack.enter_context(research.exclusive(lock))
@@ -208,7 +227,7 @@ def running(root, *, enabled=True, attach=False, lean_only=False, retry=False):
         queued = set()
         errors = []
         jobs = []
-        with ThreadPoolExecutor(max_workers=5) as maths, ThreadPoolExecutor(max_workers=5) as lean:
+        with ThreadPoolExecutor(max_workers=5) as maths, ThreadPoolExecutor(max_workers=12) as lean:
             def scan():
                 if _paused(root):
                     return

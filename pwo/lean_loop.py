@@ -7,11 +7,12 @@ import tempfile
 import time
 from threading import Semaphore
 
-from . import agents, exploration, formal, research
+from . import agents, exploration, formal, research, mathlib_support
 from .common import Stop, check, digest, nonempty, read, strings, write
 
 CHECKER = Path(__file__).with_name("ProofCheck.lean")
 COMPILERS = Semaphore(2)
+PROOF_CALLS = Semaphore(5)
 STALL = 6
 ROLES = {"review": ("lean-coverage", "astra-math"), "repair": ("lean-repair", "fable")}
 
@@ -38,7 +39,7 @@ def _parse(output, names):
     return dict(passed=True, theorems=theorems, axioms=found)
 
 
-def compile_proof(draft, pin):
+def compile_proof(draft, pin, *, library=None):
     """Only the trusted checker is a Lean input. The proposal is parsed as data."""
     if not draft["source"]:
         return dict(passed=False, diagnostics="No proof text yet. Start a standalone Std module.")
@@ -46,21 +47,28 @@ def compile_proof(draft, pin):
     binary = _compiler(pin)
     source = draft["source"].strip()
     names = draft["declarations"]
-    if source.splitlines()[0].strip() != "import Std":
-        return dict(passed=False, diagnostics="Begin with import Std on its own line.")
+    header = mathlib_support.HEADER if library else "import Std\n"
+    if not source.startswith(header):
+        return dict(passed=False, diagnostics="Preserve the required import header exactly:\n"+header)
     with COMPILERS, tempfile.TemporaryDirectory(prefix="pwo-check-") as folder:
         path = Path(folder)
-        write(path/"proposal.txt", "\n"+source.partition("\n")[2])
+        write(path/"proposal.txt", "\n"*header.count("\n")+source[len(header):])
         write(path/"names.txt", "\n".join(names)+"\n")
         env = {k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR") if k in os.environ}
         env.update(TEMP=folder, TMP=folder, TMPDIR=folder, PATH=str(binary.parent))
+        checker = CHECKER.resolve()
+        if library:
+            check(pin == mathlib_support.PIN, "Mathlib pin mismatch")
+            env["LEAN_PATH"] = mathlib_support.environment(library)
+            checker = path/"MathCheck.lean"
+            write(checker, mathlib_support.checker(CHECKER.read_text(encoding="utf-8")))
         try:
-            proc = subprocess.run([str(binary), "-j1", "-M3200", str(CHECKER.resolve())],
+            proc = subprocess.run([str(binary), "-j1", "-M5200" if library else "-M3200", str(checker)],
                                   cwd=path, env=env, stdin=subprocess.DEVNULL, capture_output=True,
                                   encoding="utf-8", errors="replace", timeout=420)
         except subprocess.TimeoutExpired:
             return dict(passed=False, diagnostics="Lean timeout. Split expensive proofs into smaller lemmas.")
-        output = (proc.stdout+proc.stderr).replace(str(CHECKER.resolve()), "Checker.lean")
+        output = (proc.stdout+proc.stderr).replace(str(checker), "Checker.lean")
         if proc.returncode:
             lines = [line for line in output.splitlines() if not line.startswith("PWO ")]
             return dict(passed=False, diagnostics="\n".join(lines)[:6000] or "Lean failed")
@@ -112,7 +120,8 @@ def _agent(folder, key, packet, validate):
         message = packet.copy()
         for attempt in range(3):
             try:
-                row = agents.ask(role, folder, message, model)
+                with PROOF_CALLS:
+                    row = agents.ask(role, folder, message, model)
                 validate(row)
                 return row
             except (Stop, KeyError, ValueError, TypeError) as exc:
@@ -174,17 +183,55 @@ def drive(folder, name, record, seed, pin, paused, *, retry=False):
             _save(base/"progress.json", state)
             return state.copy()
         try:
-            return _refine(base, name, record, seed, pin, paused, mark)
+            profile = seed.get("_support", {})
+            draft = {k:v for k,v in seed.items() if k != "_support"}
+            if profile:
+                start = base/"start.json"
+                if start.exists():
+                    draft = _load(start)
+                else:
+                    # Carry the last checked version forward exactly once. A live
+                    # Std worker can keep advancing without changing this history.
+                    old = directory(folder, draft, pin)
+                    if (old/"progress.json").exists():
+                        number = _load(old/"progress.json").get("checked_round")
+                        if type(number) is int and _load(old/str(number)/"kernel.json")["passed"]:
+                            draft = _load(old/str(number)/"draft.json")
+                        # Preserve useful extensions rejected solely by the Std grammar.
+                        latest = _load(old/"progress.json")["round"]
+                        last_check = old/str(latest)/"kernel.json"
+                        if profile.get("library") and last_check.is_file() and "Unsupported proof syntax" in (
+                                _load(last_check).get("diagnostics", "")):
+                            draft = _load(old/str(latest)/"draft.json")
+                    draft = mathlib_support.extend(draft, profile)
+                    _save(start, draft)
+            return _refine(base, name, record, draft, pin, paused, mark, profile)
         except Exception as exc:
             mark("INTERRUPTED", reason=str(exc)[:350])
             print(f"[lean] {name} interrupted · {str(exc)[:180]}", flush=True)
             raise
 
 
-def _refine(base, name, record, draft, pin, paused, mark):
+def _refine(base, name, record, draft, pin, paused, mark, profile):
     attempt, stale, previous, best = 0, 0, None, None
     seen = set()
     target = dict(target=name, question=record["test"], result=record["proposal"], toolchain=pin)
+    library = profile.get("library")
+    if profile:
+        target["resources"] = {k:v for k,v in profile.items() if k in ("prior_theorems","imports","names")}
+    def build():
+        if library:
+            return compile_proof(draft, pin, library=library)
+        return compile_proof(draft, pin)
+
+    def edit(reply):
+        updated = revise(draft, reply)
+        if library:
+            prefix = mathlib_support.HEADER+"\n"+profile["foundation"]+"\n"
+            check(updated["source"].startswith(prefix) and set(profile["names"]) <= set(updated["declarations"]),
+                  "Keep the imports and shared foundation unchanged. Edit only the paper-specific declarations.")
+        return updated
+
     while True:
         path = base/str(attempt)
         check(path.resolve() == path, "Linked proof round")
@@ -197,7 +244,7 @@ def _refine(base, name, record, draft, pin, paused, mark):
             _save(file, draft)
         if not (path/"kernel.json").exists():
             mark("CHECKING", round=attempt, stalled_rounds=stale)
-        kernel = research._cached(path/"kernel.json", [draft, pin], lambda: compile_proof(draft, pin),
+        kernel = research._cached(path/"kernel.json", [draft, pin], build,
                                   lambda k: check(type(k["passed"]) is bool, "Invalid kernel result"))
         fingerprint = exploration._hash(draft["source"])
         if attempt:
@@ -209,6 +256,7 @@ def _refine(base, name, record, draft, pin, paused, mark):
             review = _agent(path, "review", dict(target, current=draft, checked=kernel["theorems"],
                                                  previous=previous), lambda r: _audit(r, kernel))
             if (review["verdict"] == "EXACT" and draft["kind"] == "proof"
+                    and set(review["theorems"])-set(profile.get("names", []))
                     and draft["remaining"].strip().lower() == "none"):
                 write(base/"checked.lean", draft["source"])
                 return mark("VERIFIED", round=attempt, checked_round=attempt, kernel="PASSED",
@@ -235,6 +283,6 @@ def _refine(base, name, record, draft, pin, paused, mark):
             mark("REPAIRING", **details)
         packet = dict(target, current=draft, diagnostics=kernel.get("diagnostics"), review=previous,
                       consecutive_failures=stale, rethink=stale >= 3)
-        reply = _agent(path, "repair", packet, lambda r: revise(draft, r))
-        draft = revise(draft, reply)
+        reply = _agent(path, "repair", packet, edit)
+        draft = edit(reply)
         attempt += 1

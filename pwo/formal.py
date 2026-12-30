@@ -168,6 +168,7 @@ def validate_proposal(reply):
 
 
 def suggest(root, items, cfg, ledger, output, limit):
+    from . import lean_index
     check(type(limit) is int and limit >= 0, "Expected a nonnegative proposal limit")
     keys = sorted(ledger["pending"], key=lambda k: not items[k]["named"])
     calls = 0
@@ -177,6 +178,9 @@ def suggest(root, items, cfg, ledger, output, limit):
                     imports=cfg["imports"], context=cfg.get("context", ""),
                     toolchain=(root / "lean-toolchain").read_text().strip(),
                     diagnostics=cfg.get("diagnostics", {}).get(key, ""))
+        refs = lean_index.lookup(root.parent.resolve(), items[key]["statement"], task["toolchain"])
+        if refs:
+            task["resources"] = dict(prior_theorems=refs)
         path = output / (fingerprint(task) + ".json")
         if path.exists():
             continue

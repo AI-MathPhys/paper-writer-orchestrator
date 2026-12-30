@@ -93,6 +93,16 @@ def main():
         strategy.add_argument("--"+flag, action="store_true")
     proofs = commands.add_parser("verify-theory", help="Backfill or watch strategic mathematical verification")
     proofs.add_argument("project", type=Path)
+    index = commands.add_parser("lean-index", help="Find reusable AI-MathPhys theorem statements")
+    lib = commands.add_parser("mathlib", help="Check and register a trusted, compiled Mathlib release")
+    lib.add_argument("project", type=Path)
+    lib.add_argument("--library", type=Path, required=True)
+    lib.add_argument("--foundation", type=Path)
+    lib.add_argument("--theorem", action="append", default=[])
+    index.add_argument("project", type=Path)
+    index.add_argument("--github", action="store_true")
+    index.add_argument("--repo", action="append", default=[])
+    index.add_argument("--checkout", type=Path, action="append", default=[])
     for flag in ("live", "allow-agy", "follow", "status", "lean-only", "retry-stalled"):
         proofs.add_argument("--"+flag, action="store_true")
     collect = commands.add_parser("collect", help="Cache a catalogued public research dataset")
@@ -240,6 +250,12 @@ def main():
     if args.command == "verify-theory":
         from .verification import command
         return command(args)
+    if args.command == "lean-index":
+        from .lean_index import command
+        return command(args)
+    if args.command == "mathlib":
+        from .mathlib_support import configure
+        return configure(args)
     if args.command == "collect":
         from . import datasets
         print(json.dumps(datasets.collect(read(args.root / "project.json"), args.dataset), indent=2))

@@ -56,7 +56,7 @@ Long Neon requests use several messages in one CLI session. Each intermediate me
 
 ## Verification during exploration
 
-Both `strategy --apply` and `strategy --follow` start two verification queues before starting the next study. A review without either flag is advisory. The worker picks up existing and newly committed DERIVED and REFUTED theory results, including work saved during handover. Experimental jobs and ballots can continue while verification runs. On exit the controller drains work already submitted. Each queue can handle five results concurrently. A separate lock in `research/verification` prevents duplicate watchers.
+Both `strategy --apply` and `strategy --follow` start two verification queues before starting the next study. A review without either flag is advisory. The worker picks up existing and newly committed DERIVED and REFUTED theory results, including work saved during handover. Experimental jobs and ballots can continue while verification runs. On exit the controller drains work already submitted. Five independent reconstructions and up to twelve proof histories can advance concurrently, with five simultaneous refinement agent calls and two compiler slots. A separate lock in `research/verification` prevents duplicate watchers.
 
 ```sh
 python -m pwo verify-theory PROJECT --status
@@ -71,7 +71,7 @@ The second command backfills a stopped campaign. Use the last command to attach 
 
 ### Lean verification and repair
 
-Install the paper's `lean/lean-toolchain` pin with elan before starting. The fallback is `leanprover/lean4:v4.36.0`. The worker uses only the installed binary. It never fetches a toolchain, installs packages or executes a proposed Lake project. `pwo/ProofCheck.lean` reads the draft as data and elaborates an allowlisted subset of Lean syntax in a fixed environment. It rejects unsupported syntax, additional imports, user commands and metaprogramming. The current checker targets standalone Std proofs. Mathlib projects still need a separate trusted build. At most two compiler processes run together, each with a 420-second deadline.
+Install the paper's `lean/lean-toolchain` pin with elan before starting. The fallback is `leanprover/lean4:v4.36.0`. The worker uses only the installed binary. It never fetches a toolchain, installs packages or executes a proposed Lake project. `pwo/ProofCheck.lean` reads the draft as data and elaborates an allowlisted subset of Lean syntax in a fixed environment. It rejects unsupported syntax, additional imports, user commands and metaprogramming. The default environment uses Std. See [Lean resources](lean-resources.md) for the optional Mathlib profile and existing AI-MathPhys statements. Each compilation has a 420-second deadline.
 
 1. The kernel checks the proposed declarations. The host requires new theorem declarations and accepts only the standard axioms propext, Classical.choice and Quot.sound. Failed attempts go back to Fable with diagnostics.
 2. After a successful check Astra at extra high independently compares the definitions, hypotheses and conclusions with the original result. A partial review gives Fable the next specific missing obligation. The best advancing checked draft is retained as `partial.lean` even if the next attempt fails.
