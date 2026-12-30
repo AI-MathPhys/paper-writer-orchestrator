@@ -1,5 +1,7 @@
 # Paper Writer Orchestrator
 
+[Run theory-driven empirical validation and resolve mathematical conflicts](docs/parallel-validation.md) alongside exploration and Lean verification.
+
 **Choose the manuscript review route.** For a Grand Tensor AI manuscript with no human review, use `--publication-mode ai-only --manuscript-id GTT-001 --manuscript-version v1` with the actual programme ID and release version. Use `--publication-mode human-reviewed` when human review is intended. [Publication settings and examples](docs/publication-statements.md) cover running, polishing, model attribution, the research and verification table and the local review record.
 
 **v0.21.0 supports three paper workflows.** Unmarked workspaces retain the ICLR, ICML and NeurIPS workflow. The [ATMP and CMP workflow](docs/mathematical-physics.md) adds conjecture exploration, independent proof review, optional Lean checks, individual section writers and rendered figure review.

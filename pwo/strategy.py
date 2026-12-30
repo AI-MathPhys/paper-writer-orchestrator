@@ -157,6 +157,11 @@ def snapshot(root):
         theory = read(file)
         check(theory["sha256"]==exploration._hash(theory["output"]), "Changed theory receipt")
         records.append((file.stat().st_mtime_ns, "math_"+file.parent.name, theory["output"]))
+        if file.parent.name.startswith("probe_"):
+            history.append(dict(direction=read(file.parent/"request.json")["bet"]["direction"],
+                                test=theory["output"]["test"]))
+    for file in (root/"research/branches").glob("validate_*/completed.json"):
+        records.append((file.stat().st_mtime_ns,file.parent.name,_branch(file.parent.parent,file.parent.name)))
     evidence = {k:v for _,k,v in sorted(records)}
     check(len(evidence)==len(records), "Repeated scientific evidence identifier")
     last = _history(root)
@@ -317,6 +322,10 @@ def _theory(root, result, bet):
         science = review_context.build(root,result["charter"]["cycle"])
     check((result.get("basis") or {}).get("id")==science["id"], "Refresh strategy before mathematical work")
     packet["current_science"]=science
+    return _investigate(folder,packet,bet)
+
+
+def _investigate(folder,packet,bet):
     def validate(r):
         check(r.get("status") in ("DERIVED","REFUTED","OPEN") and
               all(nonempty(r.get(k)) for k in ("argument","limitation","impact")), "Incomplete mathematical analysis")
@@ -451,8 +460,19 @@ def _execute(root, allocation, *, concurrent=False):
         write(receipt,record)
         return record
     def launch():
-        with ThreadPoolExecutor(max_workers=len(bets)) as workers:
-            return list(workers.map(job,bets))
+        from . import translation
+        challenges = [b for b in bets if b["application"]=="theory" and (root/py.CONFIG).is_file()]
+        with ThreadPoolExecutor(max_workers=len(bets)+len(challenges)) as workers:
+            tests = [workers.submit(translation.run, root, allocation, b) for b in challenges]
+            rows = list(workers.map(job,bets))
+            for future in tests:
+                try:
+                    item = future.result()
+                    rows.append(dict(direction=item["theory"],validation=item["phase"]))
+                except Exception as exc:
+                    print(f"[validation] interrupted · {str(exc)[:240]}",flush=True)
+                    rows.append(dict(validation="INTERRUPTED",reason=str(exc)[:240]))
+            return rows
     if public:
         cfg = read(root/branch_pool.CONFIG)
         with research.exclusive(base):

@@ -153,7 +153,7 @@ def findings(root, name, record):
     return report
 
 
-def _work(root, name, record, lane, retry=False):
+def _work(root, name, record, lane, retry=False, *, resolve=True):
     folder = _folder(root, name, record)
     state = folder/STATE[lane]
 
@@ -179,6 +179,15 @@ def _work(root, name, record, lane, retry=False):
     except Exception as exc:
         mark("INTERRUPTED", reason=str(exc)[:350])
         print(f"[verify] {name} {lane} interrupted · {str(exc)[:200]}", flush=True)
+        return
+    if resolve and read(state)["status"] == "CONFLICT":
+        from . import disputes
+        issue = comparison if lane == "independent" else {k:v for k,v in result.items() if k != "updated"}
+        try:
+            disputes.resolve(root, name, record, lane, issue, retry=retry)
+        except Exception as exc:
+            # A repair outage must never overwrite a valid negative finding.
+            print(f"[conflict] {name} interrupted · {str(exc)[:200]}", flush=True)
 
 
 def _results(root):
@@ -190,6 +199,7 @@ def _results(root):
 
 
 def status(root):
+    from . import disputes
     rows = {}
     for name, record in _results(root):
         folder = _folder(root, name, record)
@@ -208,7 +218,8 @@ def status(root):
             key = "lean_proposal" if lane == "formalization" else "independent"
             if state["status"] in ("PROPOSED", "BLOCKED", "MATCH", "PARTIAL", "CONFLICT", "OPEN") and key not in current:
                 state = dict(status="STALE")
-            rows[name][lane] = state
+            fixes = [item for item in disputes.summaries(root,name) if item["channel"] == lane]
+            rows[name][lane] = dict(state, repairs=fixes) if fixes else state
     return rows
 
 
@@ -260,7 +271,7 @@ def running(root, *, enabled=True, attach=False, lean_only=False, retry=False):
                     for pool, lane in zip((maths, lean), LANES):
                         if lean_only and lane != "formalization":
                             continue
-                        jobs.append(pool.submit(_work, root, name, record, lane, retry))
+                        jobs.append(pool.submit(_work, root, name, record, lane, retry, resolve=not lean_only))
 
             def watch():
                 try:
@@ -279,6 +290,11 @@ def running(root, *, enabled=True, attach=False, lean_only=False, retry=False):
                 done.set()
                 thread.join()
                 scan()
+                # Corrections can arrive while draining. Include their own
+                # independent and Lean checks before releasing the queue.
+                for job in jobs:
+                    job.result()
+                    scan()
         if errors:
             raise errors[0]
         for job in jobs:

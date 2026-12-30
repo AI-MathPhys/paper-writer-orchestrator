@@ -90,6 +90,13 @@ def main():
     from . import branch_pool
     branch_pool.arguments(commands.add_parser("branches", help="Run or inspect parallel public-data studies"))
     strategy = commands.add_parser("strategy", help="Review the scientific case for further exploration")
+    parallel = commands.add_parser("parallel", help="Resolve proof disputes and test a selected theory in parallel")
+    parallel.add_argument("project", type=Path)
+    parallel.add_argument("--hearing", help="Saved strategy hearing containing a proposed question")
+    parallel.add_argument("--candidate", help="Theory key in the selected hearing")
+    parallel.add_argument("--public", action="store_true", help="Also test on a new public archive")
+    for flag in ("live", "allow-agy", "status", "retry-stalled"):
+        parallel.add_argument("--"+flag, action="store_true")
     strategy.add_argument("project",type=Path)
     strategy.add_argument("--paper-root",type=Path,help="Track this paper's current paper/main.tex and verification reports")
     strategy.add_argument("--report",action="append",default=[],help="Additional scientific report relative to --paper-root")
@@ -262,6 +269,9 @@ def main():
         return branch_pool.command(args)
     if args.command == "strategy":
         from .strategy import command
+        return command(args)
+    if args.command == "parallel":
+        from .parallel import command
         return command(args)
     if args.command == "verify-theory":
         from .verification import command

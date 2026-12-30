@@ -332,7 +332,7 @@ def _author(folder, attempt, spec, retry):
     return research._cached(folder / (name+".json"), key, produce, validate)
 
 
-def _prepare(folder, plan, packet, splits, retry):
+def _prepare(folder, plan, packet, splits, retry, *, validate_fit=None):
     previous = None
     for attempt in range(1, 5):
         print(f"[python {folder.name}] {agents.IMPLEMENTER.title()} implementation {attempt}", flush=True)
@@ -368,6 +368,8 @@ def _prepare(folder, plan, packet, splits, retry):
                 state = python_guest.execute(source, "fit", splits[0], seed=seed, seconds=300)
                 check(state == python_guest.execute(source, "fit", splits[0], seed=seed, seconds=300),
                       "Development fit did not replay exactly")
+                if validate_fit:
+                    validate_fit(state)
                 return dict(ok=True, state=state, seed=seed)
             except Stop as exc:
                 return dict(ok=False, failure=str(exc)[:1600])
@@ -375,6 +377,8 @@ def _prepare(folder, plan, packet, splits, retry):
         fit = research._cached(fitfile, [check_key, audit], train,
                                lambda r: check(type(r["ok"]) is bool, "Invalid Python fit"))
         if fit["ok"]:
+            if validate_fit:
+                validate_fit(fit["state"])
             return attempt, code, audit, fit
         previous["fit"] = fit
     raise Stop("Four Python implementations failed development or audit. Evaluation is still sealed.")

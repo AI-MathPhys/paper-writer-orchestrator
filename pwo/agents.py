@@ -27,7 +27,8 @@ ROLES = ("engineer", "outline", "literature", "writer", *PANEL, "chair")
 AUTOMATIC = ("study-design", "study-code", "study-audit")
 PYTHON = ("python-design", "python-code", "python-audit")
 DISCOVERY = ("source-search", "source-rank", "table-builder", "table-audit", "branch-refill",
-             "strategy-specialist", "strategy-vote", "strategy-theory")
+             "strategy-specialist", "strategy-vote", "strategy-theory", "theory-to-experiment",
+             "conflict-repair", "conflict-audit")
 FOCUSED = (*AUTOMATIC, *PYTHON, *DISCOVERY, "research-continuation", "oral-opportunity", "prior-work", "study-correction", "research-plan", "research-review", "research-panel",
            "section", "reader", "alignment", "explorer", "story-pitch", "story-probe", "triage", "formalizer",
            "math-statement", "math-reconstruction", "math-comparison", "lean-repair", "lean-coverage",

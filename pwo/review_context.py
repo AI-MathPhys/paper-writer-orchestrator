@@ -165,6 +165,9 @@ def _applications(root):
         results[file.parent.name]=dict(source=item["source"],prediction=study["prediction"],
             falsifier=study["falsifier"],metrics=study["result"]["metrics"],labels=study["labels"],
             assessment=reviews)
+        if file.parent.name.startswith("validate_"):
+            from . import translation
+            results[file.parent.name].update(translation.verify(table,item))
     for file in sorted((base/"applications").glob("*/results.json")):
         from . import domains
         evidence = domains._conduct(root,file.parent,{}, {}, {}, None,False)
@@ -184,7 +187,8 @@ def theory_record(file):
         row = _receipt(file.parent/(model+".json"))
         check(all(row[k]==v for k,v in study["assessments"][model].items()),"Changed mathematical audit")
         audits[model]=row
-    return dict(status=study["outcome"],test=study["test"],proposal=author,audits=audits)
+    detail = {k:study[k] for k in ("revises","change","diagnosis") if k in study}
+    return dict(status=study["outcome"],test=study["test"],proposal=author,audits=audits,**detail)
 
 
 def _theory(root):
