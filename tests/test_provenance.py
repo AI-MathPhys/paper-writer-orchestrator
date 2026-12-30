@@ -24,6 +24,13 @@ class Disclosure(unittest.TestCase):
         with patch("sys.argv", ["pwo", *map(str,args)]):
             self.assertEqual(cli.main(), 0)
 
+    def test_series_identifier_and_legacy_identifier(self):
+        for key in ("GTT-QIN-001","GTT-001"):
+            self.assertTrue(p.enabled(dict(self.pub,manuscript_id=key)))
+        for key in ("GTT-QIN-01","GTT-QIN/001","GTT-abc-001","GTT-QIN-001-v2"):
+            with self.assertRaises(Stop):
+                p.enabled(dict(self.pub,manuscript_id=key))
+
     def test_polish_is_explicit_and_preserves_sources(self):
         source = self.root.parent/"source.tex"
         source.write_text(r"\section{Introduction}What can a measurement tell us?",encoding="utf8")

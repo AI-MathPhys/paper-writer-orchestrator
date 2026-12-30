@@ -31,7 +31,7 @@ ROLES = {role: group for group, names in GROUPS.items() for role in names.split(
 def options(parser):
     parser.add_argument("--publication-mode", choices=MODES,
                         help="Intended human review or Grand Tensor AI with no human manuscript review")
-    parser.add_argument("--manuscript-id", help="Stable programme identifier, e.g. GTT-001")
+    parser.add_argument("--manuscript-id", help="Stable programme identifier, e.g. GTT-QIN-001")
     parser.add_argument("--manuscript-version", help="Public version such as v1, separate from the cycle")
 
 
@@ -40,10 +40,10 @@ def enabled(publication):
           "Choose human-reviewed or ai-only in publication.mode")
     if publication.get("mode") != "ai-only":
         return False
-    for key, pattern in (("manuscript_id", r"GTT-[0-9]{3,}"), ("version", r"v[1-9][0-9]*")):
+    for key, pattern in (("manuscript_id", r"GTT-(?:[A-Z]{3}-)?[0-9]{3,}"), ("version", r"v[1-9][0-9]*")):
         if key in publication:
             check(isinstance(publication[key], str) and re.fullmatch(pattern, publication[key]),
-                  f"Invalid publication.{key}. Use a stable GTT-001 style ID and a v1 style version.")
+                  f"Invalid publication.{key}. Use a stable GTT-QIN-001 or GTT-001 style ID and a v1 style version.")
     return True
 
 
