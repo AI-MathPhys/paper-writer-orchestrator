@@ -13,6 +13,17 @@ COMPLETE = ("REASSESS", "RETURN_TO_EXPLORATION")
 ROLES = ("experiment-plan", "benchmark-code", "confirmation-review")
 
 
+def strategy_config(root):
+    """Keep the imported review's project binding immutable."""
+    cfg = read(root/"project.json")
+    extra = root/"strategy-confirmation.json"
+    if extra.exists():
+        check(extra.resolve() == extra and "consolidation" not in cfg,
+              "Use one local confirmation configuration")
+        cfg["consolidation"] = read(extra)
+    return cfg
+
+
 def sources(root, settings):
     names = settings.get("sources", [])
     check(strings(names), "Specify non-secret research source files")
@@ -71,7 +82,7 @@ def feedback(root, cfg, status):
     check(numbers == read(folder / "confirmation.json") and specs == status["specs"]
           and summary == status["summary"], "Mismatched confirmation summary")
     check(not specs.keys() & cfg["metrics"].keys() and
-          "confirmation.json" not in {s["file"] for s in cfg["metrics"].values()} and
+          "confirmation.json" not in {s.get("file") for s in cfg["metrics"].values() if isinstance(s,dict)} and
           "confirmation.json" not in cfg.get("support_files", []), "Reserved confirmation metric or file")
     measured = evidence.extract(folder, specs)
     context = dict(study=status["study"], question=status["question"], thesis=status["thesis"],
@@ -90,7 +101,14 @@ def _protocol(root, cfg, mode, screened, folder, code, retry):
         return read(EXAMPLE / "protocol.json"), dict(status="READY", files={},
             rationale="Synthetic smoke test. It cannot support the DAG-Cert paper.",
             reproduction="Run the bundled standard-library classifier with each saved job.")
-    packet = dict(stage="consolidation", brief=cfg["brief"], limitations=cfg["limitations"],
+    if settings.get("reviewed_sources"):
+        check(fixed and settings.get("runner") and code and
+              settings["reviewed_sources"] == {k:digest(root/k) for k in code} and
+              settings.get("protocol_hash") == exploration._hash(fixed) and
+              nonempty(settings.get("reproduction")), "Changed registered confirmation package")
+        return fixed, dict(status="READY", files={}, rationale=settings.get("scope","Registered comparison"),
+                           reproduction=settings["reproduction"])
+    packet = dict(stage="consolidation", brief=cfg["brief"], limitations=cfg.get("limitations",[]),
                   story=screened["synthesis"], headline=screened["results"],
                   applications=applications.directions(screened["applications"]) if screened.get("applications") else {},
                   protocol=fixed, scope=settings.get("scope", ""))
@@ -195,7 +213,7 @@ def _publish(root, campaign, state):
     return state
 
 
-def study(root, cfg, mode, screened, *, execute=False, limit=None, retry=False):
+def study(root, cfg, mode, screened, *, execute=False, limit=None, retry=False, strategic=False):
     check(mode in ("live", "fixture"), "Consolidation requires the mixed team or the offline example")
     check(limit is None or type(limit) is int and limit > 0, "Choose a positive batch size")
     campaign = location(root, cfg, mode)
@@ -216,7 +234,8 @@ def study(root, cfg, mode, screened, *, execute=False, limit=None, retry=False):
         return _publish(root, campaign, state)
 
     def unchanged():
-        check(read(root / "project.json") == cfg and identity(root, cfg, mode)[0] == base,
+        local = strategy_config(root) if strategic else read(root / "project.json")
+        check(local == cfg and identity(root, cfg, mode)[0] == base,
               "Study inputs or code changed. Replan before resuming.")
         check(read(folder / "protocol.json")["sha256"] == manifest(folder / "package"),
               "Frozen benchmark package changed")
@@ -224,6 +243,11 @@ def study(root, cfg, mode, screened, *, execute=False, limit=None, retry=False):
     if previous.exists() and read(previous)["verdict"] in ("REPAIR", "NEEDS_CODE"):
         unchanged()
         return _publish(root, campaign, read(previous))
+    if previous.exists() and read(previous)["verdict"] in COMPLETE:
+        unchanged()
+        completed = read(previous)
+        feedback(root,cfg,completed)
+        return _publish(root,campaign,completed)
     if not (folder / "protocol.json").exists():
         save("PLANNING", "Reconcile the scientific question, evaluation design and implementation.")
     plan, implementation = _freeze(root, cfg, mode, screened, folder, code, retry)
@@ -248,6 +272,8 @@ def study(root, cfg, mode, screened, *, execute=False, limit=None, retry=False):
     start = len(records)
     try:
         for job in jobs[start:]:
+            if strategic and any((root/p/"PAUSE").exists() for p in ("research", "research/branches")):
+                return save("PAUSED", "Paused between matched jobs.")
             if limit and len(records) - start >= limit:
                 unchanged()
                 return save("RUNNING", "Batch saved. Resume the same protocol to finish the grid.")
@@ -323,4 +349,7 @@ def _review(mode, folder, screened, summary, plan, implementation, retry):
                     tasks=["Collect matched decision and discovery traces for the actual question."])
     task = dict(story=screened["synthesis"], headline=screened["results"], protocol=plan,
                 results=summary, code=implementation, replay=read(folder / "replay.json"))
+    if screened.get("strategy") and (folder/"package/sources").is_dir():
+        task["evaluated_sources"] = {p.relative_to(folder/"package/sources").as_posix():p.read_text(encoding="utf8")
+                                     for p in (folder/"package/sources").rglob("*") if p.is_file()}
     return team.consult("confirmation-review", folder, task, folder, retry, resume=True)

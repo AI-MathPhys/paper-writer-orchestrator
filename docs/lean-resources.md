@@ -51,3 +51,11 @@ Registration is a local trust decision. Use an operator-controlled build. The ho
 The Mathlib loop initializes a new history from the prior checked draft, or a saved extension that failed the Std syntax filter. It rechecks the combined module. Opus can extend the paper-specific proof but cannot edit the registered header and foundation. Full coverage requires named theorem evidence beyond the shared lemmas and an independent statement review. Inspect `verify-theory PROJECT --status` and the per-round kernel and review records. Unsupported syntax, a mathematical contradiction or a stalled proof can still leave a result open.
 
 To test a registered profile set the environment variable `PWO_MATHLIB_TEST` to the absolute project directory and run `python -m unittest discover -s tests -p test_mathlib_reuse.py`.
+
+## Large proof recovery
+
+When a checked draft reaches 100 kB, the host saves it as a read-only source block in that round's `part.lean`. The formalizer works on an editable extension. At 40 kB of new checked text the host saves another block. The files are consecutive source fragments of one Lean module. The restricted checker recompiles the complete source and audits the axioms of the reported declarations on each new draft. It never imports a generated library. A correction to a frozen definition needs a new declaration and a fresh proof of correspondence.
+
+Lean's parser identifies the exact byte ranges of theorem bodies in checked source. The host can omit those bodies from review and repair prompts while preserving theorem statements, definitions and assumptions. Earlier checked drafts receive an extra `index.json` receipt when upgraded. Original proof identifiers and receipts stay unchanged. Independent review and complete kernel verification are still required. A large collection of definitions and statements can still exceed the model packet limit.
+
+A malformed answer permits three more attempts at the current step, with a request for a smaller patch or concise review. After a CLI timeout and its built-in recovery, the worker allows one fresh request if the timeout occurred on the first attempt. It records persistent failures as interrupted without losing the last checked proof. Resume the verification command to continue.

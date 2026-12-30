@@ -160,6 +160,10 @@ def snapshot(root):
         if file.parent.name.startswith("probe_"):
             history.append(dict(direction=read(file.parent/"request.json")["bet"]["direction"],
                                 test=theory["output"]["test"]))
+        if (file.parent/"focus.json").exists():
+            history.append(dict(direction=file.parent.name,test=theory["output"]["test"]))
+    for file in (root/BASE/"confirmations").glob("*.json"):
+        records.append((file.stat().st_mtime_ns,"confirmation_"+file.stem,_receipt(file)))
     for file in (root/"research/branches").glob("validate_*/completed.json"):
         records.append((file.stat().st_mtime_ns,file.parent.name,_branch(file.parent.parent,file.parent.name)))
     evidence = {k:v for _,k,v in sorted(records)}
@@ -387,7 +391,7 @@ def _start_primary(root, result, bet):
     check(direction["application"] in {"primary", *tables}, "Unknown strategic table")
     update = continuation.update(root) or dict(summary="", sources=[], suggestions=[])
     update["tables"] = tables
-    context = dict(selected=direction, update=update, strategy=result["id"])
+    context = dict(selected=direction, update=update, strategy=result.get("authorization",result["id"]))
     return py.iterate(root,live=True,allow_agy=True,rounds=1,strategic=context)
 
 
@@ -563,12 +567,24 @@ def _launch(root, allocation):
         _execute(root,allocation,concurrent=independent)
 
 
-def _review(root, apply, follow):
+def _review(root, apply, follow, *, final=False, experiments=False):
+    from . import lifecycle
     while True:
         previous = _history(root)
         if (apply or follow) and _paused(root):
             _progress(root,"WAIT",reason="A pause marker is present.")
             return
+        if final:
+            check(follow and previous and previous["action"]=="REFRAME",
+                  "Final investigation needs a committed split decision and --follow")
+        if follow and previous and previous["action"] in ("REFRAME", "CONSOLIDATE"):
+            check(read(root/BASE/"control.json")["enabled"], "Strategy has been released")
+            if _busy(root):
+                _progress(root,"WAIT",reason="An empirical worker holds the workspace.")
+                return
+            if lifecycle.advance(root,previous,final=final,experiments=experiments):
+                return
+            final = False
         if (apply or follow) and previous and previous["action"]=="EXPLORE" and not (
                 root/BASE/previous["id"]/"executed.json").exists():
             check(read(root/BASE/"control.json")["enabled"],"Resolve the released unfinished wave first")
@@ -616,6 +632,10 @@ def _review(root, apply, follow):
             return
         allocation = _allocate(root,result,concurrent=overlap)
         if result["action"]!="EXPLORE":
+            if follow:
+                continue
+            if result["action"]=="CONSOLIDATE":
+                lifecycle.advance(root,allocation,final=False,experiments=experiments)
             return
         _launch(root,allocation)
         if not follow:
@@ -680,6 +700,8 @@ def command(args):
         return 0
     check(args.release or (args.live and (agents.GEMINI_PAUSED or args.allow_agy)), "Strategy requires --live --allow-agy")
     check(not args.adopt or (args.follow and not args.release), "Use --adopt with --follow")
+    check(not getattr(args,"final_investigation",False) or args.follow, "Use --final-investigation with --follow")
+    check(not getattr(args,"experiments",False) or args.follow or args.apply, "Use --experiments with --follow or --apply")
     base.mkdir(parents=True,exist_ok=True)
     advisory = not (args.apply or args.follow or args.release)
     # A read-only hearing may run while the previous controller drains workers.
@@ -714,7 +736,8 @@ def command(args):
             with verification.running(root, enabled=args.apply or args.follow, attach=True):
                 if args.adopt:
                     _adopt(root)
-                _review(root,args.apply,args.follow)
+                _review(root,args.apply,args.follow,final=getattr(args,"final_investigation",False),
+                        experiments=getattr(args,"experiments",False))
         except Exception as exc:
             _progress(root,"INTERRUPTED",reason=str(exc)[:350])
             raise

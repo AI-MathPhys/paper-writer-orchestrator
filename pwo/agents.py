@@ -34,7 +34,7 @@ ROLES = ("engineer", "outline", "literature", "writer", *PANEL, "chair")
 AUTOMATIC = ("study-design", "study-code", "study-audit")
 PYTHON = ("python-design", "python-code", "python-audit")
 DISCOVERY = ("source-search", "source-rank", "table-builder", "table-audit", "branch-refill",
-             "strategy-specialist", "strategy-vote", "strategy-theory", "theory-to-experiment",
+             "strategy-specialist", "strategy-vote", "strategy-theory", "strategy-reconcile", "theory-to-experiment",
              "conflict-repair", "conflict-audit")
 FOCUSED = (*AUTOMATIC, *PYTHON, *DISCOVERY, "research-continuation", "oral-opportunity", "prior-work", "study-correction", "research-plan", "research-review", "research-panel",
            "section", "reader", "alignment", "explorer", "story-pitch", "story-probe", "triage", "formalizer",
@@ -425,6 +425,15 @@ def ask(role, source, context, provider, retry=False, *, images=()):
     if role == "figure-reviewer":
         check(len(images) == 1, "One rendered figure per review")
     skill = (SKILLS / f"paper-{role}" / "SKILL.md").read_text(encoding="utf-8")
+    if role == "lean-repair" and "checked_prefix" in context:
+        skill += ("\nExtension mode overrides the standalone module and empty-source rules. "
+                  "The host supplies imports and every definition and theorem in checked_prefix. "
+                  "current.source is only the editable tail. For an empty tail use one edit with empty "
+                  "old and new beginning with a newline. Reopen namespaces as necessary. Never add imports. "
+                  "The host will check both parts together. Keep edits small and preserve existing lemma names.")
+    if role in ("lean-repair", "lean-coverage"):
+        skill += ("\nA kernel-checked proof omitted marker replaces only the body of an already checked "
+                  "theorem. Its statement is verbatim. Never include omission markers in a proof.")
     if role in ("formalizer", "lean-repair", "lean-coverage") and context.get("resources"):
         if role == "lean-repair" and context["resources"].get("imports"):
             skill = skill.replace("Use one import Std, then plain Lean 4 namespaces, pure definitions, inductives and theorems.",
@@ -458,7 +467,7 @@ def ask(role, source, context, provider, retry=False, *, images=()):
             (work / "paper/neurips_2026.sty").unlink(missing_ok=True)
         if role == "theory" and (source / "proofs").is_dir():
             shutil.copytree(source / "proofs", work / "proofs")
-        current_science = (role in ("strategy-specialist","strategy-vote","strategy-theory",
+        current_science = (role in ("strategy-specialist","strategy-vote","strategy-theory","strategy-reconcile",
                            "research-review","research-panel","research-continuation","experiment-plan")
                            and isinstance(context,dict) and "current_science" in context)
         delivery = None
@@ -520,6 +529,8 @@ def ask(role, source, context, provider, retry=False, *, images=()):
                       "\nReturn exactly one JSON object. Use the provided task.json directly.")
             if delivery["mode"]!="full":
                 prompt += "\n"+review_packet.GUIDE
+            if role == "strategy-reconcile":
+                prompt += "\n"+review_context.review_check(context["current_science"])["requirements"]
             if role in ("strategy-specialist","strategy-vote"):
                 prompt += "\n"+review_context.review_check(context["current_science"])["requirements"]
                 if context.get("role")=="coherence":

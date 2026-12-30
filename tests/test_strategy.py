@@ -64,9 +64,11 @@ class StrategyTests(TestCase):
         result = p.decide(packet(),votes(end,end,vote()))
         self.assertEqual(result["action"],"CONSOLIDATE")
         self.assertEqual(result["phase"],"CONFIRMATION")
-        for key in ("coherent","diminishing"):
-            self.assertEqual(p.decide(packet(),votes(dict(end,**{key:False})))["action"],"REFRAME")
-        self.assertEqual(p.decide(packet(),votes(dict(end,tier="STRONG_ACCEPTANCE")))["action"],"REFRAME")
+        self.assertEqual(p.decide(packet(),votes(dict(end,coherent=False)))["action"],"REFRAME")
+        self.assertEqual(p.decide(packet(),votes(dict(end,tier="ACCEPTANCE")))["action"],"REFRAME")
+        ready = p.decide(packet(), votes(dict(end,tier="STRONG_ACCEPTANCE",diminishing=False)))
+        self.assertEqual(ready["action"], "CONSOLIDATE")
+        self.assertFalse(ready["spotlight_ready"])
         self.assertEqual(p.decide(dict(packet(),pending=["running"]),votes(end))["action"],"WAIT")
 
     def test_no_automatic_stop_at_saturation(self):

@@ -1,4 +1,5 @@
 import os
+import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase, skipUnless
@@ -10,6 +11,19 @@ from pwo.common import Stop, read, write
 
 @skipUnless(os.environ.get("PWO_LEAN_TEST") == "1", "Opt in with installed Lean 4.36.0")
 class RestrictedCompiler(TestCase):
+    def test_checked_interface_hides_only_theorem_bodies(self):
+        source = ("import Std\ndef sample := 3\n"
+                  "theorem truth (α : Nat) : α = α := by rfl\n"
+                  "theorem twice : sample = 3 := by decide\n")
+        draft = dict(kind="proof", source=source, declarations=["truth","twice"],
+                     remaining="none", correspondence="checked")
+        result = loop.compile_proof(draft, verification.DEFAULT, interface=True)
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["interface"].count("kernel-checked proof omitted"), 2)
+        self.assertIn("def sample := 3", result["interface"])
+        self.assertIn("α = α", result["interface"])
+        self.assertNotIn("by decide", result["interface"])
+
     def test_kernel_and_untrusted_commands(self):
         def check_source(extra):
             draft = dict(kind="partial", source="import Std\ntheorem sample : 2 + 2 = 4 := by decide\n"+extra,
@@ -145,6 +159,51 @@ class ProofLoop(TestCase):
                          correspondence="none", remaining="none")
             with self.assertRaises(Stop):
                 loop.revise(self.draft, reply)
+
+    def test_split_large_verified_prefix_and_retry_tail(self):
+        self.draft["source"] += "-- " + "a"*139_800 + "\n"
+        base = loop.directory(self.folder, self.draft, self.pin)
+        initial = dict(self.draft)
+        loop._save(base/"0"/"draft.json",initial)
+        loop.research._cached(base/"0"/"kernel.json",[initial,self.pin],
+                              lambda: self.compile(initial,self.pin),lambda row:None)
+        old = (base/"0"/"kernel.json").read_bytes()
+        def build(draft, pin, library, interface):
+            self.assertTrue(interface)
+            self.assertTrue(draft["source"].startswith(initial["source"]))
+            return dict(self.compile(draft,pin), interface="theorem part : True")
+        loop.compile_proof.side_effect = build
+        def answer(role, folder, packet, model):
+            if role == "lean-coverage":
+                return self.answer(role,folder,packet,model)
+            self.assertEqual(packet["current"]["source"],"")
+            self.assertEqual(packet["checked_prefix"],"theorem part : True")
+            self.paused = True
+            return dict(kind="proof", edits=[dict(old="",new="\n-- "+"b"*500+"\ntheorem whole : True := part")],
+                        add=["whole"], remove=[], remaining="none", correspondence="complete")
+        loop.agents.ask.side_effect = answer
+        self.assertEqual(self.drive()["status"], "PAUSED")
+        self.assertEqual((base/"0"/"kernel.json").read_bytes(), old)
+        block = base/"0"/"part.lean"
+        self.assertEqual(block.read_bytes(), initial["source"].encode())
+        self.paused = False
+        write(block, "changed")
+        with self.assertRaisesRegex(Stop, "Changed Lean source block"):
+            self.drive()
+        write(block,initial["source"])
+        self.assertEqual(self.drive()["status"],"VERIFIED")
+        self.assertGreater((base/"checked.lean").stat().st_size,140000)
+
+    def test_timeout_and_malformed_reply_are_bounded(self):
+        timeout = subprocess.TimeoutExpired(["claude"], 5)
+        packet = dict(target="law")
+        loop.agents.ask.side_effect = [timeout, Stop("invalid JSON"), {"valid": True}]
+        self.assertTrue(loop._agent(self.folder,"repair",packet,lambda row:None)["valid"])
+        self.assertIn("correction",loop.agents.ask.call_args.args[2])
+        loop.agents.ask.side_effect = timeout
+        with self.assertRaises(subprocess.TimeoutExpired):
+            loop._agent(self.folder,"review",packet,lambda row:None)
+        self.assertEqual(loop.agents.ask.call_count,5)
 
     def test_incomplete_receipt_restarts_from_last_success(self):
         loop.agents.ask.side_effect = [self.answer("lean-coverage", self.folder, {"checked":["part"]},

@@ -100,6 +100,10 @@ def main():
     for flag in ("live", "allow-agy", "status", "retry-stalled"):
         parallel.add_argument("--"+flag, action="store_true")
     strategy.add_argument("project",type=Path)
+    strategy.add_argument("--final-investigation",action="store_true",
+                          help="With --follow, reconcile the last split decision into one investigation before confirmation")
+    strategy.add_argument("--experiments",action="store_true",
+                          help="Authorize the locally registered confirmation runner during a strategy handoff")
     strategy.add_argument("--paper-root",type=Path,help="Track this paper's current paper/main.tex and verification reports")
     strategy.add_argument("--report",action="append",default=[],help="Additional scientific report relative to --paper-root")
     for flag in ("live","allow-agy","apply","follow","status","release","adopt"):

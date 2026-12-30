@@ -207,6 +207,8 @@ def build(root, cycle):
     base, tex, extra = _source(root)
     paper, docs, files = _documents(base,tex,extra)
     studies = _studies(root)
+    for path in sorted((root/"research/strategy/confirmations").glob("*.json")):
+        studies["confirmation_"+path.stem] = _receipt(path)
     selected = {}
     archive = root.parent/"snapshot/evidence/metrics.json"
     if research._imported(root) and archive.is_file():

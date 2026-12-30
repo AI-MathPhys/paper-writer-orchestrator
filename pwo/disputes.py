@@ -1,10 +1,12 @@
 """Repair disputed mathematics with separate revisions and independent challenges."""
 from concurrent.futures import ThreadPoolExecutor
 from . import automatic, exploration, research, review_context, team, verification as v
-from .common import check, nonempty, read, write
+from .common import check, nonempty, read, slug, write
 
 SCOPES = ("UNCHANGED", "NARROWED", "REFUTED", "OPEN")
 BASE = "research/disputes"
+ORDINARY = 4
+RECOVERY = 2
 
 
 def _validate(row, audit=False):
@@ -32,6 +34,50 @@ def _match(root, key, revision):
     separate = v._step(root, key, revision, "derive", problem, run=True)
     comparison = v._step(root, key, revision, "compare", problem, separate, run=True)
     return dict(problem=problem, independent=separate, comparison=comparison)
+
+
+def _accepted(audits, fix):
+    return set(audits) == set(team.TRIO) and all(
+        a["verdict"] == "ACCEPT" and a["scope"] == fix["scope"] for a in audits.values())
+
+
+def _reuse(root, base, name, data, feedback):
+    """Another channel may already have repaired the same original result.
+
+    Never treat that as covering this objection without an independent match
+    and a new challenge against this channel's exact disputed evidence.
+    """
+    for state in sorted(base.parent.glob("*/status.json")):
+        if state.parent == base:
+            continue
+        check(state.resolve() == state.absolute(), "Linked dispute state")
+        sibling = read(state)
+        if not sibling.get("revision") or sibling.get("reused") or sibling["channel"] == data["channel"]:
+            continue
+        if read(state.parent/"input.json")["original"] != data["original"]:
+            continue
+        key = slug(sibling["revision"])
+        result = root/v.THEORY/key/"result.json"
+        check(result.resolve() == result.absolute(), "Linked sibling result")
+        candidate = review_context.theory_record(result)
+        check(candidate.get("revises") == name, "Mismatched dispute origin")
+        existing = v.findings(root, key, candidate).get("independent", {})
+        if (existing.get("comparison", {}).get("status") != "MATCH"
+                or existing["reconstruction"]["status"] != candidate["proposal"]["status"]):
+            continue
+        fix = v.lean_loop._load(state.parent/str(int(sibling["attempt"]))/"repair.json")
+        _validate(fix)
+        check(fix["test"] == candidate["test"] and fix["scope"] != "OPEN"
+              and all(fix[k] == candidate["proposal"][k] for k in ("argument","impact","limitation"))
+              and all(fix[k] == candidate[k] for k in ("change","diagnosis"))
+              and all(a["scope"] == fix["scope"] and a["verdict"] == "ACCEPT"
+                      for a in candidate["audits"].values()), "Changed sibling repair")
+        packet = dict(data, previous=feedback, task=(
+            "Check this separate revision against every objection in this channel. Require a complete "
+            "answer to the disputed claim, preserving all qualifications. Reject uncovered obligations."))
+        audits = _challenge(base/"crosscheck"/key, packet, fix)
+        if _accepted(audits, fix):
+            return key, fix
 
 
 def _publish(root, key, revision, audits, origin, fix):
@@ -68,10 +114,16 @@ def resolve(root, name, record, channel, conflict, *, retry=False):
         return
     with research.exclusive(base):
         previous = read(state) if state.exists() else {}
-        if previous.get("revision") or (previous.get("status") == "STALLED" and not retry):
+        if previous.get("revision"):
             return previous
+        limit = previous.get("limit", ORDINARY + RECOVERY)
+        if previous.get("status") == "STALLED":
+            if retry:
+                limit = max(limit, previous["attempt"] + RECOVERY)
+            elif previous["attempt"] != ORDINARY or not (base/str(ORDINARY)/"objection.json").exists():
+                return previous
         def mark(phase, **details):
-            row = dict(status=phase, original=name, channel=channel, **details)
+            row = dict(status=phase, original=name, channel=channel, limit=limit, **details)
             write(state, row)
             print(f"[conflict] {name} {channel} · {phase}", flush=True)
             return row
@@ -90,6 +142,9 @@ def resolve(root, name, record, channel, conflict, *, retry=False):
             while True:
                 if v._paused(root):
                     return mark("PAUSED", attempt=index)
+                if index >= limit:
+                    return mark("STALLED", attempt=index,
+                                reason="Targeted recovery exhausted. Inspect objections before retrying.")
                 index += 1
                 attempt = base/str(index)
                 if (attempt/"objection.json").exists():
@@ -97,10 +152,31 @@ def resolve(root, name, record, channel, conflict, *, retry=False):
                     seen.add(feedback["fingerprint"])
                     continue
                 packet = dict(data, previous=feedback)
+                if index == ORDINARY + 1:
+                    mark("CROSSCHECKING", attempt=index-1)
+                    reused = _reuse(root, base, name, data, feedback)
+                    if reused:
+                        key, fix = reused
+                        return mark("RECONCILED" if fix["scope"]=="UNCHANGED" else fix["scope"],
+                                    attempt=index-1, revision=key, change=fix["change"], reused=True,
+                                    formalization="See separate revision verification")
+                    if v._paused(root):
+                        return mark("PAUSED", attempt=index-1)
+                if index > ORDINARY:
+                    packet["recovery"] = (
+                        "Resolve the specific remaining objections in previous.check.comparison and the "
+                        "audits. Separate extraction leaks from failures of the claim. Give a standalone "
+                        "question with complete hypotheses and subclaims. For assertions of existence, "
+                        "sharpness and impossibility, keep all candidate constructions and extremizers in "
+                        "argument alone. The solver must discover them independently. Include the defining "
+                        "data of fixed instances. Check competing bounds, attainment, and endpoint cases.")
                 mark("REPAIRING", attempt=index)
                 fix = _ask(attempt, "repair", "conflict-repair", "astra-math", packet, _validate)
                 signature = exploration._hash([fix["test"],fix["argument"]])
-                if signature in seen and not (attempt/"retry.json").exists():
+                # A repeated proof may still merit a first genuinely blind
+                # reconstruction if the previous extraction disclosed a witness.
+                reseal = index == ORDINARY + 1 and "check" in feedback and fix["scope"] != "OPEN"
+                if signature in seen and not reseal and not (attempt/"retry.json").exists():
                     if not retry:
                         return mark("STALLED", attempt=index, reason="Repeated proposed proof")
                     write(attempt/"retry.json", dict(retry=True))
@@ -111,8 +187,10 @@ def resolve(root, name, record, channel, conflict, *, retry=False):
                     mark("CHALLENGING", attempt=index)
                     audits = _challenge(attempt, packet, fix)
                     issues["audits"] = audits
-                    if all(a["verdict"] == "ACCEPT" and a["scope"] == fix["scope"] for a in audits.values()):
+                    if _accepted(audits, fix):
                         key = f"revision_{token}_{index}"
+                        if index > ORDINARY:
+                            key = "sealed_" + key
                         author = dict(status="REFUTED" if fix["scope"]=="REFUTED" else "DERIVED",
                                       argument=fix["argument"], impact=fix["impact"], limitation=fix["limitation"])
                         candidate = dict(test=fix["test"], proposal=author)
@@ -127,8 +205,6 @@ def resolve(root, name, record, channel, conflict, *, retry=False):
                 seen.add(signature)
                 v.lean_loop._save(attempt/"objection.json", issues)
                 feedback = issues
-                if index % 4 == 0:
-                    return mark("STALLED", attempt=index, reason="Four unsuccessful revisions. Review objections and retry.")
         except Exception as exc:
             mark("INTERRUPTED", reason=str(exc)[:320])
             raise

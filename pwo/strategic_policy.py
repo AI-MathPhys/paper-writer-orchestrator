@@ -135,15 +135,17 @@ def decide(packet, votes, *, milestone=False):
         if len(selected) < size and not occupied.intersection(keys):
             selected.append(k)
             occupied.update(keys)
-    mature = sum(v["vote"]=="CONSOLIDATE" and v["coherent"] and v["diminishing"]
-                 and TIERS.index(v["tier"])>=3 for v in rows) >= 2
+    # Confirmation measures a coherent claim. The final challenge keeps the higher bar.
+    mature = sum(v["vote"]=="CONSOLIDATE" and v["coherent"]
+                 and TIERS.index(v["tier"])>=2 for v in rows) >= 2
+    exhausted = coherent and tier >= 2 and diminishing and not any(v["fund"] for v in rows)
     pending = packet["pending"]
     if selected:
         action, reason = "EXPLORE", "Fund the named tests, then assess their realized scientific return."
     elif pending:
         action, reason = "WAIT", "Review the outstanding work before starting or retiring any direction."
-    elif mature and not ranked:
-        action, reason = "CONSOLIDATE", "A coherent spotlight case survives and no further test clears the investment threshold."
+    elif (mature or exhausted) and not ranked and not any(v["vote"]=="WAIT" for v in rows):
+        action, reason = "CONSOLIDATE", "Confirm the coherent working claim before judging submission readiness."
     else:
         action, reason = "REFRAME", "Insufficient support to consolidate or fund a further test. Revisit the claim."
     phase = ("CONFIRMATION" if action=="CONSOLIDATE" else "FINAL_CHALLENGE" if active else

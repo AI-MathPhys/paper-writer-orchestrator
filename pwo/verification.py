@@ -6,6 +6,7 @@ required. Lean compilation and independent statement review are separate.
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 import json
+import subprocess
 from threading import Event, Thread
 import time
 
@@ -38,6 +39,14 @@ def _folder(root, name, record):
 
 def _packet(root, name, record, step, problem=None, independent=None):
     if step == "statement":
+        if name.startswith("sealed_revision_"):
+            # The repair author supplies a standalone problem. Even the
+            # extractor cannot see the proof, earlier answers, or objections.
+            return dict(question=record["test"], instructions=(
+                "Extract independent tasks using only the question. For an existence, sharpness or "
+                "impossibility assertion, ask the solver to find a construction. Remove candidate "
+                "extremizers, recipes, counterexamples, and solution hints. Keep the defining data "
+                "of explicitly fixed instances. Include every subclaim and all endpoint conditions."))
         return dict(question=record["test"], proposal=record["proposal"]["argument"])
     if step == "derive":
         # Even the research question may contain hints about the proof.
@@ -115,15 +124,24 @@ def _step(root, name, record, step, problem=None, independent=None, *, run=False
         agents.auth(model)
         print(f"[verify] {name} {step} · {model}", flush=True)
         message = packet.copy()
-        for attempt in range(2):
+        timed_out = False
+        for attempt in range(3):
             try:
                 reply = agents.ask(role, folder, message, model)
                 validate(reply)
                 return reply
-            except (Stop, ValueError, TypeError) as exc:
-                if attempt or "timeout" in str(exc).lower() or "stopped" in str(exc):
+            except (Stop, ValueError, TypeError, subprocess.TimeoutExpired) as exc:
+                # A normal timeout already included the driver's same-thread
+                # recovery. Allow only one fresh, compact restart on timeout.
+                timeout = isinstance(exc, subprocess.TimeoutExpired) or "timeout" in str(exc).lower()
+                if attempt == 2 or _paused(root) or (timeout and timed_out) or "stopped" in str(exc):
                     raise
-                message["correction"] = "Return a complete JSON object strictly following the specified schema."
+                timed_out |= timeout
+                message["correction"] = (
+                    "Return a compact complete JSON object in the specified schema. No commentary. "
+                    "Report any unresolved obligations explicitly. " +
+                    ("Provide a small, self-contained first module and list the work left for repair."
+                     if step == "lean" else "Preserve all assumptions, checks and quantifiers."))
     if run or path.is_file():
         reply = research._cached(path, key, produce, validate)
         return dict(reply, _support=support) if support else reply
