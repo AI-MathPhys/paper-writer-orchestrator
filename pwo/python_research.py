@@ -126,15 +126,17 @@ def _round(folder, context, splits, log, previous, retry):
     study = dict(plan=plan, protocol=plan["protocol"], addresses=plan["addresses"],
                  labels=plan["metrics"], result=result, receipt=digest(folder / "result.json"))
     targets = {k: context["objections"][k] for k in plan["addresses"]}
+    from . import review_context
+    reading = review_context.for_panel(folder)
     study["review"] = automatic._ask(folder, "review", "research-review", "fable",
-        dict(question=packet["question"], study=study, objections=targets, previous=packet["preceding_studies"]),
+        dict(reading,question=packet["question"], study=study, objections=targets, previous=packet["preceding_studies"]),
         lambda r: research._review(r, plan["metrics"], False), retry)
     print(f"[python {folder.name}] {study['review']['outcome']} · independent scientific review", flush=True)
     experiments = [dict(study=s["plan"]["study"], protocol=s["protocol"],
                         prediction=s["plan"]["prediction"], falsifier=s["plan"]["falsifier"],
                         labels=s["labels"], result=s["result"]) for s in [*log, study]]
     def judge(lens, model, name):
-        request = dict(question=context["question"], objections=context["objections"], lens=lens,
+        request = dict(reading, question=context["question"], objections=context["objections"], lens=lens,
                        prior=context["preceding_studies"], experiments=experiments[-3:],
                        anchors="Use exact metric keys from the last study only.")
         if context.get("research_update"):

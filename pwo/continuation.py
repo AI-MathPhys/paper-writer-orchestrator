@@ -82,10 +82,10 @@ def _history(log):
 
 
 def _decide(path, ctx, previous, additions, retry):
-    from . import automatic
+    from . import automatic, review_context
     log = previous["rounds"]
     history = _history(log)
-    packet = dict(question=ctx["question"], objectives=ctx["objectives"],
+    packet = dict(review_context.for_panel(path),question=ctx["question"], objectives=ctx["objectives"],
                   runtime=ctx.get("runtime", automatic.RUNTIME),
                   schema=ctx.get("schema",ctx.get("data_schema")), objections=ctx["objections"],
                   prior=[dict(study=x["study"], metrics=x["metrics"]) for x in ctx["preceding_studies"]],

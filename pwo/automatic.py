@@ -216,6 +216,7 @@ def _measure(folder, plan, code, audit, attempt, runtime, data):
 
 
 def _study(folder, context, data, reduced, retry):
+    from . import review_context
     plan = _propose(folder, context, reduced, retry)
     plan, code, audit, attempt, runtime = _prepare(folder, plan, context["data_schema"], data, reduced, retry)
     result = _measure(folder, plan, code, audit, attempt, runtime, data)
@@ -224,6 +225,7 @@ def _study(folder, context, data, reduced, retry):
     packet = dict(question=context["question"], objections={k: context["objections"][k] for k in plan["addresses"]},
                   study=study, implementation=code, audit=audit, data_schema=context["data_schema"])
     print(f"[autonomous {folder.name}] reviewing outcomes", flush=True)
+    packet.update(review_context.for_panel(folder))
     review = _ask(folder, "review", "research-review", "astra" if reduced else "fable",
                   packet, lambda r: research._review(r, result["metrics"], False), retry)
     return dict(study, review=review, receipt=digest(folder / "result.json"))
@@ -284,6 +286,8 @@ def _design_history(log):
 
 
 def _judge(folder, context, rounds, reduced, retry):
+    from . import review_context
+    reading = review_context.for_panel(folder)
     # Deliberately exclude previous opinions, planner preferences and code audit votes.
     experiments, metrics = [], {}
     compact = "breadth" in context and len(rounds) > FULL_STUDIES
@@ -320,7 +324,7 @@ def _judge(folder, context, rounds, reduced, retry):
     print(f"[autonomous {folder.name}] scientific review", flush=True)
 
     def assess(lens, model, name):
-        packet = dict(question=context["question"], objections=context["objections"], lens=lens,
+        packet = dict(reading,question=context["question"], objections=context["objections"], lens=lens,
                       prior=context["preceding_studies"], experiments=experiments,
                       anchors="Cite only keys prefixed auto and the study number, e.g. auto1_name.")
         if offset:

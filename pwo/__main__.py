@@ -87,6 +87,8 @@ def main():
     branch_pool.arguments(commands.add_parser("branches", help="Run or inspect parallel public-data studies"))
     strategy = commands.add_parser("strategy", help="Review the scientific case for further exploration")
     strategy.add_argument("project",type=Path)
+    strategy.add_argument("--paper-root",type=Path,help="Track this paper's current paper/main.tex and verification reports")
+    strategy.add_argument("--report",action="append",default=[],help="Additional scientific report relative to --paper-root")
     for flag in ("live","allow-agy","apply","follow","status","release","adopt"):
         strategy.add_argument("--"+flag, action="store_true")
     collect = commands.add_parser("collect", help="Cache a catalogued public research dataset")

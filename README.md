@@ -150,6 +150,8 @@ For leads that still need data, [run three to five application studies alongside
 
 For a mature ML campaign, [run a strategic review](docs/strategy.md) to decide whether the next experiment justifies delaying consolidation. Four briefs and three independent votes test the case for an oral, protect a coherent spotlight contribution and set aside separate paper ideas. Use `python -m pwo strategy PROJECT --live --allow-agy` for a review and append `--follow` for autonomous, evidence-gated research.
 
+If the paper moved after its initial review, [link its working directory](docs/strategy.md#keep-a-revised-paper-connected) with `--paper-root PAPER_DIRECTORY`. Each strategic hearing checks the manuscript, supplement and recorded research history again and saves the reviewed source hashes.
+
 Aim for dozens of inexpensive pilots across systems. The [autonomous loop](docs/autonomous-experiments.md) tracks a target of 24 systems and preserves failed predictions. After a scientific pivot, mixed ML research [continues while viable new tests remain](docs/continuous-research.md). Omit `--rounds` for ongoing work or set it to an explicit budget of 1–24 new studies. Monitor `research/progress.json` and create `research/PAUSE` to pause between studies. The [writing workflow](docs/writing-workflow.md) keeps the framework and capabilities in Methods and the applications in Experiments. Each prose review reports how the passage flows and what to change or preserve.
 
 The team prioritizes existing literature, public datasets, simulations and offline replay. Live projects may [collect public data](docs/exploration-and-lean.md#public-data-and-computational-scope) from their catalog automatically within a shared 100 GB limit. No new physical experiments are requested.

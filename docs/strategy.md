@@ -15,7 +15,19 @@ python -m pwo strategy PROJECT --live --allow-agy --follow
 
 Use either `--apply` for one allocation or `--follow` for successive waves. Stop previous continuous and branch schedulers at experiment boundaries with `PROJECT/research/PAUSE`, then remove that marker after they finish. Use the same marker to pause strategic discovery between waves. A control receipt prevents the original Python and public-data schedulers from launching competing work. Use `python -m pwo strategy PROJECT --release` to return control after a completed wave. The strategic ledger survives release. Unchanged reviews reuse verified receipts.
 
-To switch a running campaign automatically, run the review first, then use `python -m pwo strategy PROJECT --live --allow-agy --follow --adopt`. The controller requests a pause between studies and waits for both previous schedulers to finish. It never takes ownership of a user-created pause. A previously approved theory-only allocation can begin during that wait if the evidence is unchanged. Mathematical work on imported papers receives the reviewed Methods and proof excerpts. It writes a proposed argument and independent audits. A new empirical test or a decision to consolidate must wait for all outstanding results.
+To switch a running campaign automatically, run the review first, then use `python -m pwo strategy PROJECT --live --allow-agy --follow --adopt`. The controller requests a pause between studies and waits for both previous schedulers to finish. It never takes ownership of a user-created pause. A previously approved theory-only allocation can begin during that wait if the evidence is unchanged. Mathematical work receives the full scientific text and recorded results. It writes a proposed argument and independent audits. A new empirical test or a decision to consolidate must wait for all outstanding results.
+
+## Keep a revised paper connected
+
+When the original review used a temporary copy, link the working paper once before starting the controller.
+
+```sh
+python -m pwo strategy PROJECT --live --allow-agy --paper-root PAPER_DIRECTORY --report review/responses.md
+```
+
+The local `PROJECT/review-sources.json` persists this choice. Use a directory containing the complete single-file `paper/main.tex`. All Markdown reports under `verification/` are included. Repeat `--report` for additional scientific summaries inside that directory. Only name material suitable for the three signed-in services. Without an explicit link, an imported review uses the TeX path in its configuration. Native projects use the working paper or the latest paper cycle. A broken link or partial manuscript stops the review. The controller reads the local checkout, so keep that checkout current.
+
+The original review stays frozen. New strategic hearings read the current scientific text, including the supplement, imported measurements, all recorded live study metrics, application results, pilot screens and mathematical proposals with their audits. Repeated copies of a study count once. Each specialist and voter must quote the current manuscript, identify an established result and explain what remains open. The review stores file hashes and counts in `sources.json`. A revision invalidates cached votes even without a new experiment. A change during voting triggers a new hearing before the decision can be used. Oversize inputs stop with an error instead of dropping old results.
 
 The first applied review fixes the scientific question, innovation, intended audience and boundaries from the reviewed storyline and author brief. To supply an explicit charter before activation, put these four nonempty text fields in `PROJECT/research-charter.json` with keys `question`, `innovation`, `audience` and `boundaries`. The answer can evolve. Use a fresh campaign for a different research question.
 

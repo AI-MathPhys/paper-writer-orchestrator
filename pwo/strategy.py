@@ -6,10 +6,14 @@ import secrets
 import time
 
 from . import agents, automatic, branch_pool, continuation, domains, exploration, python_research as py
-from . import research, strategic_policy as policy, team
+from . import research, review_context, strategic_policy as policy, team
 from .common import Stop, check, digest, nonempty, read, slug, write
 
 BASE = "research/strategy"
+
+
+class StaleReview(Stop):
+    """An immutable review finished after its source had moved on."""
 
 
 def _receipt(file):
@@ -129,7 +133,7 @@ def snapshot(root):
     registered = root/"research/latest.json"
     if registered.exists():
         # _settings verified the registered receipts through registered_handoff.
-        status = read(registered)
+        status = research._catalogue_status(registered)
         if status["cycle"]==parent["cycle"] and status["mode"]=="live":
             for i, study in enumerate(status["rounds"],1):
                 records.append((0, f"registered{i}", _item(study)))
@@ -167,31 +171,37 @@ def snapshot(root):
     if (root/branch_pool.CONFIG).exists() and (root/"research/branches/queue.json").exists():
         routes["public"] = "New UCI domain. "+read(root/branch_pool.CONFIG)["question"]
     challenge = last["challenge"] if last else dict(started=False, spent=0, available=policy.LIMIT)
+    science = review_context.build(root,parent["cycle"])
     return dict(campaign=path.name, charter=charter, live_question=ctx["question"],
-                initial_assessment=parent.get("reason","")[:3500], planning_only=summary[:12000],
+                current_science=science, review_check=review_context.review_check(science),
+                historical_review_only=parent.get("reason",""), planning_only=summary,
                 evidence=evidence, chronology=list(evidence), new_evidence=new, leads=leads, pending=pending,
                 routes=routes, history=history, challenge=challenge,
-                guidance="Preserve the original question. Distinguish weaker evidence outside its assumptions. "
-                         "Only completed studies count. Planning notes and pending results are context only.")
+                guidance="The charter fixes scope only. Use current_science to assess achieved results. "
+                         "Retire superseded objections. Separate pending work, published claims and unaudited hypotheses.")
 
 
 def _ask(folder, name, role, provider, packet, validate):
     """Persist individual responses and retry a malformed protocol response once."""
     folder.mkdir(parents=True,exist_ok=True)
     request = [role, provider, digest(agents.SKILLS/f"paper-{role}/SKILL.md"), packet]
+    def verify(row):
+        validate(row)
+        if "review_check" in packet:
+            review_context.validate_basis(row,packet["current_science"])
     def produce():
         message = dict(packet)
         for i in range(2):
             try:
                 row = agents.ask(role, folder, message, provider, False)
-                validate(row)
+                verify(row)
                 return row
             except (Stop, ValueError, KeyError, TypeError, AttributeError) as exc:
                 if i or ("stopped" in str(exc) or "timeout" in str(exc).lower()):
                     raise
                 print(f"[strategy] {name} retrying format: {str(exc)[:160]}", flush=True)
                 message["correction"] = "Correct this structural error and return the full object: "+str(exc)[:250]
-    return research._cached(folder/(name+".json"), request, produce, validate)
+    return research._cached(folder/(name+".json"), request, produce, verify)
 
 
 def _report(result):
@@ -199,9 +209,17 @@ def _report(result):
              "", result["reason"], "", "## Research charter", "", result["charter"]["question"], "",
              result["charter"]["innovation"], "", result["charter"]["boundaries"], "",
              "## Independent judgments", ""]
+    if result.get("basis"):
+        info = result["basis"]
+        lines[6:6] = ["## Evidence reviewed","",f"Manuscript SHA256 `{info['manuscript_sha256']}`",
+                      "", " · ".join(f"{n} {k.replace('_',' ')}" for k,n in info["counts"].items()),
+                      "", "The charter records original scope. The votes concern the current paper and later results.", ""]
     for model, vote in result["votes"].items():
         lines.extend([f"### {model.title()} · {vote['tier']} · {vote['vote']}", "",
                       vote["claim"], "", vote["risk"], "", vote["reason"], "", vote["stop_when"], ""])
+        if vote.get("basis"):
+            lines.extend(["**Already established**", "", vote["basis"]["established"], "",
+                          "**Remaining question**", "", vote["basis"]["gap"], ""])
     lines.extend(["## Scientific return", "",
                   f"{result['saturation']['distinct']} distinct directions across "
                   f"{len(result['evidence_hashes'])} completed records. "
@@ -224,6 +242,13 @@ def _report(result):
 
 
 def assess(root, packet):
+    lock = root/BASE/"hearings"
+    lock.mkdir(exist_ok=True,parents=True)
+    with research.exclusive(lock):
+        return _assess(root,packet)
+
+
+def _assess(root, packet):
     config = [agents.MODELS, policy.ROLES, digest(Path(policy.__file__)),
               *(digest(agents.SKILLS/f"paper-{r}/SKILL.md") for r in ("strategy-specialist","strategy-vote"))]
     key = "s"+exploration._hash([packet,config])[:20]
@@ -251,13 +276,18 @@ def assess(root, packet):
         votes = dict(zip(team.TRIO,workers.map(vote,team.TRIO)))
     outcome = policy.decide(hearing,votes)
     last = _history(root)
-    result = dict(outcome, id=key, campaign=packet["campaign"], charter=packet["charter"],
+    basis = review_context.identity(packet["current_science"]) if "current_science" in packet else None
+    result = dict(outcome, id=key, campaign=packet["campaign"], charter=packet["charter"], basis=basis,
                   briefs=briefs, votes=votes, candidates=candidates,
                   evidence_hashes={k:exploration._hash(v) for k,v in packet["evidence"].items()},
                   backlog={**(last["backlog"] if last else {}),**backlog},
                   committed=last["committed"] if last else [])
     automatic._frozen(folder/"decision.json",result)
     write(folder/"report.md",_report(result))
+    if basis:
+        automatic._frozen(folder/"sources.json",basis)
+        if review_context.build(root,packet["charter"]["cycle"])["id"]!=basis["id"]:
+            raise StaleReview("The manuscript or results changed during review")
     write(root/BASE/"latest.json",result)
     write(root/BASE/"report.md",_report(result))
     print(f"[strategy] {outcome['action']} · {outcome['tier']} · {outcome['phase']}",flush=True)
@@ -268,16 +298,9 @@ def _theory(root, result, bet):
     folder = root/BASE/"theory"/slug(bet["direction"])
     packet = dict(charter=result["charter"], test=bet, role="author",
                   objections=[r["risk"] for r in result["votes"].values()])
-    if research._imported(root):
-        # Only the already reviewed mathematical text. Never send the raw archive.
-        snap = root.parent/"snapshot"
-        article = (snap/"paper/main.tex").read_text(encoding="utf-8")
-        body = article.partition(r"\section{Methods}")[2].partition(r"\section{Experiments}")[0]
-        if body:
-            packet["methods"] = body[:22000]
-        appendix = snap/"proofs/appendix.tex"
-        if appendix.is_file() and appendix.resolve()==appendix:
-            packet["proofs"] = appendix.read_text(encoding="utf-8")[:25000]
+    science = review_context.build(root,result["charter"]["cycle"])
+    check((result.get("basis") or {}).get("id")==science["id"], "Refresh strategy before mathematical work")
+    packet["current_science"]=science
     def validate(r):
         check(r.get("status") in ("DERIVED","REFUTED","OPEN") and
               all(nonempty(r.get(k)) for k in ("argument","limitation","impact")), "Incomplete mathematical analysis")
@@ -348,6 +371,9 @@ def _allocate(root, result, *, concurrent=False):
           "Finish active studies before applying a review")
     check(independent or (not result["pending"] and result["action"]!="WAIT"),
           "Outstanding results prevent allocation")
+    if result.get("basis"):
+        check(review_context.build(root,result["charter"]["cycle"])["id"]==result["basis"]["id"],
+              "The paper or research record changed before allocation. Refresh strategy.")
     bets = [result["candidates"][k] for k in result["funded"]]
     committed = result["committed"]+[_direction(b) for b in bets]
     challenge = dict(result["challenge"])
@@ -429,12 +455,17 @@ def _review(root, apply, follow):
                 return
             continue
         packet = snapshot(root)
-        if previous and not packet["new_evidence"] and (apply or follow):
+        unchanged = previous and (previous.get("basis") or {}).get("id")==packet.get("current_science",{}).get("id")
+        if unchanged and not packet["new_evidence"] and (apply or follow):
             _progress(root,"REASSESSMENT_REQUIRED" if previous["action"]=="EXPLORE" else previous["action"],
                       reason="No new completed evidence. Preserve the previous allocation.")
             return
         _progress(root,"ASSESSING",evidence=list(packet["evidence"]),pending=packet["pending"])
-        result = assess(root,packet)
+        try:
+            result = assess(root,packet)
+        except StaleReview as exc:
+            _progress(root,"STALE",reason=str(exc))
+            continue
         if not apply and not follow:
             _progress(root,"REVIEWED",decision=result["id"],action=result["action"])
             return
@@ -505,7 +536,18 @@ def command(args):
     check(args.release or (args.live and args.allow_agy), "Strategy requires --live --allow-agy")
     check(not args.adopt or (args.follow and not args.release), "Use --adopt with --follow")
     base.mkdir(parents=True,exist_ok=True)
-    with research.exclusive(base):
+    advisory = not (args.apply or args.follow or args.release)
+    # A read-only hearing may run while the previous controller drains workers.
+    # It never takes the controller lock or writes its progress or allocation.
+    detached = advisory and (base/".running").exists()
+    lock = base/"advisory" if detached else base
+    lock.mkdir(exist_ok=True)
+    with research.exclusive(lock):
+        if args.paper_root:
+            check(not detached, "Bind the source before the controller starts")
+            review_context.bind(root,args.paper_root,args.report)
+        else:
+            check(not args.report, "Use --report with --paper-root")
         if args.release:
             check(not _busy(root) and not (args.follow or args.apply), "Cannot release active work")
             link = read(base/"control.json")
@@ -514,6 +556,15 @@ def command(args):
             return 0
         for model in team.TRIO:
             agents.auth(model)
+        if detached:
+            while True:
+                try:
+                    result = assess(root,snapshot(root))
+                except StaleReview:
+                    print("Refreshing the changed evidence.",flush=True)
+                    continue
+                print(base/result["id"]/"report.md",flush=True)
+                return 0
         try:
             if args.adopt:
                 _adopt(root)

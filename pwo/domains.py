@@ -178,6 +178,8 @@ def _evidence(root, folder, ctx, cfg, tables, survey, retry):
 
 def _assess(folder, question, evidence, retry):
     """Each family sees all branch results independently. Never infer readiness from branch count."""
+    from . import review_context
+    reading = review_context.for_panel(folder)
     metrics = {}
     studies = []
     for name, record in evidence.items():
@@ -188,7 +190,7 @@ def _assess(folder, question, evidence, retry):
                             falsifier=record["falsifier"], result=dict(metrics=measured),
                             labels={name+"_"+k:v for k,v in record["labels"].items()}))
     def judge(model):
-        packet = dict(question=question,lens="empirical",experiments=studies,
+        packet = dict(reading, question=question,lens="empirical",experiments=studies,
                       anchors="Cite exact prefixed keys. Separate evidence for changing the question "
                       "from gains due to routing. Assess transfer failures and propose a new decision "
                       "setting. These are offline exploratory observations, with proxy costs.")

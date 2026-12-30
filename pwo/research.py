@@ -422,6 +422,18 @@ def _registered(root, *, live, local_runners, codex_only, allow_agy, rounds, ret
         remaining = len(entries) if rounds is None else rounds
 
         def ask(file, role, provider, packet, validate):
+            # Archived catalogue decisions are replayed under their original
+            # inputs. Every new reading gets the current paper and history.
+            if role in ("research-review","research-panel"):
+                from . import review_context
+                binding = file.with_suffix(".basis.json")
+                if binding.exists():
+                    packet = dict(packet,current_science=read(binding))
+                elif not file.exists():
+                    reading = review_context.for_panel(file.parent)
+                    if reading:
+                        write(binding,reading["current_science"])
+                        packet = dict(packet,**reading)
             return _cached(file, [role, provider, packet],
                            lambda: agents.ask(role, campaign, packet, provider, retry), validate)
 
