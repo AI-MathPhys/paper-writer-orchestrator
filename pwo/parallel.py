@@ -37,6 +37,8 @@ def _theory(root, result, bet):
     name = "probe_"+exploration._hash([result["charter"],bet["test"]])[:16]
     folder = branch_pool._local(root/verification.THEORY,name)
     folder.mkdir(parents=True,exist_ok=True)
+    if (folder/".running").exists():
+        return "ACTIVE"
     with research.exclusive(folder):
         if (folder/"result.json").is_file():
             return review_context.theory_record(folder/"result.json")["status"]

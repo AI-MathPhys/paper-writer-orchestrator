@@ -45,6 +45,18 @@ class TableTests(TestCase):
         with self.assertRaisesRegex(Stop,"codebook"):
             tabular.read_table(self.path,dict(selected,categories={"weather":["clouds"]}))
 
+    def test_csv_index_is_validated_and_never_exposed_as_a_predictor(self):
+        table = '"date","y"\n"140","1970-01-02 00:00:00",1\n"141","1970-01-03 00:00:00",0\n'
+        self.path.write_text(table)
+        spec = tabular.inventory(self.path)[0]["suggested"]
+        self.assertEqual(tabular.read_table(self.path,spec), (["date","y"],[[86400,1],[172800,0]]))
+        self.path.write_text(table.replace("141","150"))
+        with self.assertRaisesRegex(Stop,"row index"):
+            tabular.read_table(self.path,spec)
+        self.path.write_text(table.replace("date","x"))
+        with self.assertRaisesRegex(Stop,"Ambiguous"):
+            tabular.inventory(self.path)
+
     def test_ignore_appledouble_binary_metadata(self):
         self.archive({"kernel.csv":"m,n\n1,2\n3,4\n","__MACOSX/._kernel.csv":b"\x00Mac",
                       "._kernel.csv":b"\x00Mac"})

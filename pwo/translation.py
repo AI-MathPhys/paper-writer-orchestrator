@@ -1,6 +1,7 @@
 """A prospective mechanism test in its own ledger, independent of the primary experiment."""
 from concurrent.futures import ThreadPoolExecutor
 import math
+import re
 
 from . import agents, automatic, branch_pool as branches, exploration, python_research as py
 from . import research, team, verification
@@ -58,9 +59,13 @@ def _public(root, base, question, bet, stage):
     exclude = read(used)
     query = question+" Independent transfer test. Exclude previously acquired sources "+", ".join(exclude)
     choice, options = branches.shortlist(base, query, lead)
+    registry = root/"application-branches.json"
+    registered = read(registry).get("branches",{}) if registry.exists() else {}
+    known = {doi.lower() for item in registered.values()
+             for doi in re.findall(r"10\.24432/[a-zA-Z0-9]+",item["source"])}
     for source in options:
         key = source["id"]
-        if key in exclude:
+        if key in exclude or any(doi in source["citation"].lower() for doi in known):
             continue
         target = branches._local(base, key)
         skip = target/"unsupported.json"
@@ -163,6 +168,8 @@ def run(root, result, bet, public=False):
     name = "validate_"+exploration._hash([bet["test"], result["charter"], public])[:16]
     base = branches._local(root/"research/branches",name)
     base.mkdir(parents=True,exist_ok=True)
+    if (base/".running").exists():
+        return dict(phase="ACTIVE",theory=bet["direction"])
     state = base/"state.json"
     def stage(phase,reason="",source=None,**details):
         row = dict(phase=phase, reason=reason, source=source, theory=bet["direction"], **details)

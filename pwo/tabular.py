@@ -156,8 +156,20 @@ def _infer(first, second, opts):
         names = cells
     else:
         names = [f"c{i}" for i in range(len(cells))]
+    # Some CSV exports omit the row-number header. Require a named date
+    # immediately after a quoted integer, then validate the entire sequence.
+    index = None
+    if (header and len(sample)==len(names)+1 and names[0].lower() in ("date","datetime","timestamp")
+            and second and second.startswith('"') and re.fullmatch(r"[0-9]{1,12}",sample[0])):
+        try:
+            _time(sample[1], "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            pass
+        else:
+            index = int(sample[0])
+            sample = sample[1:]
     check(names and len(sample)>=len(names) and not any(sample[len(names):]), "Ambiguous record width")
-    return names,header,sep,decimal,sample
+    return names,header,sep,decimal,sample,index
 
 
 def _inspect(name, stream, budget):
@@ -166,7 +178,7 @@ def _inspect(name, stream, budget):
     second = next(lines,"")
     if not first or not second:
         return None
-    names,header,sep,decimal,sample = _infer(first,second,{})
+    names,header,sep,decimal,sample,_ = _infer(first,second,{})
     if len(names) == 1 and not _numeric(sample[0],decimal):
         return None
     options = dict(name=name,header=header,delimiter=sep,decimal=decimal)
@@ -268,7 +280,7 @@ def _read(stream, spec, budget, merged, rows, previous_width):
     lines = _lines(stream,budget)
     first,second = next(lines,""), next(lines,None)
     check(nonempty(first), "Empty table")
-    names,header,sep,decimal,_ = _infer(first,second,spec)
+    names,header,sep,decimal,_,index = _infer(first,second,spec)
     idx,labels,times,categories,tokens,stats = _selection(names,spec)
     outputs = stats or labels
     width = previous_width+len(outputs)
@@ -280,6 +292,10 @@ def _read(stream, spec, budget, merged, rows, previous_width):
         if not any(cells):
             check(not merged,"Empty record in row-aligned table")
             continue
+        if index is not None:
+            check(len(cells)==len(names)+1 and cells[0]==str(index+n),"Inconsistent CSV row index")
+            _time(cells[1], "%Y-%m-%d %H:%M:%S")
+            cells = cells[1:]
         check(len(cells)>=len(names) and not any(cells[len(names):]), "Ragged table")
         check(n<MAX_ROWS and (n+1)*width <= MAX_CELLS, "Table exceeds output budget")
         values = []
