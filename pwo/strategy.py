@@ -707,6 +707,16 @@ def _adopt(root):
     lease.unlink()
 
 
+def _print_outcome(base):
+    # The last panel report can still recommend exploration after a final study.
+    progress = read(base/"progress.json") if (base/"progress.json").is_file() else {}
+    if progress.get("phase") == "CONSOLIDATED":
+        print(f"[strategy] CONSOLIDATED · scientific review {progress['review']}",flush=True)
+        print(progress["handoff"],flush=True)
+    else:
+        print(base/"report.md",flush=True)
+
+
 def command(args):
     root = args.project.resolve()
     base = root/BASE
@@ -764,5 +774,5 @@ def command(args):
             _progress(root,"INTERRUPTED",reason=str(exc)[:350])
             print(f"[strategy] interrupted · {str(exc)[:350]}",flush=True)
             raise
-        print(base/"report.md",flush=True)
+        _print_outcome(base)
     return 0

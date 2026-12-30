@@ -43,6 +43,19 @@ class StrategyTests(TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
 
+    def test_closed_run_points_to_handoff_instead_of_earlier_vote(self):
+        base = self.root/s.BASE
+        write(base/"report.md","Explore")
+        with patch("builtins.print") as output:
+            s._print_outcome(base)
+            output.assert_called_once_with(base/"report.md",flush=True)
+            output.reset_mock()
+            write(base/"progress.json",dict(phase="CONSOLIDATED",review="RETURN_TO_EXPLORATION",
+                                            handoff="manuscript-handoff.json"))
+            s._print_outcome(base)
+            self.assertIn("RETURN_TO_EXPLORATION",output.call_args_list[0].args[0])
+            output.assert_called_with("manuscript-handoff.json",flush=True)
+
     def test_material_negative_result_blocks_saturation(self):
         rows = {f"r{i}":dict(family=f"f{i}", value="LOW") for i in range(12)}
         self.assertTrue(p.returns(rows,rows)["trigger"])
