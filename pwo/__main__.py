@@ -156,7 +156,8 @@ def main():
         parser_.add_argument("--venue", type=str.upper, choices=("ATMP", "CMP"))
         parser_.add_argument("--figure-data", type=Path, help="Nature profile source-data JSON")
         parser_.add_argument("--example", action="store_true", help="Initialize an offline journal example")
-        parser_.add_argument("--formalization", choices=("off", "full"))
+        parser_.add_argument("--formalization", choices=("off", "full"),
+                             help="Lean checks for new CMP and ATMP projects (default off)")
         parser_.add_argument("--source", action="append", default=[], help="File, folder or GitHub URL. Repeatable.")
         parser_.add_argument("--idea", default="", help="Author's initial idea or short proposal")
         parser_.add_argument("--instructions",default="",help="Author constraints, separate from source text")

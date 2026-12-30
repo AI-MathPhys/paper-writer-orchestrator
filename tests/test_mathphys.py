@@ -120,6 +120,24 @@ class Journal(unittest.TestCase):
         with patch("sys.argv",argv):
             self.assertEqual(cli.main(),0)
 
+    def journal(self, venue, *options):
+        root = self.root.parent / (venue + "-example")
+        args = ["pwo", "init", str(root), "--profile", "mathematical-physics",
+                "--venue", venue, "--example", *options]
+        with patch("sys.argv", args):
+            self.assertEqual(cli.main(), 0)
+        return root
+
+    def test_journal_defaults_skip_lean_and_keep_scientific_reviews(self):
+        with patch.object(lean, "verify", side_effect=AssertionError):
+            for root in (self.root, self.journal("ATMP")):
+                with self.subTest(root=root):
+                    self.assertEqual(read(root/"project.json")["formalization"], "off")
+                    result = mathphys.run(root, "consolidate")
+                    self.assertEqual(result["verdict"], "CONSOLIDATED")
+                    self.assertIn("rigor", read(Path(result["output"])/"referees.json"))
+                    self.assertFalse((root/"formalization").exists())
+
     def test_lean_off_review_and_handoff(self):
         with patch.object(lean,"verify",side_effect=AssertionError), patch.object(cycle,"run",side_effect=AssertionError):
             with patch("sys.argv",["pwo","explore",str(self.root),"--no-lean"]):
@@ -161,8 +179,12 @@ class Journal(unittest.TestCase):
         self.assertEqual(result["claims"]["pair"]["status"],"blocked")
 
     def test_lean_error_keeps_draft_closed(self):
+        root = self.journal("CMP", "--formalization", "full")
         with patch.object(lean, "compile_terms",side_effect=Stop("bad type")), patch.object(writing,"build",side_effect=AssertionError):
-            self.assertEqual(mathphys.run(self.root)["verdict"],"LEAN_PENDING")
+            self.assertEqual(mathphys.run(root)["verdict"],"LEAN_PENDING")
+        with patch.object(lean, "verify", side_effect=AssertionError):
+            self.assertEqual(mathphys.run(root, "consolidate", no_lean=True)["formalization"], "off")
+        self.assertEqual(read(root/"project.json")["formalization"], "full")
 
     def test_readers_see_only_opening_and_one_part(self):
         original = example.answer
@@ -205,7 +227,8 @@ class Journal(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv("PWO_MP_LEAN_TEST"), "Requires pinned Lean")
     def test_real_kernel_repair(self):
-        result = mathphys.run(self.root,"consolidate")
+        root = self.journal("ATMP", "--formalization", "full")
+        result = mathphys.run(root,"consolidate")
         ledger = read(Path(result["output"])/"lean/coverage.json")
         self.assertFalse(ledger["pending"])
         self.assertEqual(len(ledger["claims"]["pair"]["attempts"]),1)

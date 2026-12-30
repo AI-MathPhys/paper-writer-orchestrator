@@ -21,7 +21,7 @@ python -m pwo verify local/nature
 For a mathematical physics example run
 
 ```sh
-python -m pwo init local/journal --profile mathematical-physics --venue CMP --formalization off --example
+python -m pwo init local/journal --profile mathematical-physics --venue CMP --example
 python -m pwo run local/journal
 ```
 

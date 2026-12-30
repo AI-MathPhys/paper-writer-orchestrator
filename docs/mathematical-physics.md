@@ -7,14 +7,14 @@ The existing ML commands and unmarked projects keep their original routing. The 
 Run from the repository root with dependencies from requirements.txt. PDF production uses pdfLaTeX, Latin Modern, the AMS packages, TikZ, cleveref, aliascnt, needspace and Poppler. On Debian install texlive-latex-base, texlive-fonts-recommended, texlive-latex-recommended, texlive-latex-extra, texlive-pictures, lmodern and poppler-utils. A Git identity for the machine is unnecessary. The workspace supplies a local identity for its own commits.
 
 ```sh
-python -m pwo init local/geometry --profile mathematical-physics --venue ATMP --formalization off --source notes.tex
+python -m pwo init local/geometry --profile mathematical-physics --venue ATMP --source notes.tex
 python -m pwo init local/dynamics --profile mathematical-physics --venue CMP --formalization full --idea "When does an exact invariant persist in the continuum limit?"
 ```
 
 Use fresh output directories. Sources may be local notes, TeX, PDF, DOCX, supported folders or GitHub URLs. Repeat --source as needed. No measurements are required. Use --example without sources to create an offline teaching paper on either profile. It has a deliberately simple proof and two diagrams. Its role responses are scripted. The real host compiles the manuscript and, when enabled, the Lean declarations.
 
 ```sh
-python -m pwo init local/example --profile mathematical-physics --venue ATMP --formalization off --example
+python -m pwo init local/example --profile mathematical-physics --venue ATMP --example
 python -m pwo run local/example
 python -m pwo verify local/example
 python -m pwo feedback local/example --section math-1
@@ -100,7 +100,7 @@ Research objections return to exploration with the prior claim graph, objections
 
 ## v0.17 · Optional Lean
 
-Full mode is the journal default. Set formalization to off for persistent opt-out or pass --no-lean to explore, consolidate or run for a single invocation. Off mode invokes no Lean tools and leaves any earlier proof repository untouched. Dependency, counterexample and mathematical reviews remain active.
+New CMP and ATMP projects default to `off`. Dependency checks, counterexample searches and mathematical reviews remain active. Enable Lean at initialization with `--formalization full`. Existing workspaces retain their `formalization` setting in `project.json`. Pass `--no-lean` to explore, consolidate or run to skip Lean for one invocation. Off mode leaves any earlier proof repository untouched.
 
 Full mode needs elan and the pinned leanprover/lean4:v4.37.1 toolchain. It maintains a separate local Git and Lake project in formalization/. The architect proposes a type, the formalizer supplies a proof term, and a debugger can try twice after failure. Lean checks the term and reports axioms. An independent reviewer compares the checked declaration to the mathematical claim. An affected downstream statement gets a new revision fingerprint whenever a dependency changes. The host rebuilds checked declarations, records retired results and excludes blocked or mismatched claims. Unresolved rigorous items produce LEAN_PENDING before drafting.
 

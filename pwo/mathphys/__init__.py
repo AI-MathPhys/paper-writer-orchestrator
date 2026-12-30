@@ -29,7 +29,7 @@ def initialize(args):
             write(stage / "intake/sources.json", index)
             write(stage / "references.lock.json", index["references"])
             write(stage / "project.json", dict(profile=PROFILE, venue=args.venue, example=args.example,
-                  formalization=args.formalization or "full", references=index["references"]))
+                  formalization=args.formalization or "off", references=index["references"]))
             write(stage / ".gitignore", ".running\n*.tmp\nformalization/\nwork/\n.pwo-notes/\n")
             write(stage / ".gitattributes", "* -text\n")
             git(stage, "init", "--initial-branch=main")
