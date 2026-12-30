@@ -4,7 +4,19 @@ import json
 
 from . import agents, branch_pool, disputes, exploration, python_research as py
 from . import research, review_context, strategy, team, translation, verification
-from .common import check, read, slug, write
+from .common import check, nonempty, read, slug, write
+
+
+def _diagnostic(root, path):
+    bet = read(path)
+    check(isinstance(bet,dict) and set(bet)=={"direction","domain","test","rival","why","falsifier"}
+          and all(nonempty(x) for x in bet.values()) and len(bet["test"])<=6000,
+          "Supply a direction, domain, test, rival, why and falsifier")
+    slug(bet["direction"])
+    slug(bet["domain"])
+    check((root/py.CONFIG).is_file(),"Register the study table first")
+    current = strategy.snapshot(root)
+    return dict(charter=current["charter"]), bet
 
 
 def _selection(root, hearing, candidate):
@@ -60,7 +72,7 @@ def _theory(root, result, bet):
         return "REVIEWED"
 
 
-def run(root, selection=None, *, public=False, retry=False):
+def run(root, selection=None, *, public=False, retry=False, diagnostic=None):
     check(not verification._paused(root), "Research paused")
     jobs = {}
     failed = []
@@ -68,6 +80,8 @@ def run(root, selection=None, *, public=False, retry=False):
     # Existing controllers keep their proof jobs. The backfill handles their
     # already completed comparisons, which their queue will not visit again.
     with verification.running(root,attach=True,retry=retry), ThreadPoolExecutor(max_workers=10) as workers:
+        if diagnostic:
+            jobs[workers.submit(translation.run,root,*diagnostic)] = "diagnostic"
         if selection:
             result, bet = selection
             jobs[workers.submit(_theory, root, result, bet)] = "theory"
@@ -115,6 +129,7 @@ def command(args):
     check((root/strategy.BASE).is_dir(), "Expected an existing strategy workspace")
     check(not args.public or (root/branch_pool.CONFIG).is_file(), "Configure public branches first")
     selection = _selection(root,args.hearing,args.candidate) if args.candidate else None
+    diagnostic = _diagnostic(root,args.diagnostic) if getattr(args,"diagnostic",None) else None
     for model in team.TRIO:
         agents.auth(model)
-    return int(bool(run(root,selection,public=args.public,retry=args.retry_stalled)))
+    return int(bool(run(root,selection,public=args.public,retry=args.retry_stalled,diagnostic=diagnostic)))

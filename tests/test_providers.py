@@ -105,7 +105,7 @@ with patch.object(agents.subprocess, "run") as run:
             run("-c", "from pwo import team, agents; assert team.TRIO == team.FULL_PANEL "
                 "and agents.IMPLEMENTER == 'neon'")
 
-    def test_selective_strategy_only_invites_neon_at_transitions(self):
+    def test_selective_strategy_invites_neon_once_per_independent_hearing(self):
         calls = []
         last = dict(action="EXPLORE", backlog={}, committed=[])
         def ask(role, folder, context, model, retry):
@@ -127,7 +127,8 @@ with patch.object(agents.subprocess, "run") as run:
                 return strategy.assess(Path(tmp),dict(packet(),**kw))
             assess(pending=["other"])
             assess(challenge=dict(started=True,spent=1))
-            self.assertFalse(calls)
+            self.assertEqual(calls, ["strategy-vote"]*2)
+            calls.clear()
             result = assess()
             self.assertEqual(result["milestone"],"FINAL_CHALLENGE")
             self.assertEqual(set(result["votes"]),set(team.FULL_PANEL))
@@ -143,7 +144,7 @@ with patch.object(agents.subprocess, "run") as run:
             self.assertEqual(assess(close=True)["milestone"],"CONSOLIDATE")
             last["action"] = "REFRAME"
             assess(pending=["other"])
-            self.assertEqual(calls,["strategy-vote","strategy-vote","strategy-specialist"])
+            self.assertEqual(calls,["strategy-vote","strategy-vote","strategy-specialist","strategy-vote"])
 
     def test_selective_track_boundaries(self):
         allowed = agents.selective_assignment

@@ -71,6 +71,20 @@ class VerificationTests(TestCase):
                 v._step(self.root, "changed", record, step, problem, run=True)
                 self.assertEqual(self.calls, [(role, "opus")])
 
+    def test_failure_visible_before_proof_drain_and_strategy_released(self):
+        from contextlib import contextmanager
+        base = self.root/strategy.BASE
+        @contextmanager
+        def draining(*args,**kwargs):
+            try:
+                yield
+            finally:
+                self.assertEqual(read(base/"progress.json")["phase"],"INTERRUPTED")
+                self.assertFalse((base/".running").exists())
+        with patch.object(v,"running",draining), patch.object(strategy,"_review",side_effect=Stop("panel failed")):
+            with self.assertRaisesRegex(Stop,"panel failed"):
+                strategy.command(self.args())
+
     def test_controller_backfills_both_lanes_with_experiment_and_review_running(self):
         self.commit()
         write(self.root/".running", "experiment")

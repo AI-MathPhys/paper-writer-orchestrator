@@ -115,8 +115,30 @@ def _design(row, objections, *, breadth=False):
 
 def _ask(folder, name, role, provider, packet, validate, retry):
     key = [role, provider, digest(agents.SKILLS / f"paper-{role}/SKILL.md"), packet]
-    return research._cached(folder / (name + ".json"), key,
-                            lambda: agents.ask(role, folder, packet, provider, retry), validate)
+    def produce():
+        if role not in ("research-review", "research-panel"):
+            return agents.ask(role, folder, packet, provider, retry)
+        # Only repair a fresh answer. Cached responses and measured rows must
+        # still pass their original hash and validation checks untouched.
+        message = packet
+        for attempt in range(3):
+            try:
+                answer = agents.ask(role, folder, message, provider, retry)
+            except Stop as exc:
+                if "invalid JSON" not in str(exc) and "must return one object" not in str(exc):
+                    raise
+                error = exc
+            else:
+                try:
+                    validate(answer)
+                    return answer
+                except Stop as exc:
+                    error = exc
+            if attempt == 2:
+                raise Stop(f"{name} review failed validation: {error}") from error
+            print(f"[review] {name} correcting response · {str(error)[:180]}",flush=True)
+            message = dict(packet, correction=str(error)[:350])
+    return research._cached(folder / (name + ".json"), key, produce, validate)
 
 
 def _propose(folder, context, reduced, retry):

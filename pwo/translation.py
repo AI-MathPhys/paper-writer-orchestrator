@@ -85,6 +85,19 @@ def _public(root, base, question, bet, stage):
     raise Stop("No eligible new public table. Evaluation remains sealed.")
 
 
+def _evidence(studies):
+    """Normal studies and signed confirmation decisions have different schemas."""
+    for key, item in studies.items():
+        if key.startswith("confirmation_"):
+            issues = item["summary"]["issues"]
+            yield dict(study=key, outcome=item["outcome"], finding=item["review"][:650],
+                       limitation=(" ".join(issues) or item["thesis"])[:350],
+                       follow_up=item["tasks"][:3])
+        else:
+            yield dict(study=item["name"], finding=item["finding"][:650],
+                       limitation=item["limitation"][:350])
+
+
 def _study(root, base, result, bet, public, stage):
     from .strategy import _ask
     question = result["charter"]["question"]
@@ -103,8 +116,7 @@ def _study(root, base, result, bet, public, stage):
     if not context.exists():
         from . import review_context
         science = review_context.build(root, result["charter"]["cycle"])
-        evidence = [dict(study=t["name"],finding=t["finding"][:650],limitation=t["limitation"][:350])
-                    for t in science["studies"].values()]
+        evidence = list(_evidence(science["studies"]))
         theory = {k:x["proposal"]["impact"][:480] for k,x in science["provisional_mathematics"].items()}
         write(context,dict(charter=result["charter"], hypothesis=bet, related_theory=theory,
                            schema=spec["schema"], objectives=spec["brief"], runtime=py.CONTRACT,

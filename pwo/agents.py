@@ -103,7 +103,7 @@ def selective_assignment(role, task):
     if role == "strategy-specialist":
         return task.get("role") == "ambition" and task.get("fresh_directions") is True
     if role == "strategy-vote":
-        return task.get("independent_milestone") is True
+        return task.get("independent_strategy") is True or task.get("independent_milestone") is True
     if role == "branch":
         return task.get("lens") == MATH_CONNECTION
     if role == "direction":
@@ -542,6 +542,14 @@ def ask(role, source, context, provider, retry=False, *, images=()):
                     prompt += "\nCorrect the previous format error: "+context["correction"]
                 prompt += ("\nOutput exactly one JSON object. Start the response with { and end with }. "
                            "No commentary, markdown, file edits or tool calls. Use plain text inside strings.")
+        if role in ("research-panel","research-review") and isinstance(context,dict):
+            studies = context.get("experiments") or [context.get("study")]
+            last = studies[-1] if isinstance(studies,list) else None
+            if isinstance(last,dict) and isinstance(last.get("labels"),dict):
+                prompt += ("\nUse only these exact keys from the last experiment in anchors: "
+                           +", ".join(last["labels"])+". Include at least one key.")
+            if context.get("correction"):
+                prompt += "\nReturn the complete corrected object. "+context["correction"]
         result = assigned_call(provider, role, context, prompt, work, retry)
         if role in (*PANEL, "chair") and policy.filter_report(result) != result:
             # A score or verdict may already reflect an administrative objection. Ask for

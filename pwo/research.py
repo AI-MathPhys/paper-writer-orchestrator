@@ -165,9 +165,10 @@ def _measure(root, folder, key, spec, timeout):
 
 
 def _review(row, metrics, panel):
-    check(all(nonempty(row.get(k)) for k in ("finding", "limitation", "next_test"))
-          and strings(row.get("anchors")) and row["anchors"] and set(row["anchors"]) <= metrics.keys(),
-          "Review needs a finding, a limitation, a next test and measured anchors")
+    check(isinstance(row,dict) and all(nonempty(row.get(k)) for k in ("finding","limitation","next_test")),
+          "Review needs a finding, a limitation and a next test")
+    check(strings(row.get("anchors")) and row["anchors"] and set(row["anchors"]) <= metrics.keys(),
+          "Choose at least one anchor using only these metric keys: "+", ".join(metrics))
     if panel:
         check(row.get("recommendation") in ("CONSOLIDATE", "EXPLORE")
               and type(row.get("oral_case")) is bool, "Invalid research recommendation")

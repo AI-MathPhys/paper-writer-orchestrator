@@ -133,7 +133,7 @@ class StrategyTests(TestCase):
             result = s.assess(self.root,task)
             self.assertEqual(s.assess(self.root,task),result)
         self.assertEqual(len(calls),7)
-        self.assertCountEqual([m for r,m in calls if r=="strategy-vote"],team.TRIO)
+        self.assertCountEqual([m for r,m in calls if r=="strategy-vote"],team.MILESTONE_PANEL)
         self.assertFalse((self.root/s.BASE/"control.json").exists())
         allocation = s._allocate(self.root,result)
         self.assertEqual(allocation["challenge"]["spent"],1)
@@ -243,6 +243,20 @@ class StrategyTests(TestCase):
         self.assertEqual(result["challenge"]["spent"],1)
         self.assertEqual([item["direction"] for item in result["committed"]],["frontier"])
         self.assertEqual((self.root/".running").read_text(),"experiment-owner")
+
+    def test_recover_committed_study_without_replacing_original_update(self):
+        item=bet()
+        result=dict(campaign="abc",id="hearing")
+        root=self.root/"research/python/abc"
+        write(root/"status.json",dict(rounds=[{}]))
+        saved=dict(strategy="hearing",selected=s._direction(item),update={"summary":"original"})
+        write(root/"002/continuation.json",dict(record=saved))
+        with patch.object(s.py,"iterate") as run, patch.object(s.continuation,"update") as update:
+            s._start_primary(self.root,result,item)
+            self.assertEqual(run.call_args.kwargs["strategic"],saved)
+            update.assert_not_called()
+            with self.assertRaises(Stop):
+                s._start_primary(self.root,result,bet("changed"))
 
     def test_measured_study_and_proof_recover_in_parallel(self):
         import threading

@@ -1,5 +1,6 @@
 """Strategic scientific review for live, mixed-provider ML research campaigns."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from pathlib import Path
 import json
 import secrets
@@ -294,7 +295,8 @@ def _assess(root, packet):
     roles = dict(policy.ROLES)
     if agents.GEMINI_SELECTIVE and (not last or last["action"] == "REFRAME"):
         roles["ambition"] = agents.IDEATOR
-    config = [agents.MODELS, roles, team.TRIO, team.MILESTONE_PANEL, digest(Path(policy.__file__)),
+    voters = team.MILESTONE_PANEL
+    config = [agents.MODELS, roles, team.TRIO, voters, "independent-strategy-v2", digest(Path(policy.__file__)),
               *(digest(agents.SKILLS/f"paper-{r}/SKILL.md") for r in ("strategy-specialist","strategy-vote"))]
     key = "s"+exploration._hash([packet,config])[:20]
     folder = root/BASE/key
@@ -316,17 +318,14 @@ def _assess(root, packet):
     candidates, backlog = policy.shortlist(packet,briefs)
     hearing = dict(packet,briefs=briefs,candidates=candidates,saturation=saturation)
     def vote(model):
-        return _ask(folder,model,"strategy-vote",model,hearing,lambda r: policy.ballot(r,hearing))
+        request = (dict(hearing, independent_strategy=True)
+                   if model=="neon" and agents.GEMINI_SELECTIVE else hearing)
+        return _ask(folder,model,"strategy-vote",model,request,lambda r: policy.ballot(r,hearing))
     with ThreadPoolExecutor(max_workers=3) as workers:
-        votes = dict(zip(team.TRIO,workers.map(vote,team.TRIO)))
-    outcome = policy.decide(hearing,votes)
-    milestone = _milestone(packet, outcome) if agents.GEMINI_SELECTIVE else None
+        votes = dict(zip(voters,workers.map(vote,voters)))
+    outcome = policy.decide(hearing,votes,milestone=True)
+    milestone = _milestone(packet, outcome)
     if milestone:
-        # No initial ballots, outcome or reason for convening the panel goes to Neon.
-        independent = dict(hearing, independent_milestone=True)
-        votes["neon"] = _ask(folder,"neon","strategy-vote","neon",independent,
-                             lambda r: policy.ballot(r,independent))
-        outcome = policy.decide(hearing,votes,milestone=True)
         outcome["milestone"] = milestone
     basis = review_context.identity(packet["current_science"]) if "current_science" in packet else None
     result = dict(outcome, id=key, campaign=packet["campaign"], charter=packet["charter"], basis=basis,
@@ -386,8 +385,19 @@ def _direction(bet):
 
 
 def _start_primary(root, result, bet):
-    _, tables = domains._inputs(root)
     direction = _direction(bet)
+    path = root/"research/python"/result["campaign"]
+    if (path/"status.json").exists():
+        previous = read(path/"status.json")
+        folder = path/f"{len(previous['rounds'])+1:03d}"
+        if (folder/"continuation.json").exists():
+            # A completed theory or diagnostic can change the live update while
+            # the panel is running. Resume the original authorized study only.
+            record = read(folder/"continuation.json")["record"]
+            check(record.get("strategy")==result.get("authorization",result["id"])
+                  and record.get("selected")==direction, "Different study occupies the pending round")
+            return py.iterate(root,live=True,allow_agy=True,rounds=1,strategic=record)
+    _, tables = domains._inputs(root)
     check(direction["application"] in {"primary", *tables}, "Unknown strategic table")
     update = continuation.update(root) or dict(summary="", sources=[], suggestions=[])
     update["tables"] = tables
@@ -709,7 +719,9 @@ def command(args):
     detached = advisory and (base/".running").exists()
     lock = base/"advisory" if detached else base
     lock.mkdir(exist_ok=True)
-    with research.exclusive(lock):
+    # Release the strategy lease and publish any failure before proof workers
+    # drain. A recovering controller may attach to their separate queue.
+    with ExitStack() as background, research.exclusive(lock):
         if args.paper_root:
             check(not detached, "Bind the source before the controller starts")
             review_context.bind(root,args.paper_root,args.report)
@@ -721,7 +733,7 @@ def command(args):
             write(base/"control.json",dict(link,enabled=False))
             _progress(root,"RELEASED")
             return 0
-        for model in team.TRIO:
+        for model in team.MILESTONE_PANEL:
             agents.auth(model)
         if detached:
             while True:
@@ -733,13 +745,15 @@ def command(args):
                 print(base/result["id"]/"report.md",flush=True)
                 return 0
         try:
-            with verification.running(root, enabled=args.apply or args.follow, attach=True):
-                if args.adopt:
-                    _adopt(root)
-                _review(root,args.apply,args.follow,final=getattr(args,"final_investigation",False),
-                        experiments=getattr(args,"experiments",False))
+            background.enter_context(verification.running(root, enabled=args.apply or args.follow, attach=True,
+                                      retry=getattr(args,"retry_stalled",False)))
+            if args.adopt:
+                _adopt(root)
+            _review(root,args.apply,args.follow,final=getattr(args,"final_investigation",False),
+                    experiments=getattr(args,"experiments",False))
         except Exception as exc:
             _progress(root,"INTERRUPTED",reason=str(exc)[:350])
+            print(f"[strategy] interrupted · {str(exc)[:350]}",flush=True)
             raise
         print(base/"report.md",flush=True)
     return 0

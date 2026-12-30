@@ -87,7 +87,7 @@ def main():
     toggles = providers.add_mutually_exclusive_group()
     toggles.add_argument("--pause-gemini", action="store_true")
     toggles.add_argument("--selective-gemini", action="store_true",
-                         help="Use Neon only for creative directions and major scientific assessments")
+                         help="Use Neon for creative directions, strategic votes and major scientific assessments")
     toggles.add_argument("--resume-gemini", action="store_true", help="Restore unrestricted Gemini assignments")
     from . import branch_pool
     branch_pool.arguments(commands.add_parser("branches", help="Run or inspect parallel public-data studies"))
@@ -95,11 +95,14 @@ def main():
     parallel = commands.add_parser("parallel", help="Resolve proof disputes and test a selected theory in parallel")
     parallel.add_argument("project", type=Path)
     parallel.add_argument("--hearing", help="Saved strategy hearing containing a proposed question")
+    parallel.add_argument("--diagnostic", type=Path, help="Test a user-directed hypothesis from a JSON file on the registered table")
     parallel.add_argument("--candidate", help="Theory key in the selected hearing")
     parallel.add_argument("--public", action="store_true", help="Also test on a new public archive")
     for flag in ("live", "allow-agy", "status", "retry-stalled"):
         parallel.add_argument("--"+flag, action="store_true")
     strategy.add_argument("project",type=Path)
+    strategy.add_argument("--retry-stalled", action="store_true",
+                          help="Reopen stalled proof and conflict work when starting the verification queue")
     strategy.add_argument("--final-investigation",action="store_true",
                           help="With --follow, reconcile the last split decision into one investigation before confirmation")
     strategy.add_argument("--experiments",action="store_true",
@@ -270,7 +273,7 @@ def main():
             selective.unlink(missing_ok=True)
             marker.unlink(missing_ok=True)
         label = (" (Gemini paused)" if marker.exists() else
-                 " + Gemini (selective: creative directions and major scientific assessments only)"
+                 " + Gemini (selective: creative directions, strategic votes and major scientific assessments)"
                  if selective.exists() else " + Gemini (full)")
         print("Codex + Claude" + label)
         if args.pause_gemini or args.resume_gemini or args.selective_gemini:

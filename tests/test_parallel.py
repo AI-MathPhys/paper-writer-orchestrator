@@ -74,6 +74,38 @@ class Parallel(TestCase):
         repair.assert_called_once()
         self.assertEqual(read(v._folder(self.root,"bound",self.record)/"reconstruction.json")["status"],"CONFLICT")
 
+    def test_user_diagnostic_runs_without_duplicate_theory(self):
+        file=self.root/"bet.json"
+        write(file,dict(self.bet,rival="accuracy",why="transfer"))
+        write(self.root/tr.py.CONFIG,{})
+        with patch.object(strategy,"snapshot",return_value=self.result), patch.object(tr,"run") as test, \
+                patch.object(parallel,"_theory") as author:
+            test.return_value=dict(phase="COMPLETE")
+            pair=parallel._diagnostic(self.root,file)
+            self.assertEqual(parallel.run(self.root,diagnostic=pair),[])
+            test.assert_called_once_with(self.root,*pair)
+            author.assert_not_called()
+            write(file,dict(self.bet,rival="accuracy",why="transfer",command="untrusted"))
+            with self.assertRaises(Stop):
+                parallel._diagnostic(self.root,file)
+
+    def test_panel_format_repair_is_scoped_to_fresh_calls(self):
+        good=dict(anchors=["gain"],finding="result",limitation="one table",next_test="transfer",
+                  recommendation="EXPLORE",oral_case=False)
+        def ask():
+            return tr.automatic._ask(self.root,"empirical","research-panel","astra",{},
+                                     lambda r: tr.research._review(r,{"gain":"score"},True),False)
+        with patch.object(agents,"ask",side_effect=[dict(good,anchors=["old"]),
+                Stop("codex returned invalid JSON at offset 0"),good]) as model:
+            self.assertEqual(ask(),good)
+            self.assertIn("gain",model.call_args_list[1].args[2]["correction"])
+            self.assertEqual(ask(),good)
+            path=self.root/"empirical.json"
+            write(path,dict(read(path),output={}))
+            with self.assertRaises(Stop):
+                ask()
+            self.assertEqual(model.call_count,3)
+
     def test_flags_and_safeguards(self):
         for state in (None,{},dict(predictions={"0":True}),dict(predictions={"1":0})):
             with self.assertRaises(Stop):
@@ -89,9 +121,16 @@ class Parallel(TestCase):
         table = self.root/"study-data.json"
         write(table,[[split,g,i] for split in range(2) for g in (0,1) for i in range(4)])
         write(self.root/tr.py.CONFIG,dict(data_sha256=digest(table),brief="task",schema="group,x"))
-        science=dict(studies={},provisional_mathematics={})
+        science=dict(studies={"py1":dict(name="original",finding="gain",limitation="one split"),
+                     "confirmation_xyz":dict(study="xyz",outcome="RETURN_TO_EXPLORATION",
+                     review="failed primary",summary={"issues":["guard breaches"]},tasks=["recheck"])},
+                     provisional_mathematics={})
         def ask(role,folder,packet,provider,retry):
             if role=="theory-to-experiment":
+                ordinary, confirmation=packet["preceding_studies"]
+                self.assertEqual(ordinary["study"],"original")
+                self.assertEqual(confirmation["finding"],"failed primary")
+                self.assertEqual(confirmation["limitation"],"guard breaches")
                 return dict(decision="TEST",study="check",addresses=["mechanism"],question="question",
                     why="why",protocol="measure",prediction="useful",rival="strong",falsifier="tie",
                     checks="paired",mechanism="gain",assumptions="narrow",diagnostic="rule",
