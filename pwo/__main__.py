@@ -93,7 +93,7 @@ def main():
         strategy.add_argument("--"+flag, action="store_true")
     proofs = commands.add_parser("verify-theory", help="Backfill or watch strategic mathematical verification")
     proofs.add_argument("project", type=Path)
-    for flag in ("live", "allow-agy", "follow", "status"):
+    for flag in ("live", "allow-agy", "follow", "status", "lean-only", "retry-stalled"):
         proofs.add_argument("--"+flag, action="store_true")
     collect = commands.add_parser("collect", help="Cache a catalogued public research dataset")
     collect.add_argument("root", type=Path)

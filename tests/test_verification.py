@@ -22,6 +22,9 @@ class VerificationTests(TestCase):
         ask = patch.object(agents, "ask", side_effect=self.answer)
         self.ask = ask.start()
         self.addCleanup(ask.stop)
+        proof = patch.object(v.lean_loop, "drive", return_value=dict(status="PROPOSED"))
+        self.drive = proof.start()
+        self.addCleanup(proof.stop)
 
     def commit(self, name="bound", proof="private solution", status="DERIVED"):
         def receipt(key, data):
@@ -75,6 +78,7 @@ class VerificationTests(TestCase):
             strategy.command(self.args())
         self.assertEqual((self.root/".running").read_text(), "experiment")
         self.assertEqual(set(v.status(self.root)), {"bound", "second"})
+        self.assertEqual(self.drive.call_count, 2)
         for role, model in v.ROUTES.values():
             self.assertEqual(self.calls.count((role, model)), 2)
         self.assertFalse((self.base/".running").exists())

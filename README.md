@@ -150,7 +150,7 @@ For leads that still need data, [run three to five application studies alongside
 
 For a mature ML campaign, [run a strategic review](docs/strategy.md) to decide whether the next experiment justifies delaying consolidation. Four briefs and three independent votes test the case for an oral, protect a coherent spotlight contribution and set aside separate paper ideas. Use `python -m pwo strategy PROJECT --live --allow-agy` for a review and append `--follow` for autonomous, evidence-gated research.
 
-Applied strategic exploration also queues independent mathematical reconstruction and Lean proposals as results appear. Inspect both with `python -m pwo verify-theory PROJECT --status`. See [verification during exploration](docs/strategy.md#verification-during-exploration) for backfill, recovery and the distinction between a proof proposal and a checked theorem.
+Applied strategic exploration also queues independent mathematical reconstruction and iterative Lean formalization as results appear. Fable repairs failed proofs and extends partial proofs using local compiler diagnostics and Astra's statement review. Inspect both with `python -m pwo verify-theory PROJECT --status`. See [verification during exploration](docs/strategy.md#verification-during-exploration) for the compiler requirements, stopping criteria and restart commands.
 
 If the paper moved after its initial review, [link its working directory](docs/strategy.md#keep-a-revised-paper-connected) with `--paper-root PAPER_DIRECTORY`. Each strategic hearing checks the manuscript, supplement and recorded research history again and saves the reviewed source hashes.
 

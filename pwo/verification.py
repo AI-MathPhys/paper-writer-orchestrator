@@ -1,7 +1,7 @@
 """Independent, resumable verification of provisional strategic mathematics.
 
 The committed result files are the queue. No experimental or strategy lock is
-required. A model can propose Lean text, never run it or grant coverage.
+required. Lean compilation and independent statement review are separate.
 """
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
@@ -9,7 +9,7 @@ import json
 from threading import Event, Thread
 import time
 
-from . import agents, exploration, formal, research, review_context
+from . import agents, exploration, formal, lean_loop, research, review_context
 from .common import Stop, check, digest, nonempty, read, slug, write
 
 BASE = "research/verification"
@@ -105,6 +105,11 @@ def findings(root, name, record):
     if proof:
         report["lean_proposal"] = dict(kind=proof["kind"], remaining=proof["remaining"],
                                        correspondence=proof["correspondence"], kernel="UNCHECKED")
+        progress = lean_loop.progress(_folder(root, name, record), proof, _toolchain(root))
+        if progress and progress["status"] in ("VERIFIED", "STALLED", "CONFLICT"):
+            report["formalization"] = {k:v for k,v in progress.items() if k != "updated"}
+            if progress["status"] == "VERIFIED":
+                del report["lean_proposal"]
     problem = _step(root, name, record, "statement")
     independent = problem and _step(root, name, record, "derive", problem)
     if independent:
@@ -115,7 +120,7 @@ def findings(root, name, record):
     return report
 
 
-def _work(root, name, record, lane):
+def _work(root, name, record, lane, retry=False):
     folder = _folder(root, name, record)
     state = folder/STATE[lane]
 
@@ -126,8 +131,10 @@ def _work(root, name, record, lane):
         mark("RUNNING")
         if lane == "formalization":
             proposal = _step(root, name, record, "lean", run=True)
-            mark("PROPOSED" if proposal["source"] else "BLOCKED", kind=proposal["kind"],
-                 kernel="UNCHECKED", remaining=proposal["remaining"])
+            mark("PROPOSED", kind=proposal["kind"], kernel="UNCHECKED", remaining=proposal["remaining"])
+            result = lean_loop.drive(folder, name, record, proposal, _toolchain(root),
+                                     lambda: _paused(root), retry=retry)
+            write(state, result)
         else:
             problem = _step(root, name, record, "statement", run=True)
             mark("RECONSTRUCTING")
@@ -158,6 +165,13 @@ def status(root):
         for lane in LANES:
             path = folder/STATE[lane]
             state = read(path) if path.exists() else dict(status="QUEUED")
+            if lane == "formalization":
+                draft = _step(root, name, record, "lean")
+                progress = draft and lean_loop.progress(folder, draft, _toolchain(root))
+                if progress:
+                    state = progress
+                elif state["status"] in ("VERIFIED", "CONFLICT", "STALLED", "PAUSED"):
+                    state = dict(status="STALE")
             key = "lean_proposal" if lane == "formalization" else "independent"
             if state["status"] in ("PROPOSED", "BLOCKED", "MATCH", "PARTIAL", "CONFLICT", "OPEN") and key not in current:
                 state = dict(status="STALE")
@@ -170,7 +184,7 @@ def _paused(root):
 
 
 @contextmanager
-def running(root, *, enabled=True, attach=False):
+def running(root, *, enabled=True, attach=False, lean_only=False, retry=False):
     """Backfill on entry, watch atomic result commits, drain after exploration."""
     if not enabled:
         yield
@@ -180,7 +194,10 @@ def running(root, *, enabled=True, attach=False):
     base.mkdir(parents=True, exist_ok=True)
     with ExitStack() as stack:
         try:
-            stack.enter_context(research.exclusive(base))
+            lock = base/"lean-only" if lean_only else base
+            check(lock.resolve() == lock, "Linked verification lock")
+            lock.mkdir(exist_ok=True)
+            stack.enter_context(research.exclusive(lock))
         except Stop:
             if not attach:
                 raise
@@ -199,13 +216,18 @@ def running(root, *, enabled=True, attach=False):
                     folder = _folder(root, name, record)
                     if folder in queued:
                         continue
+                    if lean_only and (base/".running").exists() and not _step(root, name, record, "lean"):
+                        # A pre-upgrade worker still owns the initial Fable call.
+                        continue
                     # Resolve and create the revision once. On Windows resolving
                     # a half-created directory from the other worker can race.
                     folder.mkdir(parents=True, exist_ok=True)
                     check(folder.resolve(strict=True) == folder, "Linked verification revision")
                     queued.add(folder)
                     for pool, lane in zip((maths, lean), LANES):
-                        jobs.append(pool.submit(_work, root, name, record, lane))
+                        if lean_only and lane != "formalization":
+                            continue
+                        jobs.append(pool.submit(_work, root, name, record, lane, retry))
 
             def watch():
                 try:
@@ -235,11 +257,14 @@ def command(args):
     if args.status:
         print(json.dumps(status(root), indent=2, ensure_ascii=False))
         return 0
-    check(args.live and args.allow_agy, "Verification requires --live --allow-agy")
+    lean_only = getattr(args, "lean_only", False)
+    check(args.live and (lean_only or args.allow_agy), "Verification requires --live --allow-agy")
     check((root/"research/strategy").is_dir(), "Expected a strategic research workspace")
-    with running(root):
-        while args.follow and not _paused(root) and (root/"research/strategy/.running").exists():
+    with running(root, lean_only=lean_only, retry=getattr(args, "retry_stalled", False)):
+        while args.follow and not _paused(root) and ((root/"research/strategy/.running").exists()
+                or (lean_only and (root/BASE/".running").exists())):
             time.sleep(2)
     report = status(root)
     print(json.dumps(report, ensure_ascii=False))
-    return int(any(r["status"] in ("INTERRUPTED", "STALE") for row in report.values() for r in row.values()))
+    return int(any(r["status"] in ("INTERRUPTED", "STALE", "STALLED", "CONFLICT")
+                   for row in report.values() for k,r in row.items() if not lean_only or k == "formalization"))
