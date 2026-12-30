@@ -30,12 +30,13 @@ def packet_text(role, task, *, codex_only=False):
         return encode(dict(json.loads(body_text),source_reviews=task["source_reviews"]))
     # The supervisor appends its own round history to the evidence and proposals.
     # Reserve a bounded allowance for it without trimming or rewriting the packet.
-    if (codex_only and role in ("branch", "investigate", "synthesis")
+    history = "previous" if role in ("challenge", "opportunity") else "past_directions"
+    if (codex_only and role in ("branch", "investigate", "synthesis", "challenge", "opportunity")
             and "previous_invalid_answer" not in task
-            and isinstance(task.get("past_directions"), list)
+            and isinstance(task.get(history), list)
             and 240000 < len(text.encode()) <= 480000):
-        current = encode({k:v for k,v in task.items() if k != "past_directions"})
-        if len(current.encode()) <= 240000 and len(encode(task["past_directions"]).encode()) <= 240000:
+        current = encode({k:v for k,v in task.items() if k != history})
+        if len(current.encode()) <= 240000 and len(encode(task[history]).encode()) <= 240000:
             return text
     if len(text.encode()) > 240000 and role=="synthesis" and "previous_invalid_answer" in task:
         # Formatting repair is not a new scientific selection. Preserve the complete

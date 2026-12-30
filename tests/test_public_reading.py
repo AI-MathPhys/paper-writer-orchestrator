@@ -87,6 +87,13 @@ class PublicReading(unittest.TestCase):
         self.assertEqual(json.loads(engine.packet_text("synthesis",data,codex_only=True)),data)
         with self.assertRaises(Stop):
             engine.packet_text("synthesis",dict(data,claims="a"*245000),codex_only=True)
+        data["previous"] = data.pop("past_directions")
+        for role in ("challenge","opportunity"):
+            self.assertEqual(json.loads(engine.packet_text(role,data,codex_only=True)),data)
+            with self.assertRaises(Stop):
+                engine.packet_text(role,dict(data,claims="a"*245000),codex_only=True)
+            with self.assertRaises(Stop):
+                engine.packet_text(role,data)
 
     def test_scout_needs_a_matching_public_record_and_page_evidence(self):
         write(self.base/"work/literature/links.json",{"_discover":True})
