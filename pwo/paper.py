@@ -456,7 +456,8 @@ def compile_pdf(paper):
         errors.append(length_edit(pages))
     markers = lengths.pages(log)
     end = markers.pop("supp-end", None)
-    first, last = markers.get("appendix-2"), markers.get("theory-end")
+    # The theory boundary is a measurement marker, not a section start.
+    first, last = markers.get("appendix-2"), markers.pop("theory-end", None)
     theory_pages = last-first+1 if first and last else None
     write(paper / "layout.json", {"main_pages": pages, "main_min": MIN_PAGES, "main_limit": MAX_PAGES,
                                   "theory_pages": theory_pages, "review_theory_scope": (theory_pages or 0)>100,

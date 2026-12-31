@@ -146,7 +146,12 @@ class Profile(unittest.TestCase):
         for filename in ("main.tex", paper.STYLE.name):
             shutil.copyfile(self.out / filename, isolated / filename)
         paper.compile_pdf(isolated)
-        starts = read(isolated / "layout.json")["section_pages"]
+        layout_report = read(isolated / "layout.json")
+        # The supplementary theory boundary measures length but must never
+        # become a main-text section for page ownership and visual review.
+        self.assertGreater(layout_report["theory_pages"], 0)
+        self.assertNotIn("theory-end", layout_report["starts"])
+        starts = layout_report["section_pages"]
         self.assertEqual(set(starts), {"introduction", "methods", "experiments", "discussion", "outlook"})
         self.assertLessEqual(starts["experiments"], starts["outlook"])
         first = subprocess.check_output(["pdftotext", "-f", "1", "-l", "1",
