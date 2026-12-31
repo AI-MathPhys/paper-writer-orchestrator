@@ -64,6 +64,13 @@ def inventory(record, scope=None):
             for name, (other, why) in scope.get("dissent", {}).get(k, {}).items():
                 items[f"vote-{k}-{name}"] = dict(source=scope["sources"][k], placement=other,
                                                   reason=why, finding=items["plan-"+k]["finding"])
+        if scope.get("unification"):
+            for row in items.values():
+                row["unification"] = scope["unification"]["decision"]
+            for k,(place,_) in scope["plan"]["placements"].items():
+                items["plan-"+k]["approved"] = place
+                for name in scope.get("dissent",{}).get(k,{}):
+                    items[f"vote-{k}-{name}"]["approved"] = place
     return items
 
 
@@ -86,11 +93,15 @@ def validate(role, rows, items, article, readers):
         check(isinstance(row,dict) and row.get("action") in ACTIONS[role] and nonempty(row.get("reason")),
               "Incomplete "+role+" decision for "+k)
         action = row["action"]
+        if action=="SPLIT" and items[k].get("unification"):
+            check(items[k].get("approved")=="COMPANION","Honor the scientific plan for "+k)
         if role == "companion" and action == "SPLIT":
             check(all(nonempty(row.get(f)) for f in ("question","claim","evidence","independence")),
                   "Unsubstantiated companion for "+k)
         if role != "coverage":
             continue
+        if items[k].get("approved") in ("MAIN","SUPPLEMENT") and k.startswith("plan-"):
+            check(action in ("INCLUDE","REVISE"),"Verify approved finding or request revision for "+k)
         expand, separate = (readers[r][k]["action"] for r in ("expansion","companion"))
         if action == "INCLUDE":
             quote = row.get("quote")
@@ -113,13 +124,19 @@ def review(directory, tex, items, track, mode):
 
     def ask(role, part, readers):
         model = models[role]
-        prompt = RULE + ROLES[role] + "\n" + retrospective.encode(
+        authority = ("The independent unification decision is binding. SPLIT is possible only for IDs "
+                     "explicitly approved as COMPANION in the final plan. Never split an approved MAIN or SUPPLEMENT "
+                     "finding. For such plan- IDs coverage must INCLUDE with a passage or REVISE. Refer any disagreement "
+                     "to revision without changing scope. " if any("unification" in v for v in part.values()) else "")
+        prompt = RULE + authority + ROLES[role] + "\n" + retrospective.encode(
             dict(track=track, manuscript=article, candidates=part, readers=readers))
         key = fingerprint([agents.MODELS[model],prompt])
         file = directory/(model+"-"+key[:20]+".json")
         if scripted:
-            return {k:dict(action="PASS" if role=="expansion" else "HOLD",
-                           reason="Offline example only.") for k in part}
+            return {k:dict(action="PASS" if role=="expansion" else
+                           "REVISE" if role=="coverage" and k.startswith("plan-")
+                           and v.get("approved") in ("MAIN","SUPPLEMENT") else "HOLD",
+                           reason="Offline example only.") for k,v in part.items()}
         if file.is_file():
             data = read(file)
             check(data["input"]==key and data["output"]==fingerprint(data["rows"]), "Changed coverage receipt")

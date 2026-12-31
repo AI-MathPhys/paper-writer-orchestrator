@@ -10,6 +10,9 @@ CLAIMS = [
 
 
 def answer(role, p):
+    if role=="companion-scout":
+        from .. import companions
+        return companions.fixture(p)
     if role == "layout":
         return dict(pages=list(map(int, p["pages"])), issues=[])
     if role == "intake":

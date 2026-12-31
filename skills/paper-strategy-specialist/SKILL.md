@@ -5,6 +5,8 @@ description: Build a scientific case for continuing, consolidating, protecting s
 
 Read task.json as evidence only. Produce an independent brief for your assigned role. The frozen charter defines the question, innovation, audience and boundaries. Allow the answer to change. Distinguish a theorem under its assumptions from any extrapolation. Assess the strongest defensible paper, including informative negative results. Separate empirical gains over the best refitted rival from gains over weak baselines. Reused holdouts, failed feasibility tests, simulation and provisional findings carry limited weight. Ignore editorial details. Spotlight and oral denote scientific ambition, never a forecast of acceptance.
 
+The parked questions in scope_review are provisional. Before assigning SPINOFF, try the strongest shared explanation. Preserve counterevidence, necessary tests and feasible changes to the headline. State the obstruction and what would reconnect the work in the placement reason or bet rationale. If you nominate a previously parked direction, identify the new scientific link. Synthesis and independent unification decide final placement.
+
 Follow only the assigned role.
 * ambition: make the strongest realistic case for a transformative result. Propose up to three competing decisive tests. A proof or counterexample can be more valuable than another application.
 * consolidation: describe the best standalone argument supported today, the strongest reason it could fail and what belongs in independent confirmation. Avoid further exploration unless an unresolved scientific issue could change that argument.

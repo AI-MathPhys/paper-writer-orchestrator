@@ -202,15 +202,26 @@ def units_for(root, snapshot=None):
                               "pilot","verdict","decision","outcome","summary","findings","reason")
                     body = {k:item[k] for k in fields if k in item}
                     units.append(dict(source=f"{source}#{i}", revision=fingerprint(item), evidence=body or item))
+                    if isinstance(item,dict) and item.get("companions",{}).get("events"):
+                        add_events(f"{source}#{i}",item["companions"])
             else:
                 units.append(dict(source=source, evidence=rounds))
+        elif Path(source).name=="companions.json":
+            add_events(source, read(path))
         else:
             units.append(dict(source=source, evidence=read(path)))
+
+    def add_events(source, data):
+        for key,entry in data["events"].items():
+            units.append(dict(source=f"{source} · {key}", revision=fingerprint(entry),
+                              evidence=dict(question=data["question"],provisional_direction=entry,
+                              scope_review="Reconsider the strongest shared principle and return condition. "
+                                           "A parked proposal is neither a verified result nor an approved split.")))
 
     for source,key in sorted(data["latest"].items()):
         name = Path(source).name
         cycle = source.startswith("cycles/")
-        if not ((cycle and name in {"graph.json","research.json","observations.json","metrics.json","selection.json",
+        if not (name == "companions.json" or (cycle and name in {"graph.json","research.json","observations.json","metrics.json","selection.json",
                                   "failure.json","diagnostics.json"}) or
                 (source.startswith(("exploration/","research/","consolidation/")) and
                  name in {"rounds.json","confirmation.json","result.json","failure.json","summary.json"})):
@@ -220,7 +231,7 @@ def units_for(root, snapshot=None):
         add(source, archive/key)
     if snapshot:
         for path in sorted(snapshot.glob("round-*/**/*.json")):
-            if path.name in {"graph.json","research.json","observations.json","diagnostics.json","failure.json","selection.json"}:
+            if path.name in {"graph.json","research.json","observations.json","diagnostics.json","failure.json","selection.json","companions.json"}:
                 add("current/"+path.relative_to(snapshot).as_posix(), path)
     return units
 

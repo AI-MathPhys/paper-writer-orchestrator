@@ -185,7 +185,7 @@ class Integration(unittest.TestCase):
             if role == "branch":
                 return dict(exploration.fixture(role, packet), status="EXHAUSTED")
             if role in ("questioner", "investigator", "synthesis", "explorer", "applications", "application-review",
-                        "oral-opportunity"):
+                        "oral-opportunity", "companion-scout"):
                 return exploration.fixture(role, packet)
             idea = proposal(anchors=["joint"])
             if packet["round"] == 1:

@@ -3,8 +3,8 @@ from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 import json
 
-from . import ambition, datasets, questions
-from .common import check, read, strings, write
+from . import agents, ambition, companions, datasets, questions
+from .common import check, digest, read, strings, write
 
 NAMES = ("mechanism", "rival", "transfer")
 FIELDS = ("title", "hypothesis", "payoff", "work", "objection", "test", "falsifier")
@@ -98,9 +98,17 @@ def investigate(root, config, history, packet, ask, key, live):
               "Use an excerpt of at most 150 kB from inputs")
         article = path.read_text(encoding="utf-8-sig")
     names = NAMES[:count]
+    memory = history[-1].get("companions",{}).get("state",{}) if history else {}
+    shared["scope_review"] = companions.context(memory)
 
     def work(name):
-        prior = [r["branches"][name] for r in history[-2:] if name in r.get("branches", {})]
+        prior = []
+        for row in history[-2:]:
+            event = row.get("companions", {}).get("events", {}).get(name, {})
+            if event.get("action") == "PARK":
+                prior.clear()
+            elif name in row.get("branches", {}):
+                prior.append(row["branches"][name])
         phase = "discover" if not prior else ("attack" if len(history) % 2 else "refine")
         task = dict(shared, branch=name, phase=phase, own_history=prior, manuscript=article, catalog=catalog)
         if name == "rival" and state["challenger"]:
@@ -120,14 +128,27 @@ def investigate(root, config, history, packet, ask, key, live):
         ideas = proposed.result()
     check(len({r["hypothesis"].strip().casefold() for r in reports.values()}) == count,
           "Branches collapsed onto the same hypothesis")
-    downloads = datasets.requested(config, reports, live)
     investigation = dict(creative, proposals=ideas, branches=reports, available=packet["available"])
     review = _cached(folder, key, "investigator", investigation, "investigator", ask,
                      lambda r: questions.validate_review(r, investigation))
     batch = questions.choose(creative, ideas, review)
     focus = batch["focus"]
     shared["question"] = focus["working"]["question"]
-    task = dict(shared, branches=reports, focus=focus, ranked_questions=batch["review"], proposals=ideas,
+    request = companions.task("machine-learning",dict(original=shared["original"],
+                            working=shared["question"],focus=focus,results=shared["results"]),
+                            reports,memory,protected=["rival"])
+
+    def scout(task):
+        task = dict(task, round=packet["round"])
+        route = "mechanism" if "bridge_test" in task else "triage"
+        version = digest(agents.SKILLS/"paper-companion-scout/SKILL.md")
+        return _cached(folder,[key,version],companions.ROLE,task,route,ask,lambda r:companions.validate(r,task))
+
+    scope = companions.record(request,scout(request),scout)
+    active = companions.eligible(reports,scope)
+    downloads = datasets.requested(config,active,live)
+    task = dict(shared, branches=active, scope_review=companions.findings(scope),
+                focus=focus, ranked_questions=batch["review"], proposals=ideas,
                 previous_story=history[-1].get("synthesis") if history else None,
                 data_status={k: v["status"] for k, v in downloads.items()})
     alternative = focus["challenger"]["question"] if focus["action"] == "REFRAME" else None
@@ -137,11 +158,15 @@ def investigate(root, config, history, packet, ask, key, live):
         task["infer_question"] = True
         fixed = None
     story = _cached(folder, key, "synthesis", task, "synthesis", ask,
-                    lambda s: validate_story(s, reports, shared["results"], fixed, alternative))
+                    lambda s: validate_story(s, active, shared["results"], fixed, alternative))
+    story = dict(story,roles=dict(story["roles"]))
+    for name in reports.keys()-active.keys():
+        event = scope["events"][name]
+        story["roles"][name] = dict(role="PARK",why=event.get("assessment",event["review"])["reason"])
     if task.get("infer_question"):
         focus = dict(focus, working=dict(id="original", question=story["question"]))
     batch["focus"] = questions.reconcile(focus, story)
-    return dict(branches=reports, synthesis=story, datasets=downloads, questions=batch)
+    return dict(branches=reports, synthesis=story, datasets=downloads, questions=batch,companions=scope)
 
 
 def guard(packet, decision):

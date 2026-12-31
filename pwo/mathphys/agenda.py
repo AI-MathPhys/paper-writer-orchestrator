@@ -99,6 +99,11 @@ def challenge(session, packet, last, feedback, history, folder, plan):
     branches = read(folder / "branches.json")["branches"]
     rivals = {k:dict(direction=b["proposal"]["direction"], assessment=b["assessment"])
               for k,b in branches.items()}
+    if (folder/"companions.json").exists():
+        from .. import companions
+        review = read(folder/"companions.json")
+        rivals = companions.eligible(rivals,review)
+        packet = dict(packet,scope_review=companions.findings(review))
     request = dict(packet, previous=history[-4:], objections=feedback, synthesis=last,
                    rivals=rivals, focus=plan["active"])
     critique = session.ask("challenge", request, model="astra-math")

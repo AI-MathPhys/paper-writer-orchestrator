@@ -136,6 +136,27 @@ class StrategyTests(TestCase):
         self.assertFalse(candidates)
         self.assertIn("side",backlog)
 
+    def test_companion_review_keeps_existing_unification_and_backlog(self):
+        task = packet()
+        task["leads"] = {"side":dict(phase="QUEUED")}
+        write(self.root/"unification.json",{"question":"Shared frontier?"})
+        write(self.root/s.BASE/"spinoffs.json",{"previous":"untouched"})
+        def ask(role,folder,context,model,retry):
+            self.assertIn("scope_review",context)
+            if "role" not in context:
+                return vote(fund=["ambition_1"])
+            row = advisor(context["role"])
+            if context["role"]=="coherence":
+                row["placements"]={"side":dict(scope="SPINOFF",reason="Needs different dynamics")}
+            return row
+        with patch.object(s.agents,"ask",side_effect=ask):
+            result=s.assess(self.root,task)
+        base=self.root/s.BASE
+        self.assertIn("side",read(base/result["id"]/"companions.json")["events"])
+        self.assertEqual(read(base/"spinoffs.json"),{"previous":"untouched"})
+        self.assertEqual(read(self.root/"unification.json"),{"question":"Shared frontier?"})
+        self.assertFalse((base/"control.json").exists())
+
     def test_incomplete_votes_and_illegal_actions(self):
         for item in [vote(anchors=["fabricated"]),vote(fund=["bad"]),vote(fund=[]),vote(coherent=1)]:
             with self.assertRaises(Stop):

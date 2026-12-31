@@ -78,6 +78,9 @@ def panels():
 
 
 def answer(role, task):
+    if role=="companion-scout":
+        from .. import companions
+        return companions.fixture(task)
     if role == "selection":
         venue = next(iter(SPECIALTIES))
         return dict(fit=venue, potential=venue, quantum_heavy=False, ready=True, why="Scripted layout exercise only.",

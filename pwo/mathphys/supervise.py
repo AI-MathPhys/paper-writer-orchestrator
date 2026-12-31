@@ -12,6 +12,9 @@ from . import run, selected, telemetry
 
 
 def validate_answer(role,task,reply):
+    if role=="companion-scout":
+        from .. import companions
+        return companions.validate(reply,task)
     if role == "source-scout":
         import re
         from .literature import ARXIV

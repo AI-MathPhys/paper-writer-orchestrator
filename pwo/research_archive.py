@@ -16,7 +16,7 @@ SCIENCE = set("""
 graph.json selected-graph.json branches.json synthesis.json challenge.json agenda.json
 incoming-agenda.json core-review.json opportunity.json follow-ups.json editor-test.json
 referees.json source-reviews.json research.json selection.json evidence-audit.json
-final-audit.json protocol.json plan.json proposal.json observations.json failure.json retrospective.json
+final-audit.json protocol.json plan.json proposal.json observations.json failure.json retrospective.json companions.json
 diagnostics.json results.json summary.json metrics.json scope.json exploration.json
 benchmark-protocol.json proof-ledger.json coverage.json storyline.json records.json
 """.split())
@@ -219,6 +219,7 @@ def _sync(root, base):
     for key in sorted(data["files"]):
         if key.startswith("synthesis/") and key.endswith("/inventory.md"):
             lines.append(f"- [Strategic ML synthesis {key.split('/')[1]}]({key})")
+    leads = []
     previous = None
     for src, key in sorted(data["latest"].items()):
         group = "/".join(src.split("/")[:2])
@@ -227,6 +228,14 @@ def _sync(root, base):
             previous = group
         skip = data["files"][key].get("excluded")
         lines.append(f"- {src} — {skip}" if skip else f"- [{src}](<{key}>)")
+        if not skip and Path(src).name in ("companions.json","rounds.json"):
+            from .companions import index_entries
+            leads.extend(index_entries(src,key,read(safe(base,key))))
+    if leads:
+        lines.extend(["","## Potential companion papers","",
+                      "Historical decisions in source order. Reconsider shared principles before separating work.",
+                      "A test or parked lead is provisional. Follow each link for its evidence and limitations.",
+                      "",*leads])
     results = {}
     latest_cycle = 0
     for src, key in sorted(data["latest"].items()):

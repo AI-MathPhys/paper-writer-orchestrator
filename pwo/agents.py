@@ -40,11 +40,11 @@ FOCUSED = (*AUTOMATIC, *PYTHON, *DISCOVERY, "research-continuation", "oral-oppor
            "section", "reader", "alignment", "explorer", "story-pitch", "story-probe", "triage", "formalizer",
            "math-statement", "math-reconstruction", "math-comparison", "lean-repair", "lean-coverage",
            "figure-director", "figure-maker", "figure-reviewer", "experimenter", "experiment-plan",
-           "risk", "math", "branch", "synthesis", "applications", "application-review",
+           "risk", "math", "branch", "synthesis", "companion-scout", "applications", "application-review",
            "questioner", "investigator", "benchmark-code", "confirmation-review", "intake", "polish",
            "layout", "layout-writer", "display-director", "display-maker", "display-reviewer")
 RESEARCH = {*AUTOMATIC, *PYTHON, *DISCOVERY, "research-continuation", "oral-opportunity", "study-correction", "research-plan", "research-review", "research-panel",
-            "applications", "application-review", "branch", "synthesis", "explorer", "story-pitch", "story-probe", "triage",
+            "applications", "application-review", "branch", "synthesis", "companion-scout", "explorer", "story-pitch", "story-probe", "triage",
             "questioner", "investigator", "benchmark-code", "confirmation-review", "intake",
             "experiment-plan", "experimenter", "engineer", "literature", "storyline",
             "novelty", "empirical", "theory", "chair", "risk", "math"}
@@ -454,6 +454,9 @@ def ask(role, source, context, provider, retry=False, *, images=()):
                   "or assume an indexed theorem. Supply a proof checked in this environment. Distinguish "
                   "independent product draws from general couplings. Never count unrelated lemmas as coverage.")
     skill += manuscript_tone(role) + prior_guidance(context)
+    if isinstance(context, dict) and "scope_review" in context:
+        from .companions import GUIDE
+        skill += "\n" + GUIDE
     skill += "\n" + (SKILLS / "paper-scope.md").read_text(encoding="utf-8")
     if role in RESEARCH:
         skill += "\n" + (SKILLS / "research-data.md").read_text(encoding="utf-8")

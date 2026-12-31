@@ -132,7 +132,7 @@ class Session:
         for attempt in range(3):
             reply, provider, key, cached = self._ask(role,task,model=model,image=image)
             try:
-                if getattr(self,"tracker",None):
+                if getattr(self,"tracker",None) or role == "companion-scout":
                     validate_answer(role,task,reply)
                 if self.mode != "example" and provenance.enabled(self.cfg.get("publication", {})):
                     row = provenance.contribution(role, provider, task, key, cached)
@@ -140,9 +140,10 @@ class Session:
                         self.contributions.append(row)
                 return reply
             except (KeyError,TypeError,ValueError,Stop) as error:
-                if not getattr(self,"tracker",None):
+                if getattr(self,"tracker",None):
+                    self.tracker.event("invalid",role=role,error=str(error)[:300])
+                elif role != "companion-scout":
                     raise
-                self.tracker.event("invalid",role=role,error=str(error)[:300])
                 if attempt==2:
                     raise
                 task = dict(task,correction=str(error),previous_invalid_answer=reply)
@@ -158,9 +159,12 @@ class Session:
         if self.mode == "codex-only" and model in ("neon", "opus"):
             model = "astra"
         rules = ((agents.SKILLS/f"paper-{role}/SKILL.md").read_text(encoding="utf8")
-                 if role in ("layout","display-director","display-maker","display-reviewer")
+                 if role in ("layout","display-director","display-maker","display-reviewer","companion-scout")
                  else self.instructions(role, task))
         rules += agents.manuscript_tone(role) + agents.prior_guidance(task)
+        if "scope_review" in task:
+            from ..companions import GUIDE
+            rules += "\n" + GUIDE
         if "draft_to_revise" in task:
             rules += ("\nCoauthor the entire assigned passage. Treat draft_to_revise as a candidate. "
                       "Check the argument against the evidence, rewrite unclear reasoning and transitions, "

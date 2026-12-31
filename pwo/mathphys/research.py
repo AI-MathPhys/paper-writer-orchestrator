@@ -1,6 +1,6 @@
 """Investigate alternatives, then consolidate a dependency-ordered argument."""
 import re
-from .. import agents
+from .. import agents, companions
 from ..common import Stop, check, nonempty, strings, write
 from ..formal import fingerprint
 from .engine import parallel, scientific_audit
@@ -54,7 +54,7 @@ def numerical(job, folder):
     return dict(labels=labels, result=result, scope="Diagnostic only, no theorem follows.")
 
 
-def explore(session, packet, folder, prior, feedback, execute, mature=False):
+def explore(session, packet, folder, prior, feedback, execute, mature=False, memory=None):
     base = dict(packet, previous=prior, objections=feedback, mature=mature, execute=execute)
     def branch(lens):
         model = "astra-math"
@@ -62,7 +62,7 @@ def explore(session, packet, folder, prior, feedback, execute, mature=False):
             model = agents.IDEATOR
         elif lens == LENSES[7]:
             model = agents.IMPLEMENTER
-        proposal = session.ask("branch", dict(base, lens=lens), model=model)
+        proposal = session.ask("branch", dict(base, lens=lens, scope_review=companions.context(memory)), model=model)
         check(all(nonempty(proposal.get(k)) for k in ("direction", "statement", "work", "obstacle", "test", "impact")),
               "Incomplete exploratory branch")
         test = proposal.pop("numerical", None)
@@ -87,11 +87,19 @@ def explore(session, packet, folder, prior, feedback, execute, mature=False):
     ranked = sorted(branches, key=lambda k: branches[k]["assessment"]["impact"] +
                     branches[k]["assessment"]["fit"], reverse=True)
     write(folder / "branches.json", dict(ranked=ranked, branches=branches))
-    synthesis = session.ask("synthesis", dict(base, ranked=ranked, branches=branches))
+    locked = any(packet.get(k) for k in ("focus","editor_test","repair_only"))
+    protected = [k for k in lenses if k in (LENSES[3],LENSES[8])]
+    question = dict(original=packet.get("question"),thesis=(prior or {}).get("thesis"),
+                    objections=feedback,focus=packet.get("focus"),editor_test=packet.get("editor_test"))
+    request = companions.task("mathematical-physics",question,branches,memory,protected,locked or mature)
+    scope = (dict(events={},state=memory or {}) if locked else companions.journal(session,folder,request))
+    active = companions.eligible(branches,scope)
+    synthesis = session.ask("synthesis", dict(base, ranked=[k for k in ranked if k in active],
+                             branches=active, scope_review=companions.findings(scope)))
     check(type(synthesis["ready"]) is bool and all(nonempty(synthesis[k]) for k in
           ("thesis", "selection", "deferred", "next", "reason")), "Incomplete synthesis")
     claims = graph(synthesis["claims"])
-    synthesis["diagnostics"] = {k: b["proposal"]["diagnostic"] for k,b in branches.items()
+    synthesis["diagnostics"] = {k: b["proposal"]["diagnostic"] for k,b in active.items()
                                 if isinstance(b["proposal"].get("diagnostic"), dict)}
     if not any(c["kind"] in RIGOROUS for c in claims.values()):
         synthesis["ready"] = False

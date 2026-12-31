@@ -147,6 +147,7 @@ python -m pwo feedback local/example --section abstract
 |---|---|
 | `ledger.jsonl` | Source revision, raw/rounded metrics, selectors and evidence fingerprints. |
 | [`research-archive/`](docs/research-archive.md) | Private scientific history across all tracks, including earlier claims, failures, experiment records and scope decisions. |
+| [Potential companion papers](docs/companions.md) | Test a possible connection early and preserve independent questions without expanding the main paper. |
 | [Manuscript coverage](docs/retrospective.md#after-the-final-render) | Check omitted results, proposed companion papers and actual manuscript passages before release. |
 | `cycles/0001/snapshot/` | Frozen candidate paper, figures, bibliography, input data and bindings. |
 | `cycles/0001/gates.json` | Snapshot hashes and typesetting checks. |

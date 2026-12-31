@@ -49,7 +49,8 @@ class Research(unittest.TestCase):
 
         def ask(role, folder, packet, provider, retry):
             roles.append(role)
-            self.assertNotIn("joint_lo", packet["results"])
+            evidence = packet["question"] if role == "companion-scout" else packet
+            self.assertNotIn("joint_lo", evidence["results"])
             self.assertNotIn("prior_draft", packet)
             return exploration.fixture(role, packet)
         with patch("pwo.agents.auth"), patch("pwo.agents.ask", side_effect=ask):
@@ -59,7 +60,7 @@ class Research(unittest.TestCase):
             panel = ["explorer", "oral-opportunity", "story-pitch", "story-pitch", "triage"]
             for turn in range(5):
                 self.assertCountEqual(roles[:4], ["branch"] * 3 + ["questioner"])
-                after = ["investigator", "synthesis", "applications", "application-review"]
+                after = ["investigator", "companion-scout", "synthesis", "applications", "application-review"]
                 after += (["story-probe"] if turn >= 3 else []) + panel
                 self.assertEqual(roles[4:4+len(after)], after)
                 roles = roles[4+len(after):]

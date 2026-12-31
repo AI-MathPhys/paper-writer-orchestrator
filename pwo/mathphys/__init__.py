@@ -145,6 +145,7 @@ def run(root, command="run", **opts):
         write(snap / "intake.json", assessment)
         feedback = prior.get("tasks", [])
         history = prior.get("history", [])
+        memory = prior.get("companion_state", {})
         last = prior.get("synthesis")
         if opts.get("supervised"):
             from . import agenda
@@ -196,7 +197,10 @@ def run(root, command="run", **opts):
                                    repair_only=repair)
                     write(rnd/"incoming-agenda.json", plan)
                 last, claims = research.explore(session, context, rnd, previous_research, feedback,
-                    opts.get("experiments") or opts.get("autonomous"), mature and idx == 1 and not opts.get("supervised"))
+                    opts.get("experiments") or opts.get("autonomous"), mature and idx == 1 and not opts.get("supervised"),
+                    memory=memory)
+                if (rnd/"companions.json").exists():
+                    memory = read(rnd/"companions.json")["state"]
                 if opts.get("supervised"):
                     session.tracker.event("explored",ready=last["ready"])
                     plan = agenda.challenge(session,packet,last,feedback,history,rnd,plan)
@@ -276,7 +280,8 @@ def run(root, command="run", **opts):
             provenance.decision(rnd/"manuscript", verdict, feedback)
         check(signature() == stamp, "Project inputs changed during the cycle")
         last_run = dict(cycle=code, signature=stamp, verdict=verdict, round=idx, history=history,
-                        tasks=feedback, synthesis=last, mode=session.mode, formalization=config["formalization"])
+                        tasks=feedback, synthesis=last, mode=session.mode, formalization=config["formalization"],
+                        companion_state=memory)
         if opts.get("supervised"):
             last_run["agenda"] = plan
             if scope:

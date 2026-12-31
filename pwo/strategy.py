@@ -7,7 +7,7 @@ import secrets
 import time
 
 from . import agents, automatic, branch_pool, continuation, domains, exploration, python_research as py
-from . import research, review_context, strategic_policy as policy, team, verification
+from . import companions, research, review_context, strategic_policy as policy, team, verification
 from .common import Stop, check, digest, nonempty, read, slug, write
 from .review_packet import ReviewSizeError
 
@@ -269,9 +269,10 @@ def _report(result):
     for role,brief in result["briefs"].items():
         lines.extend(["### "+role.title(), "", brief["brief"], ""])
     if result["backlog"]:
-        lines.extend(["## Separate paper ideas",""])
+        lines.extend(["## Provisional companion questions","",
+                      "Reconsider these leads during synthesis before deciding whether to split.",""])
         for key, entry in result["backlog"].items():
-            lines.extend([f"- {key} — "+(entry.get("proposal") or entry["test"])])
+            lines.extend([f"- {key} — "+(entry.get("proposal") or entry.get("test") or entry.get("reason",""))])
     return "\n".join(lines)+"\n"
 
 
@@ -300,11 +301,13 @@ def _assess(root, packet):
     voters = team.MILESTONE_PANEL
     config = [agents.MODELS, roles, team.TRIO, voters, "independent-strategy-v2", digest(Path(policy.__file__)),
               *(digest(agents.SKILLS/f"paper-{r}/SKILL.md") for r in ("strategy-specialist","strategy-vote"))]
-    key = "s"+exploration._hash([packet,config])[:20]
+    prior_leads = last.get("backlog",{}) if last else {}
+    scope = dict(policy=companions.GUIDE, parked=prior_leads)
+    key = "s"+exploration._hash([packet,config,scope])[:20]
     folder = root/BASE/key
     automatic._frozen(folder/"input.json",packet)
     def brief(role):
-        request = dict(packet,role=role)
+        request = dict(packet,role=role,scope_review=scope)
         if role == "ambition" and roles[role] == "neon":
             request["fresh_directions"] = True
         if role=="coherence":
@@ -318,7 +321,7 @@ def _assess(root, packet):
         briefs = dict(zip(policy.ROLES,workers.map(brief,policy.ROLES)))
     saturation = policy.returns(packet["evidence"],briefs["investment"]["returns"])
     candidates, backlog = policy.shortlist(packet,briefs)
-    hearing = dict(packet,briefs=briefs,candidates=candidates,saturation=saturation)
+    hearing = dict(packet,briefs=briefs,candidates=candidates,saturation=saturation,scope_review=scope)
     def vote(model):
         request = (dict(hearing, independent_strategy=True)
                    if model=="neon" and agents.GEMINI_SELECTIVE else hearing)
@@ -336,6 +339,7 @@ def _assess(root, packet):
                   backlog={**(last["backlog"] if last else {}),**backlog},
                   committed=last["committed"] if last else [])
     automatic._frozen(folder/"decision.json",result)
+    companions.strategy_record(folder,packet,backlog)
     write(folder/"report.md",_report(result))
     if basis:
         automatic._frozen(folder/"sources.json",basis)

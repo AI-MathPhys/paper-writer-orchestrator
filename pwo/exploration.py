@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 
-from . import agents, ambition, applications, branches, evidence, opportunity, questions
+from . import agents, ambition, applications, branches, companions, evidence, opportunity, questions
 from .common import check, digest, manifest, read, strings, write
 
 
@@ -25,6 +25,8 @@ def fingerprint(root, config, mode, prior):
 
 def fixture(role, packet):
     """The real public excerpt falls short of a causal claim, even after both extra rows."""
+    if role == companions.ROLE:
+        return companions.fixture(packet)
     if role == opportunity.ROLE:
         from . import demo
         # The existing storyline pitch already pursues the demonstration in this example.
@@ -289,7 +291,8 @@ def screen(root, config, mode, providers, prior, rounds=3, retry=False, applicat
         packet["original"] = packet["question"]
         packet["question"] = packet["focus"]["working"]["question"]
         packet["synthesis"] = research["synthesis"]
-        packet["branches"] = research["branches"]
+        packet["branches"] = companions.eligible(research["branches"],research["companions"])
+        packet["scope_review"] = companions.findings(research["companions"])
         app = applications.plan(root, config, packet, directions, ask, key, mode != "fixture")
         research["applications"] = app
         research["datasets"].update(app["downloads"])

@@ -5,7 +5,7 @@ import re
 import tempfile
 import uuid
 
-from .. import agents, cycle, evidence, ingest, mathphys, provenance
+from .. import agents, companions, cycle, evidence, ingest, mathphys, provenance
 from ..common import check, git, manifest, nonempty, read, strings, write
 from ..formal import fingerprint
 from ..mathphys import engine
@@ -102,14 +102,19 @@ def observations(data, metrics):
     return overview, anchors
 
 
-def research(session, packet, folder, execute):
+def research(session, packet, folder, execute, memory=None):
     from ..mathphys.research import numerical
     lenses = {"new framing or transfer":"astra","mechanism and rival explanation":"opus",
               agents.NATURE_DIRECTION:"neon" if not agents.GEMINI_PAUSED else "astra"}
-    directions = engine.parallel(lenses,lambda lens: session.ask("direction",dict(packet,lens=lens),model=lenses[lens]))
+    directions = engine.parallel(lenses,lambda lens: session.ask("direction",dict(packet,lens=lens,
+                                 scope_review=companions.context(memory)),model=lenses[lens]))
     check(all(nonempty(d[k]) for d in directions.values() for k in ("insight","work","test","falsifier","impact")),
           "Incomplete exploratory branches")
-    plan = session.ask("reconcile",dict(packet,directions=directions))
+    question = {k:packet.get(k) for k in ("target","objections","selection","metrics")}
+    request = companions.task(PROFILE,question,directions,memory,["mechanism and rival explanation"])
+    scope = companions.journal(session,folder,request)
+    plan = session.ask("reconcile",dict(packet,directions=companions.eligible(directions,scope),
+                       scope_review=companions.findings(scope)))
     check(type(plan["computable"]) is bool and all(nonempty(plan[k]) for k in
           ("story","priority","deferred","protocol","needs_data")), "Incomplete experimental plan")
     write(folder/"research.json",dict(directions=directions,plan=plan))
@@ -208,6 +213,7 @@ def run(root, command="run", **opts):
         decision = last.get("selection",{})
         tasks = last.get("tasks",[])
         history = last.get("history",[])
+        memory = last.get("companion_state",{}) if last.get("signature")==stamp else {}
         if opts.get("goal") in ("explore","consolidate"):
             command = opts["goal"]
         for idx in range(1,rounds+1):
@@ -215,6 +221,7 @@ def run(root, command="run", **opts):
             session.contributions[:] = [r for r in session.contributions if r["role"] in
                                         ("experiment","direction","reconcile")]
             context = dict(packet,objections=tasks,research_history=history[-4:],
+                           scope_review=companions.context(memory),
                            previous_assessments=decision.get("votes",{}))
             decision = selection.evaluate(session,context,decision,anchors,folder)
             target = decision["target"]
@@ -271,7 +278,9 @@ def run(root, command="run", **opts):
                                    "ADVISORY_ONLY" if session.mode=="codex-only" else "READY_FOR_AUTHOR_REVIEW")
                         break
             context.update(objections=tasks)
-            entry = research(session,context,folder,opts.get("autonomous") or opts.get("experiments"))
+            entry = research(session,context,folder,opts.get("autonomous") or opts.get("experiments"),memory)
+            if (folder/"companions.json").exists():
+                memory = read(folder/"companions.json")["state"]
             history.append(entry)
             tasks = list(dict.fromkeys(tasks+[entry["plan"]["priority"]]))
             if "diagnostic" not in entry:
@@ -282,7 +291,7 @@ def run(root, command="run", **opts):
             provenance.decision(folder/"manuscript",verdict,tasks)
         check(signature()==stamp,"Project inputs changed during review")
         result = dict(cycle=code,round=idx,mode=session.mode,verdict=verdict,target=target,signature=stamp,
-                      selection=decision,tasks=tasks,history=history)
+                      selection=decision,tasks=tasks,history=history,companion_state=memory)
         write(snap/"decision.json",result)
         dest.mkdir(parents=True)
         snap.rename(dest/"snapshot")

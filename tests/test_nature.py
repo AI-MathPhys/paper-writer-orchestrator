@@ -262,6 +262,8 @@ class Lifecycle(unittest.TestCase):
         def scripted(session,role,task):
             if role=="selection":
                 return votes(s.FLOOR)[task["lens"]]
+            if role=="companion-scout":
+                return example.answer(role,task)
             if role=="direction":
                 return dict.fromkeys(("insight","work","test","falsifier","impact"),"test")
             if role=="reconcile":
