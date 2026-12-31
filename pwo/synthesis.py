@@ -4,6 +4,7 @@ from pathlib import Path
 from . import agents, exploration, research, review_packet, strategy, team
 from .common import Stop, check, nonempty, read, slug, strings, write
 from .review_packet import encode
+from .scientific_inventory import GUIDE as CONSOLIDATION
 
 DESTINATIONS = ("MAIN", "SUPPLEMENT", "COMPANION", "EXCLUDE")
 GUIDE = ("Keep the main article focused. Give every retained result a complete connected proof or "
@@ -299,7 +300,8 @@ def run(root, *, live=False, dest=None):
         orders = {}
         for k, (destination, reason) in result["decision"]["placements"].items():
             if destination in ("MAIN", "SUPPLEMENT"):
-                row = dict(data["items"][k], destination=destination, reason=reason, instructions=GUIDE)
+                row = dict(data["items"][k], destination=destination, reason=reason,
+                           instructions=GUIDE+" "+CONSOLIDATION)
                 write(folder/"writing"/(k+".json"), row)
                 orders[k] = exploration._hash(row)
         state = dict(inventory=result["inventory"], review=exploration._hash(result),
@@ -356,7 +358,7 @@ def writing_plan(root):
         check(exploration._hash(row)==state["orders"][key] and row["record"]==source["record"]
               and row["source"]==source["source"], "Changed writing order")
         retained[key] = card(source)
-    return dict(inventory=result["inventory"], plan=result["decision"], instructions=GUIDE,
+    return dict(inventory=result["inventory"], plan=result["decision"], instructions=GUIDE+" "+CONSOLIDATION,
                 unification=(dict(decision=bridge["decision"],experiment=bridge["experiment"],
                                   followups=bridge.get("followups",{}),
                                   final_review=bridge["waves"][-1]) if bridge else None),

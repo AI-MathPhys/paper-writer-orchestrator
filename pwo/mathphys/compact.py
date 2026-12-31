@@ -4,7 +4,7 @@ import copy
 import re
 from pathlib import Path
 
-from .. import cycle, provenance
+from .. import cycle, provenance, supervision
 from ..common import Stop, check, git, manifest, nonempty, read, strings, write
 from ..formal import fingerprint
 from . import engine, render, research, telemetry, writing
@@ -334,6 +334,11 @@ def draft(session,snap,last,decision,directory,context):
             provenance.decision(out,verdict,issues)
         saved=dict(verdict=verdict,repairs=attempt,claims=raw,issues=issues,
                    path=str(out),hashes=manifest(out),journal=decision["recommended"])
+        saved["supervision"] = supervision.assessment(
+            supervision.MATH, verdict, mode=session.mode, target=session.cfg["venue"],
+            recommended=decision["recommended"], blockers=issues, reviewed=not issues,
+            achieved=not issues and "venue_guard" not in decision,
+            reason=decision["fit_reason"])
         write(done,saved)
         session.tracker.event("decision",verdict=verdict,reason=" ".join(issues)[:900])
         telemetry.report(session.root)
@@ -363,6 +368,9 @@ def run(root,settings,*,draft_now=False,context=None,fit_only=False):
         key=fingerprint(["coverage-v1",last["signature"],settings["codex_only"],context,draft_now,fit_only])
         directory=directory/key[:16]
         session=JournalSession(root,cfg,directory,**settings)
+        if not (directory/"effective-policy.json").exists():
+            from ..policies import freeze
+            freeze(directory,cfg,session.mode)
         session.tracker=telemetry.Tracker(root,"C"+number)
         index=area/"editor-history.json"
         history=read(index) if index.exists() else []
@@ -406,6 +414,23 @@ def run(root,settings,*,draft_now=False,context=None,fit_only=False):
         else:
             result=dict(verdict="PAUSED" if verdict["action"]=="PAUSE" else "EXPLORE",
                         issues=[verdict["blocker"]],path=str(directory))
+        if "supervision" not in result:
+            item = None
+            if verdict["action"] != "DRAFT":
+                challenge = last.get("agenda",{}).get("investment")
+                if last.get("agenda",{}).get("active") and challenge:
+                    item = challenge
+                else:
+                    item = supervision.investment(verdict["next_test"], verdict["gain"],
+                        verdict["stop_condition"], blocker=True, repeated=verdict["action"]=="PAUSE")
+            result["supervision"] = supervision.assessment(
+                supervision.MATH, result["verdict"], mode=session.mode, target=cfg["venue"],
+                recommended=verdict["recommended"], blockers=result.get("issues",[]),
+                reviewed=result["verdict"] in ("READY_FOR_AUTHOR_REVIEW","AUTOMATED_REVIEW_COMPLETE","ADVISORY_ONLY"),
+                achieved=verdict["action"] == "DRAFT" and "venue_guard" not in verdict and not result.get("issues"),
+                next_round=item, reason=verdict["fit_reason"])
+        report = directory/"editor.md"
+        write(report, report.read_text(encoding="utf8") + "\n".join(supervision.lines(result["supervision"])))
         write(area/"latest.json",dict(path=str(directory),editor=verdict,result=result))
         if result["verdict"]!="EXPLORE":
             session.tracker.event("end",verdict=result["verdict"],reason=result["path"])

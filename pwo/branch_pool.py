@@ -35,10 +35,12 @@ def search(folder, question, lead):
                           dict(question=question,lead=lead),_query,False)
 
 
-def shortlist(folder, question, lead):
+def shortlist(folder, question, lead, catalogue=None):
     from . import public_index
-    query = search(folder,question,lead)
+    query = (dict(registered=exploration._hash(catalogue)) if catalogue else search(folder,question,lead))
     def get():
+        if catalogue:
+            return catalogue
         matches = public_index.search(query["terms"],query["ids"],datasets.CACHE/"metadata")
         check(matches,"No verified matches in the public UCI catalogue")
         return matches
@@ -54,6 +56,18 @@ def shortlist(folder, question, lead):
                   candidates=[{k:v for k,v in c.items() if k not in ("url","repository_url")} for c in candidates])
     choice = automatic._ask(folder,"ranking","source-rank","opus",packet,validate,False)
     return choice,[options[k] for k in choice["ranked"]]
+
+
+def registered(cfg):
+    """Allow an operator-supplied, verified public catalogue instead of UCI discovery."""
+    if "datasets" not in cfg:
+        return []
+    entries = cfg["datasets"]
+    check(isinstance(entries,dict) and 1 <= len(entries) <= 100, "Supply 1 to 100 registered archives")
+    safe = datasets.catalog(cfg)
+    return [dict(fields,id=k,url=entries[k]["url"],
+                 **({"sha256":entries[k]["sha256"]} if "sha256" in entries[k] else {}))
+            for k,fields in safe.items()]
 
 
 BIT = """Return [original_row_id, block, y, m, raw_action, bit1, bit2, ...] for each eligible observation.
@@ -323,9 +337,11 @@ def _new(leads, existing):
 def _run_lead(root,cfg,lead,stage):
     folder=_local(root/"research/branches",lead["id"])
     stage("SEARCHING","Astra searching for public records")
-    search(folder,cfg["question"],lead)
+    catalogue=registered(cfg)
+    if not catalogue:
+        search(folder,cfg["question"],lead)
     stage("RANKING","Checking primary metadata and feasibility with Opus")
-    choice,options=shortlist(folder,cfg["question"],lead)
+    choice,options=shortlist(folder,cfg["question"],lead,catalogue)
     if not options or ("value" in lead and choice["value"]<3):
         return dict(phase="PARKED",reason=choice["reason"])
     errors=[]
@@ -367,6 +383,8 @@ def _refill(root,cfg,leads,states,limit):
     packet=dict(question=cfg["question"],protocol=cfg.get("protocol","general"),covered=previous[-30:],
                 earlier_domains=[v["domain"] for v in previous[:-30]],reviewer_leads=suggestions,
                 evidence=recently[-8:],limit=limit)
+    packet["catalogue"] = (datasets.catalog(cfg) if registered(cfg) else
+                           "UCI public catalogue. The installed adapter accepts flat numeric tables.")
     def validate(row):
         check(nonempty(row.get("reason")) and isinstance(row.get("leads"),list)
               and len(row["leads"])<=limit,"Invalid branch shortlist")
@@ -541,7 +559,10 @@ def run(root,*,live=False,allow_agy=False,once=False,retry=False):
     check(base.resolve()==base,"Use a local branch workspace")
     base.mkdir(exist_ok=True,parents=True)
     with research.exclusive(base):
-        automatic._frozen(base/"project.json",dict(question=cfg["question"],protocol=cfg.get("protocol","general")))
+        pool_config = dict(question=cfg["question"],protocol=cfg.get("protocol","general"))
+        if registered(cfg):
+            pool_config["catalogue"] = exploration._hash(registered(cfg))
+        automatic._frozen(base/"project.json",pool_config)
         for model in team.TRIO:
             agents.auth(model)
         return _schedule(root,cfg,once,retry)

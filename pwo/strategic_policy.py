@@ -1,12 +1,12 @@
 """Deterministic allocation of exploratory effort from independent scientific judgments."""
 from statistics import median
 
-from . import agents, team
+from . import agents, supervision, team
 from .applications import _key
 from .common import check, nonempty, slug, strings
 
 ROLES = {"ambition":"astra", "consolidation":"opus", "coherence":"astra", "investment":agents.RECONSTRUCTOR}
-TIERS = ("BELOW_ACCEPTANCE", "ACCEPTANCE", "STRONG_ACCEPTANCE", "SPOTLIGHT", "ORAL")
+TIERS = supervision.TIERS
 SCOPES = {"CORE", "EXTENSION", "WILDCARD", "SPINOFF", "DISTRACTION"}
 VALUES = ("NONE", "LOW", "MODERATE", "HIGH", "TRANSFORMATIVE")
 COSTS = ("LOW", "MEDIUM", "HIGH")
@@ -115,17 +115,33 @@ def decide(packet, votes, *, milestone=False, skipped=None):
     size = min(remaining, 2) if active else (5 if tier <= 1 else 4)
     floor = 5 if active else (4 if tier==2 else 3)
     ranked = []
+    investments = {}
+    repairs = []
     for k,b in packet["candidates"].items():
         support = [v["fund"].index(k) for v in rows if k in v["fund"]]
-        if len(support) < (2 if active or tier>=2 else 1) or b["value"] < floor:
+        # The specialist contract reserves level 3 for a real blocker. A
+        # second independent vote is required to override diminishing returns.
+        repair = b["scope"] == "CORE" and b["value"] == 3 and len(support) >= 2
+        item = investments[k] = supervision.investment(
+            b["test"], b["positive"], b["falsifier"], cost=b["cost"], blocker=repair,
+            headline=b["value"] >= 4 and b["scope"] not in ("DISTRACTION", "WILDCARD"),
+            discovery=b["value"] >= 3 and b["scope"] != "DISTRACTION",
+            separate=b["scope"] == "SPINOFF", remaining=remaining if active else None)
+        if repair:
+            repairs.append(k)
+        if not supervision.actionable(item) or len(support) < (2 if active or tier>=2 else 1):
+            continue
+        if not repair and b["value"] < floor:
             continue
         if (active or not coherent) and b["scope"] == "WILDCARD":
             continue
-        rank = (-len(support), -b["value"], sum(support), COSTS.index(b["cost"]), k)
+        rank = (not repair, -len(support), -b["value"], sum(support), COSTS.index(b["cost"]), k)
         ranked.append((rank, k))
     selected = []
     occupied = set()
     for _, k in sorted(ranked):
+        if repairs and k not in repairs:
+            continue
         b = packet["candidates"][k]
         lane = "public_"+_key(b["domain"]) if b["application"]=="public" else (
             "theory" if b["application"]=="theory" else "primary")
@@ -145,14 +161,18 @@ def decide(packet, votes, *, milestone=False, skipped=None):
     majority = sum(v["diminishing"] and v["coherent"] for v in rows) >= 2
     mature_record = (packet.get("previous_diminishing") or packet["saturation"]["trigger"]
                      or any(key.startswith("confirmation_") for key in packet["evidence"]))
-    stop = majority and tier >= 2 and bool(mature_record)
-    if stop:
+    stop = majority and tier >= 2 and bool(mature_record) and not repairs
+    if repairs and not selected:
+        action, reason = "WAIT", "A core objection remains open. Supply new evidence before another challenge."
+    elif stop:
         selected = []
         extension = None
         remaining = max(0, LIMIT - challenge["spent"])
         action = "WAIT" if pending else "CONSOLIDATE"
         reason = ("Finish the pending studies before confirmation." if pending else
                   "A coherent majority reports diminishing returns. Close discovery and consolidate the supported claim.")
+    elif repairs:
+        action, reason = "EXPLORE", "Resolve the supported core objections before investing in another extension."
     elif selected:
         action, reason = "EXPLORE", "Fund the named tests, then assess their realized scientific return."
     elif pending:
@@ -163,7 +183,16 @@ def decide(packet, votes, *, milestone=False, skipped=None):
         action, reason = "REFRAME", "Insufficient support to consolidate or fund a further test. Revisit the claim."
     phase = ("CONFIRMATION" if action=="CONSOLIDATE" else "FINAL_CHALLENGE" if active else
              "TARGETED" if tier>=2 else "OPEN")
+    # Separate assessed value from what the panel actually authorized.
+    for key, item in investments.items():
+        if key not in selected and supervision.actionable(item):
+            item["disposition"] = "HOLD" if key in repairs else "DEFER"
+    next_item = investments[(selected or repairs)[0]] if selected or repairs else None
+    supervision_record = supervision.assessment(
+        supervision.ML, action, mode="live", tier=TIERS[tier], achieved=ready, blockers=repairs,
+        reason=reason, next_round=next_item)
     return dict(action=action, reason=reason, tier=TIERS[tier], phase=phase, coherent=coherent,
+                supervision=supervision_record, investments=investments,
                 diminishing=diminishing, spotlight_ready=ready, funded=selected, extension=extension,
                 challenge=dict(started=active, spent=challenge["spent"], available=remaining),
                 saturation=packet["saturation"], pending=pending, close_exploration=stop)

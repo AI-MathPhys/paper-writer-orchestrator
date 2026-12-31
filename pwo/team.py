@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from itertools import zip_longest
 
-from . import agents, embedded, policy
+from . import agents, embedded, policy, supervision
 from .common import Stop, check, nonempty, read, strings, write
 from .decision import ACCEPT, PIVOT, audit, validate_proposal
 from .formal import fingerprint
@@ -110,12 +110,21 @@ def _priorities(lists):
 def _chair(rows, models=None):
     models = models or TRIO
     dissent = [r for r in rows if r["verdict"] == PIVOT]
+    # Require explicit impact judgments on this manuscript. Never manufacture
+    # one from the scores, acceptance votes, or an earlier exploration panel.
+    tiers = {m:r["tier"] for m,r in zip(models,rows) if "tier" in r}
+    impact = {}
+    if tiers:
+        impact["tier_votes"] = tiers
+        if len(tiers) == len(models) and len(tiers) >= 2:
+            ordered = sorted(tiers.values(), key=supervision.TIERS.index)
+            impact["tier"] = ordered[(len(ordered)-1)//2]
     resolved = {}
     for key, proof in rows[0]["resolved"].items():
         if all(r["resolved"].get(key, {}).get("path") == proof["path"] for r in rows):
             resolved[key] = dict(path=proof["path"], why=" ".join(dict.fromkeys(
                 r["resolved"][key]["why"] for r in rows)))
-    return dict(verdict=PIVOT if dissent else ACCEPT,
+    return dict(verdict=PIVOT if dissent else ACCEPT, **impact,
                 votes={m: r["verdict"] for m, r in zip(models, rows)},
                 reason="\n".join(f"{m} · {r['reason']}" for m, r in zip(models, rows)),
                 tasks=_priorities([r["tasks"] for r in dissent]), resolved=resolved,

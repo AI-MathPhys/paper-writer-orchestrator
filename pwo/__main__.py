@@ -80,9 +80,19 @@ def main():
     # Redirected Windows output may otherwise fail after a successful mathematical review.
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
+    if sys.argv[1:2] == ["release"]:
+        from . import release
+        return release.main(sys.argv[2:])
     parser = argparse.ArgumentParser(description="Run isolated, evidence-grounded writing cycles.")
     commands = parser.add_subparsers(required=True, dest="command")
     commands.add_parser("doctor")
+    commands.add_parser("release",help="Build or verify an independent review package. Use release --help.")
+    inventory = commands.add_parser("inventory",help="Inspect a manuscript offline for overlap and supplement size")
+    inventory.add_argument("tex",type=Path)
+    inventory.add_argument("--track",default="machine-learning")
+    rules = commands.add_parser("policies",help="Inspect the configured writing guidance and model routes")
+    rules.add_argument("root",type=Path)
+    rules.add_argument("--role")
     notes_export = commands.add_parser("research-archive", help="Archive saved scientific work without starting a run")
     notes_export.add_argument("root", type=Path)
     notes_export.add_argument("--verify", action="store_true", help="Verify the existing private archive only")
@@ -271,6 +281,21 @@ def main():
     for command in (execute, explore, confirm):
         command.add_argument("--no-lean", action="store_true", help="Disable Lean for this mathematical physics invocation")
     args = parser.parse_args()
+    if args.command == "inventory":
+        from .scientific_inventory import inspect
+        print(json.dumps(inspect(args.tex.read_bytes().decode("utf8"),args.track),indent=2,ensure_ascii=False))
+        return 0
+    if args.command == "policies":
+        from . import policies, team
+        cfg = read(args.root/"project.json")
+        routes = team.schedule(False) if cfg.get("profile","machine-learning")=="machine-learning" else {}
+        view = policies.effective(cfg,"live",routes)
+        if args.role:
+            print(policies.assemble(args.role)+policies.preferences(cfg,args.role))
+        else:
+            view.pop("documents")
+            print(json.dumps(view,indent=2,ensure_ascii=False))
+        return 0
     if args.command == "research-archive":
         from . import research_archive
         base = args.root.resolve()/"research-archive"

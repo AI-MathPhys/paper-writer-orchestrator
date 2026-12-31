@@ -30,8 +30,23 @@ def strings(value):
     return isinstance(value, list) and all(nonempty(x) for x in value)
 
 
+SCHEMA = 2
+
+
+def schema(record):
+    """Unversioned workspaces and frozen drafts are v1. Never migrate them on read."""
+    check(isinstance(record, dict), "Expected a PWO configuration object")
+    version = record.get("pwo_schema", 1)
+    check(type(version) is int and 1 <= version <= SCHEMA,
+          f"Unsupported PWO schema {version!r}. Open with a compatible orchestrator.")
+    return version
+
+
 def read(path):
-    return json.loads(path.read_text(encoding="utf-8-sig"))
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    if path.name == "project.json":
+        schema(data)
+    return data
 
 
 def write(path, data):

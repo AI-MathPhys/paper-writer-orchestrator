@@ -5,7 +5,7 @@ import re
 import tempfile
 import uuid
 
-from .. import agents, companions, cycle, evidence, ingest, mathphys, provenance
+from .. import agents, companions, cycle, evidence, ingest, mathphys, provenance, supervision
 from ..common import check, git, manifest, nonempty, read, strings, write
 from ..formal import fingerprint
 from ..mathphys import engine
@@ -62,7 +62,8 @@ def initialize(args):
             write(stage/"inputs/panels.json",art.validate(panels))
             write(stage/"intake/sources.json",index)
             write(stage/"references.lock.json",index["references"])
-            write(stage/"project.json",dict(profile=PROFILE,example=args.example,references=index["references"],
+            from ..common import SCHEMA
+            write(stage/"project.json",dict(pwo_schema=SCHEMA,profile=PROFILE,example=args.example,references=index["references"],
                                              metrics=index["candidates"]))
             write(stage/".gitignore",".running\n*.tmp\nwork/\n.pwo-notes/\n")
             write(stage/".gitattributes","* -text\n")
@@ -102,7 +103,7 @@ def observations(data, metrics):
     return overview, anchors
 
 
-def research(session, packet, folder, execute, memory=None):
+def research(session, packet, folder, execute, memory=None, *, attempts=(), evidence_id=None, repair=False):
     from ..mathphys.research import numerical
     lenses = {"new framing or transfer":"astra","mechanism and rival explanation":"opus",
               agents.NATURE_DIRECTION:"neon" if not agents.GEMINI_PAUSED else "astra"}
@@ -113,13 +114,26 @@ def research(session, packet, folder, execute, memory=None):
     question = {k:packet.get(k) for k in ("target","objections","selection","metrics")}
     request = companions.task(PROFILE,question,directions,memory,["mechanism and rival explanation"])
     scope = companions.journal(session,folder,request)
-    plan = session.ask("reconcile",dict(packet,directions=companions.eligible(directions,scope),
+    plan = session.ask("reconcile",dict(packet,repair=repair,directions=companions.eligible(directions,scope),
                        scope_review=companions.findings(scope)))
     check(type(plan["computable"]) is bool and all(nonempty(plan[k]) for k in
           ("story","priority","deferred","protocol","needs_data")), "Incomplete experimental plan")
-    write(folder/"research.json",dict(directions=directions,plan=plan))
-    entry = dict(target=packet["target"],plan=plan)
-    if execute and plan["computable"]:
+    purpose = plan.get("purpose", "HEADLINE")
+    check(purpose in ("CORE_REPAIR","HEADLINE","DISCOVERY","INCREMENTAL","INDEPENDENT")
+          and all(nonempty(plan[k]) for k in ("gain","stop_when") if k in plan),
+          "Classify the pilot and state its gain and stopping condition")
+    # Venue guard text and a new cycle number cannot make an identical
+    # diagnostic on unchanged evidence into a fresh investigation.
+    protocol = fingerprint([evidence_id, " ".join(plan["protocol"].split())])
+    repeated = any(h.get("protocol_id")==protocol and "diagnostic" in h for h in attempts)
+    item = supervision.investment(plan["protocol"], plan.get("gain",plan["priority"]),
+        plan.get("stop_when") or "Reassess the comparison against the venue reviewers' falsifiers.",
+        blocker=purpose=="CORE_REPAIR" or (repair and purpose in ("HEADLINE","DISCOVERY")),
+        headline=purpose=="HEADLINE", discovery=purpose=="DISCOVERY",
+        separate=purpose=="INDEPENDENT", feasible=plan["computable"], repeated=repeated)
+    write(folder/"research.json",dict(directions=directions,plan=plan,investment=item))
+    entry = dict(target=packet["target"],plan=plan,protocol_id=protocol,investment=item)
+    if execute and supervision.actionable(item):
         job = session.ask("experiment",dict(packet,plan=plan),model=agents.IMPLEMENTER)
         entry["diagnostic"] = numerical(job,folder/"pilot")
     return entry
@@ -204,11 +218,14 @@ def run(root, command="run", **opts):
         data = art.validate(read(root/"inputs/panels.json"))
         metrics = evidence.extract(root/"inputs",config["metrics"]) if config["metrics"] else {}
         panels, anchors = observations(data,metrics)
+        evidence_id = fingerprint(anchors)
         packet = dict(mathphys.sources(root,config,opts),metrics=metrics,panels=panels)
         snap = work/"snapshot"
         if snap.exists():
             snap.rename(work/("partial-"+uuid.uuid4().hex))
         write(snap/"config.json",config)
+        from ..policies import freeze
+        freeze(snap,config,session.mode)
         write(snap/"sources.json",packet)
         decision = last.get("selection",{})
         tasks = last.get("tasks",[])
@@ -218,6 +235,7 @@ def run(root, command="run", **opts):
             command = opts["goal"]
         for idx in range(1,rounds+1):
             folder = snap/f"round-{idx}"
+            item, repair = None, False
             session.contributions[:] = [r for r in session.contributions if r["role"] in
                                         ("experiment","direction","reconcile")]
             context = dict(packet,objections=tasks,research_history=history[-4:],
@@ -246,7 +264,15 @@ def run(root, command="run", **opts):
                         root, dict(track=PROFILE, target=target, justification=decision["justification"],
                                    scope=config.get("brief","")), session.mode,
                         opts.get("allow_agy"), snapshot=snap, save_to=folder)
-                tasks = audit(session,context,folder)["tasks"]
+                evidence_review = audit(session,context,folder)
+                tasks = evidence_review["tasks"]
+                if evidence_review["verdict"] == "REVISE":
+                    if command in ("consolidate","explore","iterate"):
+                        verdict = "REVISE"
+                        break
+                    context["objections"] = list(dict.fromkeys([*context["objections"], *tasks]))
+                    tasks = []
+                repair = evidence_review["verdict"] == "RESEARCH"
             if not tasks and command in ("consolidate","explore","iterate"):
                 verdict = "CONSOLIDATED" if command=="consolidate" else "SCREENED"
                 break
@@ -257,6 +283,7 @@ def run(root, command="run", **opts):
                 tasks = edits
                 if article:
                     final = audit(session,context,folder,article)
+                    repair = final["verdict"] == "RESEARCH"
                     tasks = edits + final["tasks"]
                     if auto:
                         out = folder/"manuscript"
@@ -279,13 +306,25 @@ def run(root, command="run", **opts):
                                    "ADVISORY_ONLY" if session.mode=="codex-only" else "READY_FOR_AUTHOR_REVIEW")
                         break
             context.update(objections=tasks)
-            entry = research(session,context,folder,opts.get("autonomous") or opts.get("experiments"),memory)
+            entry = research(session,context,folder,opts.get("autonomous") or opts.get("experiments"),memory,
+                             attempts=history,evidence_id=evidence_id,repair=repair)
+            item = entry["investment"]
+            repair = repair or item["kind"] == "CORE_REPAIR"
             if (folder/"companions.json").exists():
                 memory = read(folder/"companions.json")["state"]
             history.append(entry)
             tasks = list(dict.fromkeys(tasks+[entry["plan"]["priority"]]))
+            if item["disposition"]=="CHANGE_TEST":
+                tasks.append("This pilot already ran on the same evidence. Change the test or supply new observations.")
+                verdict = "PAUSED"
+                break
+            if item["disposition"] in ("ARCHIVE","DEFER"):
+                tasks.append("The proposed pilot leaves the central question open. Reassess the supported claim.")
+                verdict = "PAUSED"
+                break
             if "diagnostic" not in entry:
                 break
+            item = dict(item, disposition="REVIEW_DIAGNOSTIC")
         if auto and (folder/"manuscript/provenance.json").is_file():
             if verdict == "READY_FOR_AUTHOR_REVIEW":
                 verdict = "AUTOMATED_REVIEW_COMPLETE"
@@ -293,6 +332,11 @@ def run(root, command="run", **opts):
         check(signature()==stamp,"Project inputs changed during review")
         result = dict(cycle=code,round=idx,mode=session.mode,verdict=verdict,target=target,signature=stamp,
                       selection=decision,tasks=tasks,history=history,companion_state=memory)
+        result["supervision"] = supervision.assessment(
+            supervision.NATURE, verdict, mode=session.mode, target=target, achieved=decision["ready"] and not repair,
+            blockers=tasks if repair else (), next_round=item, reason=decision["justification"],
+            reviewed=verdict in ("READY_FOR_AUTHOR_REVIEW", "AUTOMATED_REVIEW_COMPLETE", "ADVISORY_ONLY"))
+        write(snap/"supervision.md", "\n".join(supervision.lines(result["supervision"])))
         write(snap/"decision.json",result)
         dest.mkdir(parents=True)
         snap.rename(dest/"snapshot")

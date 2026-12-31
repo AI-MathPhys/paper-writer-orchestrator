@@ -255,5 +255,17 @@ def guard(decision, ledger):
         decision["guards"].append(message)
         if decision["verdict"] == "ACCEPT_FOR_SUBMISSION":
             decision["verdict"] = "REVISE_MANUSCRIPT"
+        if "supervision" in decision:
+            from . import supervision
+            record = decision["supervision"]
+            record.update(action=decision["verdict"])
+            if record["validity"] != "EXAMPLE":
+                record["validity"] = "OPEN_ISSUES"
+            if (record.get("next_round") or {}).get("kind") != "CORE_REPAIR":
+                record["next_round"] = supervision.investment(
+                    message, "Verify the required mathematical claims.",
+                    "Resolve every pending formalization and rerun the coverage check.", blocker=True)
+            if decision["verdict"] == "REVISE_MANUSCRIPT":
+                record["readiness"] = "REVISIONS_REQUIRED"
         if not decision["tasks"]:
             decision["tasks"].append(message)

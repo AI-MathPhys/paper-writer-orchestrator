@@ -5,6 +5,8 @@ permissions:
 jobs:
   offline:
     runs-on: ubuntu-latest
+    env:
+      PWO_NO_MODELS: "1"
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4

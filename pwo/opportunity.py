@@ -47,9 +47,7 @@ def manuscript(folder, snap, mode, retry=False):
     if mode == "fixture":
         return None
     text = policy.review_text(embedded.prose((snap / "paper/main.tex").read_text(encoding="utf-8")))
-    # Leave room for the actual measurements on long imported manuscripts.
-    if len(text) > 64000:
-        text = text[:48000] + "\n[Excerpt omitted]\n" + text[-16000:]
+    # Oversize manuscripts are read by the assigned reviewer in bounded parts.
     metrics = read(snap / "evidence/metrics.json")
     results = {k: [v["label"], v["raw"]] if isinstance(v, dict) and "label" in v and "raw" in v else v
                for k, v in metrics.items()}

@@ -222,6 +222,8 @@ class Rendered(unittest.TestCase):
         self.assertNotIn(("display-maker","figure-3"),self.calls)
 
     def test_ml_opening_figure_caption_and_supplementary_table(self):
+        self.enterContext(patch("pwo.manuscript_review.gate", return_value=[]))
+        self.enterContext(patch("pwo.agents.invoke", side_effect=AssertionError("unexpected model call")))
         cycle.initialize(self.root)
         cfg=read(self.root/"project.json")
         cfg["tables"][0]["columns"][0]="Policy used to decide which action to certify at the root of the graph"

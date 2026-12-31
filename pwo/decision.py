@@ -1,5 +1,5 @@
 """The chair proposes. These rules determine what can advance."""
-from . import opportunity, policy
+from . import opportunity, policy, supervision
 from .common import check, nonempty, strings
 from .agents import GEMINI_SELECTIVE, PANEL
 
@@ -45,6 +45,7 @@ def audit(role, review, references, proofs):
 
 def validate_proposal(proposal, previous):
     proposal = policy.filter_report(proposal)
+    check("tier" not in proposal or proposal["tier"] in supervision.TIERS, "Invalid scientific ambition rating")
     check(proposal["verdict"] in {ACCEPT, PIVOT} and nonempty(proposal["reason"])
           and strings(proposal["tasks"]) and len(proposal["tasks"]) <= 3
           and isinstance(proposal["resolved"], dict), "Invalid chair response")
@@ -111,7 +112,28 @@ def decide(reviews, proposal, previous, current_hashes, cycle, mode, best, verif
              if mode == "live" and "votes" in row}
     skipped = {role:row["skipped"] for role,row in {**reviews,"chair":proposal}.items()
                if role in votes and row.get("skipped")}
+    # Keep the opportunity ledger and historical task order replayable. A
+    # potential advance is distinct from a defect in the present result.
+    defects = [task for key,task in pending.items() if "-oral-" not in key
+               and not ("-chair-" in key and opportunity.active(prospect))]
+    defects.extend(f"Resolve the {role} review." for role,r in reviews.items() if r["verdict"]!="PASS")
+    item = None
+    if defects:
+        item = supervision.investment(defects[0], "Establish the scope of the claim under review.",
+            "Resolve the objection with new evidence or narrow the claim.", blocker=True)
+        # Pre-tier reports replay their original task order. In new hearings,
+        # retain the extension in the open ledger while scheduling repairs first.
+        if "tier" in proposal and opportunity.active(prospect):
+            tasks = list(dict.fromkeys([*defects, *tasks]))[:3]
+    elif opportunity.active(prospect):
+        item = supervision.investment(next_test, prospect["payoff"], prospect["falsifier"], headline=True)
+    assessment = supervision.assessment(
+        supervision.ML, verdict, mode=mode, tier=proposal.get("tier"), blockers=defects, reviewed=verified,
+        next_round=item, reason=proposal["reason"])
+    if proposal.get("tier_votes"):
+        assessment["tier_votes"] = proposal["tier_votes"]
     return {"cycle": cycle, "mode": mode, "score": score, "regression": regression,
+            "supervision": assessment,
             **({"skipped":skipped} if skipped else {}),
             **({"selective_gemini": True} if mode == "live" and GEMINI_SELECTIVE else {}),
             "votes": votes, "opportunity": prospect,

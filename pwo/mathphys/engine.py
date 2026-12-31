@@ -161,7 +161,8 @@ class Session:
         rules = ((agents.SKILLS/f"paper-{role}/SKILL.md").read_text(encoding="utf8")
                  if role in ("layout","display-director","display-maker","display-reviewer","companion-scout")
                  else self.instructions(role, task))
-        rules += agents.manuscript_tone(role) + agents.prior_guidance(task)
+        from ..policies import preferences
+        rules += agents.manuscript_tone(role) + agents.prior_guidance(task) + preferences(self.cfg, role)
         if role == "synthesis":
             # The renderer inserts these statements and proofs without a writing pass.
             rules += "\nFor manuscript statements and proofs only:" + agents.manuscript_tone("mathematics")

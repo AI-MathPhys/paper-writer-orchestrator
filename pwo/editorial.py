@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 
 from . import agents, lengths, policy
-from .common import Stop, check, nonempty, read, strings, write
+from .common import SCHEMA, Stop, check, nonempty, read, schema, strings, write
 
 WRITING = Path(__file__).resolve().parents[1] / "writing"
 MAIN = ["Introduction", "Methods", "Experiments", "Discussion"]
@@ -35,7 +35,7 @@ def rubric(text, heading):
     return prompt
 
 
-def validate(draft):
+def validate(draft, *, historical=False):
     check(nonempty(draft.get("title")) and nonempty(draft.get("abstract")), "Title and abstract required")
     check(not re.search(r"\d|\{\{|\[\[|\[@", draft["abstract"]),
           "Keep individual measurements, citations and display references out of the abstract")
@@ -56,7 +56,8 @@ def validate(draft):
           "Outlook requires one or two forward-looking paragraphs")
     check(headings(appendix)[:3] == APPENDIX, "Expected extended related work, theory, reproducibility")
     opening = draft.get("appendix_intro")
-    check(nonempty(opening) and "\n" not in opening and policy.PLACEHOLDER not in opening,
+    check((historical and "appendix_intro" not in draft) or
+          (nonempty(opening) and "\n" not in opening and policy.PLACEHOLDER not in opening),
           "Write appendix_intro as one paragraph connecting the main finding to the supporting argument")
     check(main[2].get("subsections"), "Give each experimental finding a subsection")
     check(headings(appendix[2].get("subsections", []))[:3] == REPRO,
@@ -84,7 +85,7 @@ def save_inputs(snapshot, draft, outline, displays, rules, studies=None):
     validate(draft)
     story = {k: outline[k] for k in ("question", "contribution", "visual")}
     check(all(nonempty(x) for x in story.values()), "Incomplete story")
-    spec = dict(draft=draft, story=story, displays=displays)
+    spec = dict(pwo_schema=SCHEMA, draft=draft, story=story, displays=displays)
     if studies is not None:
         spec["application_studies"] = studies
     write(snapshot / "editorial/input.json", spec)
@@ -138,13 +139,14 @@ def supplement_target(items, rules, parts):
 def targets(snapshot, draft=None):
     """Build an allowlist of fields. Never copy the entire paper to a local reviewer."""
     spec = read(snapshot / "editorial/input.json")
+    legacy = schema(spec) == 1
     rules = read(snapshot / "editorial/guide.json")
     frozen = draft is None
     if frozen:
         draft = spec["draft"]
     # Archived cycles keep their original contract and section names for feedback.
-    if "## Outlook" in rules["RUBRICS"]:
-        validate(draft)
+    if not frozen or not legacy or "## Outlook" in rules["RUBRICS"]:
+        validate(draft, historical=frozen and legacy)
     evidence = snapshot / "evidence"
     scope = read(evidence / "scope.json")
     metrics = read(evidence / "metrics.json")
@@ -192,7 +194,9 @@ def targets(snapshot, draft=None):
     add("reproducibility", APPENDIX[2], appendix[2], data=True)
     for i, section in enumerate(appendix[3:], 1):
         add(f"supplement-{i}", "Supplement", section, data=True)
-    parts = [draft["appendix_intro"], *appendix, *[d for d in displays if not d["finding"]]]
+    parts = [*appendix, *[d for d in displays if not d["finding"]]]
+    if draft.get("appendix_intro"):
+        parts.insert(0, draft["appendix_intro"])
     tex = snapshot / "paper/main.tex"
     if frozen and tex.is_file():
         tail = policy.review_text(tex.read_text(encoding="utf-8")).partition(r"\appendix")[2]

@@ -31,10 +31,27 @@ def argument(text, command):
     check(False, f"Unclosed {command}")
 
 
-def parse(raw):
-    tex = uncomment(policy.review_text(embedded.prose(raw)))
+def article_text(raw):
+    tex = uncomment(embedded.prose(raw))
+    tex = re.sub(r"\\iffalse\b.*?\\fi\b", "", tex, flags=re.S)
     check(r"\begin{document}" in tex and r"\end{document}" in tex, "Expected a complete article")
-    doc = tex.split(r"\begin{document}", 1)[1].split(r"\end{document}", 1)[0]
+    tex = tex.partition(r"\end{document}")[0]
+    title = argument(tex, "title")
+    doc = policy.review_text(tex.partition(r"\begin{document}")[2])
+    return title, doc
+
+
+def review_article(raw):
+    """Retain the scientific content without forwarding preamble or trailing notes."""
+    title, doc = article_text(raw)
+    start = doc.find(r"\begin{abstract}")
+    check(start >= 0, "Expected abstract")
+    return (r"\title{" + title + "}\n" + r"\begin{document}" + "\n"
+            + doc[start:].rstrip() + "\n" + r"\end{document}" + "\n")
+
+
+def parse(raw):
+    title, doc = article_text(raw)
     check(not re.search(r"\\(?:input|include|subfile)\s*\{", doc), "Provide a flattened article")
     abstract = re.search(r"\\begin\{abstract\}(.*?)\\end\{abstract\}", doc, re.S)
     check(abstract, "Expected abstract")
@@ -56,11 +73,13 @@ def parse(raw):
     preface = FLOAT.sub("", main[main.find(r"\end{abstract}") + len(r"\end{abstract}"):].split(
         r"\section", 1)[0])
     def graphic(source):
+        if r"\begin{tikzpicture}" in source:
+            return "@inline-tikz"
         if r"\pwoGraphic{" in source:
             return argument(source, "pwoGraphic") + ".pdf"
         return argument(source, "includegraphics")
 
-    graphical = graphic(preface) if re.search(r"\\(?:pwoGraphic|includegraphics)", preface) else None
+    graphical = graphic(preface) if re.search(r"\\(?:pwoGraphic|includegraphics|begin\{tikzpicture\})", preface) else None
     figures, tables = [], []
     for m in FLOAT.finditer(main):
         if m[1] == "figure" and r"\begin{tabular}" not in m[2]:
@@ -70,7 +89,7 @@ def parse(raw):
     if figures and not graphical:
         opening["figure_caption"] = figures[0][1]
     return dict(opening=opening, graphical=graphical, main=main, blocks=blocks, appendix=parts(appendix, "section"),
-                figures=figures, tables=tables, title=argument(tex, "title"),
+                figures=figures, tables=tables, title=title,
                 bibliography=re.findall(r"\\bibitem(?:\[[^\n]+?\])?\{([^}]+)\}", doc),
                 proofs=re.findall(r"\\label\{((?:thm|lem|prop):[^}]+)\}", main))
 
@@ -138,11 +157,21 @@ def prepare(config, folder):
               "Use standalone figure PDFs inside the manuscript folder")
         return track(target)
 
+    inline = {}
+    def render(key, name, output):
+        if name == "@inline-tikz":
+            inline[key] = output
+        else:
+            narrative.render_image(image_source(name),output)
     if article.get("graphical"):
-        narrative.render_image(image_source(article["graphical"]), snap / "narrative/opening.png")
+        render("opening",article["graphical"],snap / "narrative/opening.png")
     for i, (name, _) in enumerate(article["figures"], 1):
         image = snap / ("narrative/figure.png" if i == 1 else f"figures/figure-{i}.png")
-        narrative.render_image(image_source(name), image)
+        render(f"figure-{i}",name,image)
+    if inline:
+        from . import inline_figures
+        regions = inline_figures.render(pdf,layout["main_pages"],inline)
+        write(snap/"inline-figures.json",regions)
 
     selected = {}
     for key, spec in cfg["evidence"].items():
@@ -164,15 +193,15 @@ def prepare(config, folder):
                    "Use exactly the citation keys in references.json. Full texts may be missing."})
     write(evidence / "metrics.json", selected)
     write(evidence / "references.json", {k: "Inspect attribution in the manuscript" for k in refs})
-    write(snap / "paper/main.tex", article["main"])
+    # All scientific reviewers see the supplement and bibliography. The separate
+    # first-impression exercise remains limited to the opening and optional graphic.
+    write(snap / "paper/main.tex", review_article(raw))
     write(snap / "paper/obligations.json", article["proofs"])
     formal.run(tex, snap / "formal")
-    proofs = [p for p in article["appendix"] if appendix_kind(p) == "Extended theory"]
-    if proofs:
-        write(snap / "proofs/appendix.tex", "\n\n".join(proofs))
     write(snap / "manuscript.json", article)
     write(snap / "guide.json", editorial.guide())
-    write(snap / "sources.json", {"sha256": sources, "config": cfg, "layout": layout})
+    from .common import SCHEMA
+    write(snap / "sources.json", {"pwo_schema":SCHEMA,"sha256": sources, "config": cfg, "layout": layout})
     return layout
 
 

@@ -238,6 +238,7 @@ def units_for(root, snapshot=None):
 
 def gate(root, current, mode, allow_agy, *, snapshot=None, save_to=None):
     """No automatic insertion. Give reviewers and writers the adjudicated recovery plan."""
+    from .scientific_inventory import GUIDE
     units = units_for(root, snapshot)
     directory = root/"work/retrospective"
     if units:
@@ -252,6 +253,7 @@ def gate(root, current, mode, allow_agy, *, snapshot=None, save_to=None):
     else:
         handoff = dict(signature=fingerprint([current, mode, []]), sources=0,
                        plans=[], reason="No earlier scientific records in this workspace.")
+    handoff["consolidation"] = GUIDE
     write(directory/"latest.json", handoff)
     if save_to:
         write(save_to/"retrospective.json", handoff)

@@ -15,6 +15,8 @@ SAMPLE = Path(__file__).resolve().parents[1] / "examples/commuting"
 def initialize(root):
     check(not root.exists(), "Choose a new workspace directory")
     shutil.copytree(SAMPLE, root)
+    from .common import SCHEMA
+    write(root/"project.json", dict(read(root/"project.json"), pwo_schema=SCHEMA))
     initialize_git(root)
 
 
@@ -69,12 +71,14 @@ def experiment(root, config):
 
 
 def report(decision):
+    from .supervision import lines as assessment
     lines = ["# " + decision["verdict"], "", decision["reason"], "",
              f"Cycle {decision['cycle']} · {decision['mode']} · panel {decision['score']}/30",
              "", *("- " + r for r in decision["guards"]), "", "## Next work", ""]
     lines.extend(f"{i}. {s}" for i, s in enumerate(decision["tasks"], 1))
     lines += ["", "## Open findings", ""]
     lines.extend(f"- {k} · {v}" for k, v in decision["open"].items())
+    lines.extend(assessment(decision.get("supervision")))
     if decision.get("votes"):
         def roster(role):
             votes = decision["votes"][role]
@@ -118,7 +122,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
         check(mode != "fixture" or not (experiments or refresh or discover or codex_only),
               "Use --live for external actions")
         if not live:
-            check({k:v for k,v in config.items() if k != "publication"} == read(SAMPLE / "project.json") and
+            check({k:v for k,v in config.items() if k not in ("publication","pwo_schema")} == read(SAMPLE / "project.json") and
                   manifest(root / "inputs") == manifest(SAMPLE / "inputs"),
                   "Fixture mode only supports the unmodified example")
         routes = team.schedule(codex_only)
@@ -260,6 +264,8 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
             if not review_only:
                 retrospect = review_history()
             snapshot.mkdir(parents=True)
+            from . import policies
+            policies.freeze(snapshot, config, mode, routes if live else {})
             if retrospect:
                 write(snapshot/"retrospective.json", retrospect)
             write(folder / "run.json", {"mode": mode, "routes": routes if live else {},
@@ -335,13 +341,15 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                                           "previous_mismatch": edits.get("alignment", [])})
                 brief["storyline"] = narrative.validate("storyline", intent, anchors=anchors)
                 write(snapshot / "narrative/storyline.json", intent)
+                from . import policies
                 rules = editorial.guide()
+                writing_rules = dict(rules, STYLE=rules["STYLE"]+policies.preferences(config, "writer"))
                 if live and not review_only and config.get("theory", True):
                     math = ask("math", dict(brief=config["brief"], story=intent,
                                             definitions=config.get("definitions", "")))
                     check(strings(math["results"]) and strings(math["open"]), "Invalid math report")
                     brief["theory"] = math
-                outline = ask("outline", {**brief, "engineer": engineering, "guide": rules,
+                outline = ask("outline", {**brief, "engineer": engineering, "guide": writing_rules,
                                           "chart": config.get("chart")})
                 check(strings(outline["sections"]) and outline["sections"] and
                       all(nonempty(outline.get(k)) for k in ("question", "contribution", "query",
@@ -365,7 +373,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 else:
                     draft = ask("writer", {**brief, "outline": outline, "literature": lit,
                                            "engineer": engineering, "displays": [d for d in displays if d["finding"]],
-                                           "guide": rules, "section_feedback": edits})
+                                           "guide": writing_rules, "section_feedback": edits})
                 editorial.validate(draft)
                 visuals = None
                 if directed:
@@ -428,10 +436,9 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                            build=bool(live and lean.get("check")), sync=bool(live and lean.get("sync")),
                            limit=lean.get("limit", 0))
                 narrative.save_opening(snapshot, chart)
-                if not review_only:
-                    from . import manuscript_review
-                    manuscript_review.gate(root, snapshot, retrospect, "machine-learning", mode, scope,
-                                           references=refs)
+                from . import manuscript_review
+                manuscript_review.gate(root, snapshot, retrospect, "machine-learning", mode, scope,
+                                       references=refs)
                 count = len(draft["abstract"].split())
                 if not 130 <= count <= 170:
                     warnings.append(f"Abstract has {count} words. Aim for 150.")

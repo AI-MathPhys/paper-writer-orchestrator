@@ -145,7 +145,8 @@ def _configure(root, index, row, packet):
         return  # Preserve operator-added selectors, commands, goals and reference registries.
     doc = packet["artifacts"].get(row["primary"], {})
     context = intake_review.excerpt(doc.get("excerpt", ""), 4500)
-    cfg = dict(brief=row["question"], source=" · ".join(index["origins"]),
+    from .common import SCHEMA
+    cfg = dict(pwo_schema=SCHEMA, brief=row["question"], source=" · ".join(index["origins"]),
                limitations=["Imported claims and provenance require independent verification.", *row["gaps"]],
                metrics={k: index["candidates"][k] for k in row["anchors"]},
                references=index.get("references", {}), parameters={},

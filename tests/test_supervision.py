@@ -12,6 +12,10 @@ from pwo.mathphys import agenda, compact, example, render, supervise, telemetry
 
 class Supervision(unittest.TestCase):
     def setUp(self):
+        # This fixture scripts the research supervisor. Its synthetic citation has
+        # no public edition. Exercise real release checks in their own tests.
+        for module in ("publications.audit", "framing.gate", "prose.review", "scientific_inventory.audit"):
+            self.enterContext(patch("pwo."+module, return_value=[]))
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()/"project"
@@ -110,9 +114,10 @@ class Supervision(unittest.TestCase):
         return example.answer(role,task)
 
     def compile(self,folder,article,claims,refs):
-        write(folder/"main.tex",str(render.article(article,claims,refs)))
+        tex, cited = render.article(article,claims,refs)
+        write(folder/"main.tex",tex)
         write(folder/"layout.json",dict(overfull=[]))
-        write(folder/"citations.json",["test"])
+        write(folder/"citations.json",cited or ["test"])
         return []
 
     def run_loop(self):

@@ -5,7 +5,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import agents, retrospective, tone
+from . import agents, reading, retrospective, scientific_inventory, tone
 from .common import Stop, check, nonempty, read, write
 from .formal import fingerprint
 
@@ -35,7 +35,10 @@ Never start a second paper. At most 70 words per entry.""",
 the article and both readers. Return {ID:{"action":"INCLUDE","reason":"...","quote":"..."}}.
 For INCLUDE supply one distinctive verbatim continuous 25-100 character excerpt of scientific
 prose or math copied from the actual LaTeX, preserving punctuation, commands and case (escape
-backslashes in JSON). Never use metadata, comments or bibliography. Explain partial coverage,
+backslashes in JSON). MERGE repeated recommendations for the same result only when hypotheses
+and evidence agree. Provide canonical (another supplied ID whose action is INCLUDE) and reason.
+Avoid duplicating a result to satisfy several votes. Keep substantive dissent and adverse evidence.
+Never use metadata, comments or bibliography. Explain partial coverage,
 including a reason for every omitted part. For other decisions omit quote. Choose REVISE for
 a material unresolved omission, giving precise bounded editing instructions. Choose OMIT for
 a justified exclusion, HOLD for evidence gaps, SPLIT only with companion approval. Reconsider
@@ -44,7 +47,7 @@ a separate string rebuttal with a scientific reason for overruling. No generic s
 At most 65 words per decision.""",
 }
 ACTIONS = {"expansion": {"RESTORE","COVERED","PASS"}, "companion": {"FOLD","HOLD","SPLIT"},
-           "coverage": {"INCLUDE","OMIT","HOLD","SPLIT","REVISE"}}
+           "coverage": {"INCLUDE","MERGE","OMIT","HOLD","SPLIT","REVISE"}}
 
 
 def inventory(record, scope=None):
@@ -108,6 +111,11 @@ def validate(role, rows, items, article, readers):
             quote = row.get("quote")
             check(nonempty(quote) and len(normalize(quote)) >= 20 and normalize(quote) in normalize(article),
                   "Copy a verbatim scientific passage for "+k+" or explain its absence")
+        elif action == "MERGE":
+            other = row.get("canonical")
+            check(nonempty(other) and isinstance(rows.get(other),dict)
+                  and rows[other].get("action") == "INCLUDE",
+                  "Merge only into an included result in this batch for "+k)
         elif action != "REVISE":
             check(action != "SPLIT" or separate == "SPLIT", "Unapproved split for "+k)
             if expand == "RESTORE" or separate == "FOLD":
@@ -129,15 +137,32 @@ def review(directory, tex, items, track, mode):
                      "explicitly approved as COMPANION in the final plan. Never split an approved MAIN or SUPPLEMENT "
                      "finding. For such plan- IDs coverage must INCLUDE with a passage or REVISE. Refer any disagreement "
                      "to revision without changing scope. " if any("unification" in v for v in part.values()) else "")
-        prompt = RULE + authority + ROLES[role] + "\n" + retrospective.encode(
-            dict(track=track, manuscript=article, candidates=part, readers=readers))
-        key = fingerprint([agents.MODELS[model],prompt])
-        file = directory/(model+"-"+key[:20]+".json")
         if scripted:
             return {k:dict(action="PASS" if role=="expansion" else
                            "REVISE" if role=="coverage" and k.startswith("plan-")
                            and v.get("approved") in ("MAIN","SUPPLEMENT") else "HOLD",
                            reason="Offline example only.") for k,v in part.items()}
+        def inspect(prompt):
+            with agents._workspace() as tmp:
+                return agents.invoke(model,prompt,Path(tmp),False)
+        instruction = RULE + authority + ROLES[role]
+        data = dict(track=track, manuscript=article, candidates=part, readers=readers)
+        prompt = instruction + "\n" + retrospective.encode(data)
+        delivery = {}
+        # Prefer the full article whenever it fits. A long archive can have hundreds
+        # of batches, each with different quotations to find in the same article.
+        if len(prompt.encode())>235_000:
+            packet, delivery = reading.prepare(
+                article, folder=directory/"readings", invoke=inspect,
+                assignment=dict(model=agents.MODELS[model],role=role,track=track),
+                brief="Find verbatim scientific evidence and conditions for these IDs. "
+                      +retrospective.encode(part), limit=90_000)
+            check(delivery["mode"]=="paged","Split oversized manuscript recommendations")
+            data["manuscript"] = packet
+            prompt = instruction+"\n"+reading.GUIDE+"\n"+retrospective.encode(data)
+            check(len(prompt.encode())<=235_000,"Split oversized manuscript recommendations")
+        key = fingerprint([agents.MODELS[model],prompt] + ([delivery] if delivery else []))
+        file = directory/(model+"-"+key[:20]+".json")
         if file.is_file():
             data = read(file)
             check(data["input"]==key and data["output"]==fingerprint(data["rows"]), "Changed coverage receipt")
@@ -156,7 +181,7 @@ def review(directory, tex, items, track, mode):
                 if attempt==2 or "stopped" in str(exc):
                     raise
                 correction = "\nReturn the entire corrected JSON. "+str(exc)
-        write(file,dict(input=key,output=fingerprint(rows),rows=rows,model=agents.MODELS[model],
+        write(file,dict(input=key,output=fingerprint(rows),rows=rows,model=agents.MODELS[model],reading=delivery,
                         role=role,seconds=round(time.monotonic()-start,2)))
         return rows
 
@@ -212,6 +237,11 @@ def gate(root, output, handoff, track, mode, scope=None, *, references=None):
         result["tasks"].extend(edits)
         if result["status"] != "EXAMPLE":
             result["status"] = "REVISE"
+    tasks = scientific_inventory.audit(root,output,tex,result,
+                                       semantic=references is not None and not result["tasks"])
+    if tasks:
+        result["tasks"].extend(tasks)
+        result["status"] = "REVISE"
     check(path.read_bytes()==tex.encode(), "Manuscript changed during review")
     write(output/"coverage.json",result)
     return result["tasks"]

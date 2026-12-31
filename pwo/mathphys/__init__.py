@@ -28,7 +28,8 @@ def initialize(args):
             background.attach(stage,index,getattr(args,"background",None),idea)
             write(stage / "intake/sources.json", index)
             write(stage / "references.lock.json", index["references"])
-            write(stage / "project.json", dict(profile=PROFILE, venue=args.venue, example=args.example,
+            from ..common import SCHEMA
+            write(stage / "project.json", dict(pwo_schema=SCHEMA, profile=PROFILE, venue=args.venue, example=args.example,
                   formalization=args.formalization or "off", references=index["references"]))
             write(stage / ".gitignore", ".running\n*.tmp\nformalization/\nwork/\n.pwo-notes/\n")
             write(stage / ".gitattributes", "* -text\n")
@@ -138,6 +139,8 @@ def run(root, command="run", **opts):
             # Keep partial files for diagnosis. Reuse only input-bound role receipts.
             snap.rename(workspace / ("interrupted-" + uuid.uuid4().hex))
         write(snap / "config.json", config)
+        from ..policies import freeze
+        freeze(snap, config, session.mode)
         if opts.get("supervised"):
             from . import literature
             literature.attach(session, packet, prior.get("tasks", []), snap)
@@ -234,16 +237,24 @@ def run(root, command="run", **opts):
                                   recommended_journal=scope["recommended"],editor_objection=scope["blocker"])
             reports = research.audit(session, scientific, claims, rnd)
             issues = [task for r in reports.values() for task in r["tasks"]]
-            if issues:
+            if any(r["verdict"] == "RESEARCH" for r in reports.values()):
                 verdict, feedback = "EXPLORE", issues
                 continue
             if pending:
                 verdict, feedback = "LEAN_PENDING", ["Resolve formalization of " + k for k in pending]
                 break
             if command in ("explore", "consolidate", "iterate"):
+                if issues:
+                    verdict, feedback = "REVISE", issues
+                    break
                 verdict = "CONSOLIDATED" if command == "consolidate" else "SCREENED"
                 feedback = []
                 break
+            # Writing-only objections belong with the writer, and remain
+            # visible to the fresh scientific audit of the assembled article.
+            if issues:
+                feedback = list(dict.fromkeys([*feedback, *issues]))
+                scientific.update(challenges=feedback)
             output = rnd / "manuscript"
             thesis = scope["thesis"] if scope else last["thesis"]
             article, edits = writing.build(session, scientific, thesis, claims, output, feedback)
@@ -287,6 +298,31 @@ def run(root, command="run", **opts):
             if scope:
                 last_run["scope"] = scope
             write(snap/"follow-ups.json", plan["follow_ups"])
+        from .. import supervision
+        item = plan.get("investment") if opts.get("supervised") else None
+        problems = last.get("challenge",{}).get("blockers",[])
+        if verdict == "EXPLORE" and last["ready"] and feedback:
+            # A post-selection scientific objection supersedes the previous
+            # opportunity. The next round must repair the selected graph.
+            problems = feedback
+            item = supervision.investment(feedback[0], "Repair the selected claim.",
+                "Recheck the revised statement and proof against the evidence.", blocker=True)
+        elif verdict == "EXPLORE" and not item:
+            item = supervision.investment(last["next"], last["thesis"],
+                "Reassess the central result and proof obligations.", discovery=True)
+        elif verdict == "LEAN_PENDING":
+            problems = feedback
+            item = supervision.investment(feedback[0], "Verify the required mathematical claims.",
+                "Resolve every pending formalization and rerun the coverage check.", blocker=True)
+        elif verdict == "REVISE":
+            item = None
+        reviewed = verdict in ("ADVISORY_ONLY", "READY_FOR_AUTHOR_REVIEW", "AUTOMATED_REVIEW_COMPLETE")
+        last_run["supervision"] = supervision.assessment(
+            supervision.MATH, verdict, mode=session.mode, target=config["venue"],
+            recommended=(scope or {}).get("recommended"), blockers=problems,
+            reviewed=reviewed, achieved=(reviewed and "venue_guard" not in scope) if scope else None,
+            reason=last["reason"], next_round=item)
+        write(snap/"supervision.md", "\n".join(supervision.lines(last_run["supervision"])))
         write(snap / "decision.json", last_run)
         folder.mkdir(parents=True)
         snap.rename(folder / "snapshot")

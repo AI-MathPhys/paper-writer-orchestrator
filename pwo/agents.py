@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import time
 
-from . import embedded, policy
+from . import embedded, policy, policies
 from .common import Stop, check, clean_env, manifest, nonempty, read, write
 
 SKILLS = Path(__file__).resolve().parents[1] / "skills"
@@ -75,34 +75,19 @@ class ProofSizeError(Stop):
 
 
 def appendix_guidance():
-    return "\n" + (SKILLS.parent / "writing/APPENDIX.md").read_text(encoding="utf8")
+    return policies.guidance("APPENDIX")
 
 
 def abstract_guidance():
-    return "\n" + (SKILLS.parent / "writing/ABSTRACT.md").read_text(encoding="utf8")
+    return policies.guidance("ABSTRACT")
 
 
 def framing_guidance():
-    return "\n" + (SKILLS.parent / "writing/FRAMING.md").read_text(encoding="utf8")
+    return policies.guidance("FRAMING")
 
 
 def manuscript_tone(role):
-    """Shared by both runners. Leave research ideation and blind reading independent."""
-    if role in {"outline", "writer", "polish", "section", "layout-writer", "layout", "alignment",
-                "figure-director", "figure-maker", "figure-reviewer",
-                "abstract", "introduction", "mathematics", "conclusion", "appendix", "core-repair",
-                "write", "review", "balance", "director", "figure", "figure-review",
-                "display-director", "display-maker", "display-reviewer"}:
-        tone = "\n" + (SKILLS.parent / "writing/TONE.md").read_text(encoding="utf8")
-        if role in {"outline", "writer", "write", "polish", "layout-writer", "alignment",
-                    "abstract", "introduction", "conclusion", "review"}:
-            tone += framing_guidance()
-        if role in {"abstract", "writer", "write", "polish", "layout-writer"}:
-            tone += "\nOnly when working on the abstract:" + abstract_guidance()
-        if role in {"outline", "appendix", "writer", "write", "polish", "layout-writer", "review", "alignment"}:
-            tone += "\nFor supplementary writing and review only." + appendix_guidance()
-        return tone
-    return ""
+    return policies.assemble(role)
 
 
 def prior_guidance(task):
@@ -154,6 +139,8 @@ def assigned_call(provider, role, task, prompt, cwd, retry):
 
 def executable(provider):
     _enabled(provider)
+    check(os.environ.get("PWO_NO_MODELS") != "1",
+          "Provider execution disabled by PWO_NO_MODELS. Use a scripted test transport.")
     check(provider in ("codex", "claude", "agy"), f"Unsupported CLI {provider}")
     path = shutil.which(provider)
     if not path and provider == "agy" and os.name == "nt":
@@ -401,6 +388,62 @@ def invoke(provider, prompt, cwd, retry=False, timeout=CALL_TIMEOUT, *, assignme
         time.sleep(random.randint(900, 1800))
 
 
+def _page_review(source, work, files, provider, role, context, retry, limit):
+    """Read long submissions without touching the frozen input or sharing reviewers' notes."""
+    from . import reading, formal
+    if role not in (*PANEL, "chair", "risk", "section", "storyline", "oral-opportunity"):
+        return ""
+    sizes = {name:(work/name).stat().st_size for name in files}
+    if sum(sizes.values()) <= limit:
+        return ""
+    # Only narrative passages can be read in parts. Measurements, raw observations,
+    # proof ledgers and citation registries must remain exact in the deciding call.
+    candidates = [name for name in sorted(sizes,key=sizes.get,reverse=True)
+                  if (name in ("paper/main.tex","task.json") or
+                      (name.startswith("proofs/") and name.endswith(".tex"))) and sizes[name] > 16_000]
+    check(sum(size for name,size in sizes.items() if name not in candidates) <= limit,
+          f"Review input exceeds {limit//1000} kB of pinned evidence. Split the evidence assignment.")
+    parent = source.parent if source.name == "snapshot" else source
+    cache = parent/"review-readings"
+    assignment = dict(role=role, provider=provider, model=MODELS.get(provider))
+    def inspect(prompt):
+        with _workspace() as tmp:
+            row = assigned_call(provider,role,context,prompt,Path(tmp),retry)
+            check(not manifest(Path(tmp)), "Unexpected changes during manuscript reading")
+            return row
+    records = {}
+    for name in candidates:
+        if sum(sizes.values()) <= limit:
+            break
+        path = work/name
+        raw = path.read_text(encoding="utf-8-sig")
+        task = json.loads(raw) if name == "task.json" else None
+        field = None
+        if isinstance(task, dict):
+            field = next((k for k in ("manuscript","content","body","documents") if k in task and
+                          len(json.dumps(task[k],ensure_ascii=False).encode()) > 16_000), None)
+            if field is None:
+                continue  # Keep chair decisions, blockers and reviewer IDs verbatim.
+            raw = task[field] if isinstance(task[field],str) else json.dumps(task[field],ensure_ascii=False)
+        budget = min(80_000, max(12_000, limit-sum(sizes.values())+sizes[name]-5000), sizes[name]//2)
+        data, record = reading.prepare(raw,folder=cache/"parts",assignment=dict(assignment,file=name),
+            invoke=inspect,brief=f"Assess this {name} for the {role} review. Preserve identifiers and negative findings.",
+            budget=budget)
+        if record["mode"] == "paged":
+            records[name] = record
+            if field:
+                task[field] = json.loads(data)
+                write(path,task)
+            else:
+                write(path,data)
+            sizes[name] = path.stat().st_size
+    if not records:
+        return ""
+    key = formal.fingerprint([assignment,records])
+    write(cache/(key[:32]+".json"),dict(assignment=assignment,files=records))
+    return "\n"+reading.GUIDE+"\nPaged files: "+", ".join(records)+".\n"
+
+
 def _compact_chair(work, context):
     """Keep the raw study, manuscript and all reviews when derived indexes crowd the packet."""
     metrics = work / "evidence/metrics.json"
@@ -549,6 +592,10 @@ def ask(role, source, context, provider, retry=False, *, images=()):
             text_files = [p for p in before if not p.endswith((".png", ".pdf"))]
         has_proofs = role in ("math", "writer") and context.get("research_synthesis")
         limit = PROOF_LIMIT if proof_task or has_proofs else review_packet.LIMIT if current_science else 240_000
+        reading_guide = _page_review(source,work,text_files,provider,role,context,retry,limit)
+        if reading_guide:
+            skill += reading_guide
+            before = manifest(work)
         if proof_task:
             check(set(text_files) == {"task.json"}, "Unexpected proof attachments")
             size = (work/"task.json").stat().st_size

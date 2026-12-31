@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from . import agents
+from . import agents, editorial_reading
 from .common import Stop, check, nonempty, read, slug, strings, write
 from .formal import fingerprint
 
@@ -74,9 +74,11 @@ def coverage(base, tex, track, sources):
         isinstance(r,dict) and nonempty(r.get("query")) and nonempty(r.get("finding"))
         and strings(r.get("keys")) and set(r["keys"]) <= sources.keys() for r in searches),
         "Use a bounded search log with query, finding and cited keys")
-    prompt = PROMPT+"\n"+json.dumps(dict(track=track, sources=sources, searches=searches,
-                                        manuscript=tex),ensure_ascii=False)
-    key = fingerprint([agents.MODELS["astra"],prompt])
+    prompt, key, delivery = editorial_reading.packet(
+        base/"coverage","astra","audit",{"stage":"literature"},PROMPT,
+        dict(track=track,sources=sources,searches=searches,manuscript=tex),
+        {"manuscript":(85_000,"Identify prior comparisons and unsupported priority claims. "
+                       "Preserve citation keys and verbatim passages for each material gap.")})
     file = base/"coverage"/(key+".json")
     if file.exists():
         receipt = read(file)
@@ -91,7 +93,8 @@ def coverage(base, tex, track, sources):
               and set(row["keys"]) <= sources.keys() and isinstance(row.get("gap"),str)
               and (row["keys"] or nonempty(row["gap"]) or area in ("adjacent","recent")),
               "Missing or unregistered evidence for "+area)
-    write(file,dict(input=key, output=fingerprint(rows), model=agents.MODELS["astra"], areas=rows))
+    write(file,dict(input=key, output=fingerprint(rows), model=agents.MODELS["astra"], areas=rows,
+                    reading=delivery))
     return rows
 
 

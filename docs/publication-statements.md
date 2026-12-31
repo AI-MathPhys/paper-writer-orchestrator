@@ -20,7 +20,7 @@ Check both targets before releasing the PDF. Drafts without public destinations 
 
 ## Choose the review route
 
-Choose `--publication-mode ai-only` for a fully AI-written Grand Tensor manuscript whose current version has had no human manuscript review or independent human verification of the conclusions. Choose `--publication-mode human-reviewed` when a human will review and take responsibility for the manuscript. Research questions, source material, authorship, manuscript review and formal proof coverage are separate facts. Preserve the actual authors of prior or imported manuscripts.
+Choose `--publication-mode ai-only` for a fully AI-written manuscript whose current version has had no human manuscript review or independent human verification of the conclusions. Choose `--publication-mode human-reviewed` when a human will review and take responsibility for the manuscript. Research questions, source material, authorship, manuscript review and formal proof coverage are separate facts. Preserve the actual authors of prior or imported manuscripts.
 
 The choice is available on init, intake, run, the standalone math supervisor and review-tex. Interactive live or polishing commands ask if a single project has no saved choice. Unattended launches print the mode and retain the human review route by default. A workspace saves explicit choices in project.json. The review-tex command reads a choice from its review configuration or flags without changing the source. A new public version needs an explicit version update. A cycle or polishing pass never increments that number.
 
@@ -37,7 +37,13 @@ python -m pwo run local/paper --live --allow-agy --until-final --publication-mod
 python -m pwo intake local/import --profile mathematical-physics --venue ATMP --source paper.tex --goal polish --publication-mode ai-only --manuscript-id GTT-001 --manuscript-version v2
 ~~~
 
+## Other research programmes
+
+AI-only identifiers can use a programme prefix such as `BED-002`. Set `--programme` and `--ai-byline` (or the corresponding `publication.programme` and `publication.ai_byline` fields) for an accurate public record. The neutral default is Paper Writer Orchestrator at AI-MathPhys. No Grand Tensor link, prior contribution or byline is inferred merely from AI-only mode.
+
 ## Grand Tensor AI
+
+A GTT identifier, the Grand Tensor Theory programme name or a project link in the programme repository selects these defaults.
 
 The [programme guide](https://github.com/AI-MathPhys/grand-tensor-theory/blob/main/PUBLICATION_GUIDE.md) sets the attribution convention. The title page credits **Grand Tensor AI**, names AI-MathPhys and Grand Tensor Theory, and states the review status. PDF author metadata stays empty. The disclosure credits Aurélien Pélissier as maintainer and contact. A paper with a human byline or any human review needs a truthful separate attribution. Do not switch such a paper into the unreviewed category.
 

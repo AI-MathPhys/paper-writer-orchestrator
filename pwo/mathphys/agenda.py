@@ -1,4 +1,5 @@
 """A core objection can reopen research. An optional extension gets one attempt."""
+from .. import supervision
 from ..common import check, nonempty, read, strings, write
 from .research import RIGOROUS
 
@@ -79,20 +80,27 @@ def decide(plan, synthesis, critique, proposal, origin):
     if blockers:
         action = "repair"
         reason = " ".join(f"{b['claim']} ({b['kind']}) {b['evidence']} {b['repair']}" for b in blockers)
+        investment = supervision.investment(reason, "Resolve a defect in the central claim.",
+            "Recheck the affected result and its dependencies.", blocker=True)
     elif not synthesis["ready"]:
         action, reason = "develop", synthesis["next"]
+        investment = supervision.investment(reason, synthesis.get("thesis", critique["reason"]),
+            "Return the revised argument to the independent challenger.", discovery=True)
     else:
         candidate = dict(proposal, origin=origin)
-        worthwhile = (proposal["change"] != "none" and proposal["feasible"]
-                       and proposal["coherent"] and proposal["untested"])
-        if not completed and worthwhile:
+        investment = supervision.investment(
+            proposal.get("test",""), proposal.get("after") or proposal.get("reason",""),
+            proposal.get("criterion",""), headline=proposal["change"] != "none",
+            feasible=proposal["feasible"], separate=not proposal["coherent"],
+            repeated=not proposal["untested"], remaining=0 if completed else 1)
+        if supervision.actionable(investment):
             active, action = candidate, "focus"
             reason = (f"One focused round. {candidate['question']} Test. {candidate['test']} "
                       f"Success requires {candidate['criterion']} Falsifier. {candidate['falsifier']}")
         else:
             pending.append(candidate)
             action, reason = "consolidate", critique["reason"]
-    return dict(active=active, completed=completed, follow_ups=pending), action, reason
+    return dict(active=active, completed=completed, follow_ups=pending, investment=investment), action, reason
 
 
 def challenge(session, packet, last, feedback, history, folder, plan):

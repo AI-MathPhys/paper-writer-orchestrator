@@ -8,9 +8,25 @@ Paper Writer Orchestrator (`pwo`) is a local Python framework for coordinating r
 
 Start from a research question, an experiment archive, a collection of notes, a GitHub repository or an existing manuscript. The orchestrator identifies the appropriate next stage, maintains a record of evidence and decisions, and either advances the work, requests a targeted revision or returns to research when the evidence is insufficient.
 
-The project is developed within [AI-MathPhys](https://github.com/AI-MathPhys), alongside scientific software and reproducibility work in [AI-SysBio](https://github.com/AI-SysBio). It is an active research prototype (v0.21.0), not a replacement for human scientific review, independent replication or responsibility for publication.
+The project is developed within [AI-MathPhys](https://github.com/AI-MathPhys), alongside scientific software and reproducibility work in [AI-SysBio](https://github.com/AI-SysBio). Version 0.25.0 is a research prototype. Human scientific review, independent replication and responsibility for publication remain essential.
 
 **[Quick start](#quick-start-no-model-account-required) · [Publication profiles](#supported-publication-profiles) · [Workflow](#how-it-works) · [Verification](#evidence-and-verification) · [Documentation](#documentation)**
+
+## What's new in 0.25
+
+[Release notes for milestones 0.22 through 0.25](docs/changes-0.25.md)
+
+All three profiles now share [writing policies and versioned workspaces](docs/portability.md), a [scientific inventory and supplement budget](docs/synthesis.md), [research supervision](docs/supervision.md) and [revision-aware referee reports](docs/referees.md). A submission recommendation and an impact rating are recorded separately. Every new frozen draft carries its policy sources. Existing snapshots remain readable without migrating their contents.
+
+Inspect a project, check a standalone paper for repeated material or verify a completed review locally.
+
+~~~sh
+python -m pwo policies local/first --role introduction
+python -m pwo inventory paper/main.tex --track machine-learning
+python -m pwo release paper/main.tex review/v1 --verify
+~~~
+
+The inventory covers scientific sections, proofs and displays. Its automated overlap flags are leads for review. A live panel requires an explicit request. No command submits a manuscript.
 
 ## Inspect a verified offline example
 
@@ -241,6 +257,6 @@ If you use Paper Writer Orchestrator in research, please cite the software and r
 python -m unittest discover -s tests -v
 ```
 
-Set `PWO_TEX_TEST=1` to include the real two-cycle LaTeX integration and main-text page limit tests. CI exercises offline fixtures without provider credentials. Reports of reproducibility failures are especially useful: include the commit, Python version, profile, exact command and a minimal **non-confidential** example. Do not attach private manuscripts, access tokens or unpublished data to public issues.
+Set `PWO_NO_MODELS=1` before testing to block provider execution, including in signed-in environments. Set `PWO_TEX_TEST=1` to include the real two-cycle LaTeX integration and main-text page limit tests. CI exercises offline fixtures without provider credentials. Reports of reproducibility failures are especially useful: include the commit, Python version, profile, exact command and a minimal **non-confidential** example. Do not attach private manuscripts, access tokens or unpublished data to public issues.
 
 The project is maintained by [Aurélien Pélissier](https://www.aurelienpelissier.com/research/) within [AI-MathPhys](https://github.com/AI-MathPhys). Related projects in [AI-SysBio](https://github.com/AI-SysBio) develop reproducible computational and biological software.

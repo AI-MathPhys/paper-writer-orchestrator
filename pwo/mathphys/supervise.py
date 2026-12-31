@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import time
 
-from .. import agents
+from .. import agents, supervision
 from ..common import Stop, check, nonempty, read, strings, write
 from ..formal import fingerprint
 from . import run, selected, telemetry
@@ -107,7 +107,7 @@ def assess(root,result,history,settings):
 
 
 def stalled(history,limit):
-    return len(history)>=limit and all(not item["progress"] for item in history[-limit:])
+    return supervision.no_progress(history,limit)
 
 
 def supervise(root,*,codex_only,allow_agy,stagnation=3,refresh=False):

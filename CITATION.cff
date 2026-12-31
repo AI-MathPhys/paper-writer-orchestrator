@@ -5,7 +5,7 @@ title: "Paper Writer Orchestrator: Evidence-first research workflows for AI-assi
 authors:
   - family-names: "Pélissier"
     given-names: "Aurélien"
-version: "0.21.0"
+version: "0.25.0"
 license: MIT
 repository-code: "https://github.com/AI-MathPhys/paper-writer-orchestrator"
 url: "https://github.com/AI-MathPhys/paper-writer-orchestrator"

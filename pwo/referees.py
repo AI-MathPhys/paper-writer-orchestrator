@@ -1,14 +1,15 @@
 """Independent journal reports for a frozen, self-contained LaTeX manuscript."""
-import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 from pathlib import Path
 import re
+import subprocess
 
-from . import agents
+from . import agents, reading, policy
 from .common import Stop, check, nonempty, read, write
 from .formal import fingerprint
 
+DIRECT_LIMIT = 210_000
 PANEL = ("opus", "astra-math", "neon")
 DECISIONS = ("Accept", "Minor revision", "Major revision", "Reject")
 BRIEF = """Write a conventional independent referee report to the authors of the
@@ -23,6 +24,12 @@ equation references. Distinguish an error from an exposition issue. State what
 you did not verify. Do not invent objections, demand unrelated work, comment
 on authorship or claim to have retrieved references. Write in natural academic
 prose in your own voice. Make actionable requests proportional to the problem.
+Focus on the science and writing. Ignore affiliations, email addresses, author
+counts, availability statements, checklists and AI disclosures. Do not imply
+inspection of a rendered PDF, external figures or unprovided evidence. Distinguish
+publication readiness from wider impact and identify the most consequential
+remaining limitation. For ML conferences discuss spotlight and oral potential
+separately from the recommendation.
 Return a single JSON object with the following fields and no others.
 summary (one paragraph), assessment (one or two paragraphs), major (array of
 substantive comments, one self-contained paragraph per item, empty if none),
@@ -39,7 +46,7 @@ def scientific_text(tex):
         bib = r"\begin{thebibliography}"
         check(bib in tail, "Expected an embedded bibliography after the disclosure")
         tex = before + tail[tail.index(bib):]
-    return re.sub(r"(?m)^\\author\{[^\n]*\}$", r"\\author{}", tex)
+    return policy.review_text(re.sub(r"(?m)^\\author\{[^\n]*\}$", r"\\author{}", tex))
 
 
 def validate(row):
@@ -63,30 +70,71 @@ def normalize(row):
     return row
 
 
-def review(tex, journal, folder, *, allow_partial=False):
+def _parts(manuscript, material):
+    """Preserve the main argument verbatim for the final assessment when it fits."""
+    supplement = re.search(r"(?im)^[ \t]*\\(?:appendix\b|section\*?\{supplement(?:ary)?\b)", manuscript)
+    source = manuscript
+    for i, text in enumerate(material, 1):
+        check(nonempty(text), "Empty additional scientific record")
+        source += f"\n\nAdditional scientific record {i}\n"+text
+    if len(source.encode()) <= DIRECT_LIMIT:
+        return "", source
+    cut = supplement.start() if supplement else len(manuscript)
+    if len(source[:cut].encode()) > 85_000:
+        cut = 0
+    return source[:cut], source[cut:]
+
+
+def review(tex, journal, folder, *, allow_partial=False, binding=None, material=()):
     check(nonempty(journal), "Specify a target journal")
     manuscript = scientific_text(tex)
-    if r"\bibitem" in manuscript:
+    if r"\bibitem" in tex:
         from .publications import cited
-        cited(manuscript)
-    prompt = BRIEF.format(journal=journal) + "\n\n" + manuscript
+        cited(tex)
+    main, body = _parts(manuscript, material)
     digest = hashlib.sha256(manuscript.encode()).hexdigest()
+
     def referee(model):
         target = agents.MODELS[model]
-        key = fingerprint([target, prompt])
+        authorized = False
+
+        def ask(prompt):
+            nonlocal authorized
+            if not authorized:
+                agents.auth(target[0])
+                authorized = True
+            with agents._workspace() as tmp:
+                return agents.assigned_call(model, "audit", {"stage":"final"}, prompt, Path(tmp), False)
+
+        instruction = BRIEF.format(journal=journal)
+        delivery = None
+        if main or len(body.encode()) > DIRECT_LIMIT:
+            text, delivery = reading.prepare(
+                body, folder=folder/"parts", invoke=ask, budget=100_000,
+                assignment=dict(role="referee", model=target, journal=journal),
+                brief="Audit supporting arguments for the final scientific review. Check scope, "
+                      "proofs, denominators, duplicate findings, assumptions and counterevidence. "
+                      "Record any relevant constraints needed to reconcile the main claims. "
+                      "No recommendation. Ignore author details and availability statements.")
+            if delivery["mode"] == "paged":
+                instruction += "\n"+reading.GUIDE+"\n"
+            prompt = instruction+"\n\n"+main+text
+        else:
+            prompt = instruction+"\n\n"+body
+        key = fingerprint([target, prompt, delivery, binding])
         path = folder / (model + "-" + key[:20] + ".json")
         if path.exists():
             receipt = read(path)
             check(receipt["input"] == key and receipt["output"] == fingerprint(receipt["report"])
-                  and receipt["model"] == list(target), "Changed referee receipt")
+                  and receipt["model"] == list(target) and receipt.get("reading") == delivery,
+                  "Changed referee receipt")
             validate(receipt["report"])
             return receipt
         print("[referee]", model, "starting", flush=True)
-        agents.auth(target[0])
-        with agents._workspace() as tmp:
-            result = agents.assigned_call(model, "audit", {"stage":"final"}, prompt, Path(tmp), False)
-        result = normalize(result)
+        result = normalize(ask(prompt))
         receipt = dict(input=key, model=list(target), report=result, output=fingerprint(result))
+        if delivery:
+            receipt["reading"] = delivery
         write(path, receipt)
         print("[referee]", model, result["recommendation"], flush=True)
         return receipt
@@ -99,9 +147,12 @@ def review(tex, journal, folder, *, allow_partial=False):
                 reports[model] = future.result()
             except Stop as error:
                 errors.append(f"{model} — {error}")
+            except (OSError, subprocess.TimeoutExpired) as error:
+                errors.append(f"{model} — {type(error).__name__}")
     check(not errors or (allow_partial and len(reports) >= 2), "Incomplete referee panel. " + " / ".join(errors))
     return dict(target_journal=journal, manuscript_sha256=digest, reviewers=reports,
-                pending=[m for m in PANEL if m not in reports])
+                pending=[m for m in PANEL if m not in reports],
+                **({"binding":binding} if binding is not None else {}))
 
 
 def render(panel, title, version, out):
@@ -114,7 +165,11 @@ def render(panel, title, version, out):
           and set(panel["reviewers"]) <= set(PANEL), "Missing referee")
     note = ("These automated reports were prepared in separate sessions on the same manuscript. "
             "No referee saw the other reports or earlier verdicts. Some models also contributed "
-            "to the work. The journal did not commission these reports.")
+            "to the work. The journal did not commission these reports. "
+            "The referees reviewed scientific text and did not inspect rendered figures.")
+    if any(row.get("reading", {}).get("mode") == "paged" for row in panel["reviewers"].values()):
+        note += (" Each referee read the long manuscript in parts and based the final "
+                 "assessment on their own notes and source excerpts.")
     if pending:
         label = LABELS[agents.MODELS[pending[0]][1]]
         note += f" The {label} report is pending. No recommendation is attributed to it."
@@ -180,23 +235,9 @@ def render(panel, title, version, out):
     write(out/"report.tex", "\n".join(tex) + "\n")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("manuscript", type=Path)
-    parser.add_argument("output", type=Path)
-    parser.add_argument("--title", required=True)
-    parser.add_argument("--version", required=True)
-    parser.add_argument("--target-journal", required=True)
-    parser.add_argument("--allow-partial", action="store_true", help="Label an incomplete two-report panel")
-    parser.add_argument("--live", required=True, action="store_true",
-                        help="Send the manuscript to three signed-in providers")
-    args = parser.parse_args()
-    check(not args.output.exists() or not any(args.output.iterdir()), "Use a new report directory")
-    source = args.manuscript.read_text(encoding="utf8")
-    panel = review(source, args.target_journal, args.output.parent/".referee-receipts",
-                   allow_partial=args.allow_partial)
-    check(source == args.manuscript.read_text(encoding="utf8"), "Manuscript changed during review")
-    render(panel, args.title, args.version, args.output)
+def main(argv=None):
+    from .release import main as release_main
+    return release_main(argv)
 
 
 if __name__ == "__main__":

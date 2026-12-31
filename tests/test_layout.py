@@ -205,6 +205,8 @@ class Rendered(unittest.TestCase):
                          sum(article["words"][k] for k in ("introduction","results","discussion")))
 
     def test_ml_overlength_is_recoverable_before_freeze(self):
+        self.enterContext(patch("pwo.manuscript_review.gate", return_value=[]))
+        self.enterContext(patch("pwo.agents.invoke", side_effect=AssertionError("unexpected model call")))
         self.target = "methods"
         cycle.initialize(self.root)
         def ask(role, snap, context, model, *args, **kwargs):

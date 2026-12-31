@@ -7,7 +7,7 @@ import secrets
 import time
 
 from . import agents, automatic, branch_pool, continuation, domains, exploration, python_research as py
-from . import companions, research, review_context, strategic_policy as policy, team, verification
+from . import companions, research, review_context, strategic_policy as policy, supervision, team, verification
 from .common import Stop, check, digest, nonempty, read, slug, write
 from .review_packet import ReviewSizeError
 
@@ -182,7 +182,7 @@ def snapshot(root):
     _, tables = domains._inputs(root)
     routes.update({k:t["schema"][:1300] for k,t in tables.items()})
     if (root/branch_pool.CONFIG).exists() and (root/"research/branches/queue.json").exists():
-        routes["public"] = "New UCI domain. "+read(root/branch_pool.CONFIG)["question"]
+        routes["public"] = "New public domain in the configured branch catalogue. "+read(root/branch_pool.CONFIG)["question"]
     challenge = last["challenge"] if last else dict(started=False, spent=0, available=policy.LIMIT)
     science = review_context.build(root,parent["cycle"])
     return dict(campaign=path.name, charter=charter, live_question=ctx["question"],
@@ -255,6 +255,7 @@ def _report(result):
         if vote.get("basis"):
             lines.extend(["**Already established**", "", vote["basis"]["established"], "",
                           "**Remaining question**", "", vote["basis"]["gap"], ""])
+    lines.extend(supervision.lines(result.get("supervision")))
     lines.extend(["## Scientific return", "",
                   "Diminishing returns reported by a majority: "+str(result["diminishing"])+".",
                   f"{result['saturation']['distinct']} distinct directions across "
@@ -302,6 +303,7 @@ def _assess(root, packet):
         roles["ambition"] = agents.IDEATOR
     voters = team.MILESTONE_PANEL
     config = [agents.MODELS, roles, team.TRIO, voters, "independent-strategy-v2", digest(Path(policy.__file__)),
+              digest(Path(supervision.__file__)),
               *(digest(agents.SKILLS/f"paper-{r}/SKILL.md") for r in ("strategy-specialist","strategy-vote"))]
     prior_leads = last.get("backlog",{}) if last else {}
     scope = dict(policy=companions.GUIDE, parked=prior_leads)
@@ -486,6 +488,10 @@ def _allocate(root, result, *, concurrent=False):
         # when new evidence arrives and do not consume challenge slots.
         ready = _theory_keys(result)
         result = dict(result,funded=ready,deferred=[k for k in result["funded"] if k not in ready])
+        if "investments" in result:
+            items = {k: dict(v, disposition="HOLD") if k in result["deferred"] else v
+                     for k,v in result["investments"].items()}
+            result.update(investments=items, supervision=dict(result["supervision"], next_round=items[ready[0]]))
     bets = [result["candidates"][k] for k in result["funded"]]
     committed = result["committed"]+[_direction(b) for b in bets]
     challenge = dict(result["challenge"])
@@ -664,7 +670,8 @@ def _review(root, apply, follow, *, final=False, experiments=False, close=False)
             return
         overlap = bool(result["pending"]) or _busy(root)
         if (overlap and not _theory_keys(result)) or result["action"]=="WAIT":
-            _progress(root,"WAIT",pending=result["pending"])
+            _progress(root,"WAIT",pending=result["pending"],
+                      reason=result.get("reason","Review the pending studies."))
             return
         allocation = _allocate(root,result,concurrent=overlap)
         if result["action"]!="EXPLORE":

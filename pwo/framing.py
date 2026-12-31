@@ -1,10 +1,9 @@
 """Reconnect the opening and closing claims to the literature after consolidation."""
 from concurrent.futures import ThreadPoolExecutor
-import json
 from pathlib import Path
 import re
 
-from . import agents
+from . import agents, editorial_reading
 from .common import check, nonempty, read, strings, write
 from .formal import fingerprint
 
@@ -116,8 +115,15 @@ preamble, comments, environments, illustrations or layout commands."""+agents.ma
         data["original"] = data_section
         if previous:
             data["previous_section_review"] = previous[section]["answer"]
-        prompt = instruction+"\n"+json.dumps(data,ensure_ascii=False)
-        signature = fingerprint([agents.MODELS[model],prompt])
+        fields = {"manuscript":(78_000,"Trace the abstract, prior comparisons, assumptions, implications "
+                                "and closing interpretation. Preserve verbatim evidence and citation keys.")}
+        # A writer needs the full passage for replacement. Only a reviewer can use notes.
+        if drafts is None:
+            fields["original"] = (56_000, LENSES[section]+" Retain short distinctive quotations for each "
+                                  "stage including the FIRST disclosure of any new contribution.")
+        prompt, signature, delivery = editorial_reading.packet(
+            root/"work/literature/framing",model,"polish" if drafts is not None else "section",
+            {"section":section},instruction,data,fields)
         path = root/"work/literature/framing"/(signature+".json")
         if path.is_file():
             record = read(path)
@@ -135,7 +141,8 @@ preamble, comments, environments, illustrations or layout commands."""+agents.ma
               and isinstance(row.get("task"),str), "Invalid framing evidence for "+section)
         if drafts is not None:
             check(strings(row.get("paragraphs")) and row["paragraphs"], "Empty revision for "+section)
-        record = dict(input=signature,output=fingerprint(row),model=agents.MODELS[model],answer=row)
+        record = dict(input=signature,output=fingerprint(row),model=agents.MODELS[model],answer=row,
+                      reading=delivery)
         write(path,record)
         return record
     with ThreadPoolExecutor(2) as pool:

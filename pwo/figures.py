@@ -305,6 +305,7 @@ def standalone(root, output, live, draft=None):
     from . import demo, evidence
     from .cycle import SAMPLE
     cfg = read(root / "project.json")
+    cfg.pop("pwo_schema", None)
     article = read(draft) if draft else demo.reply("writer")
     check((live and draft) or (cfg == read(SAMPLE / "project.json") and not draft and
           manifest(root / "inputs") == manifest(SAMPLE / "inputs")),
@@ -333,7 +334,7 @@ def recheck(root, output, scene_path, draft=None, note=None):
     from . import demo, evidence
     from .cycle import SAMPLE
     cfg = read(root / "project.json")
-    check(draft or cfg == read(SAMPLE / "project.json"), "Use the original draft")
+    check(draft or {k:v for k,v in cfg.items() if k != "pwo_schema"} == read(SAMPLE / "project.json"), "Use the original draft")
     article = read(draft) if draft else demo.reply("writer")
     metrics = evidence.extract(root / "inputs", cfg["metrics"])
     check(index["inputs"] == fingerprint([article, metrics]), "Changed inputs require a new plan")

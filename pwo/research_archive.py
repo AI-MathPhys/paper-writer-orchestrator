@@ -18,7 +18,7 @@ incoming-agenda.json core-review.json opportunity.json follow-ups.json editor-te
 referees.json source-reviews.json research.json selection.json evidence-audit.json
 final-audit.json protocol.json plan.json proposal.json observations.json failure.json retrospective.json companions.json
 diagnostics.json results.json summary.json metrics.json scope.json exploration.json
-benchmark-protocol.json proof-ledger.json coverage.json storyline.json records.json
+benchmark-protocol.json proof-ledger.json coverage.json scientific-inventory.json storyline.json records.json
 """.split())
 STUDIES = set("""
 rounds.json questions.json inventory.json spinoffs.json executed.json allocation.json
@@ -81,7 +81,8 @@ def candidates(root):
                     yield path
                 continue
             if area == "work/consolidation":
-                if path.name in {"graph.json", "selection.json", "response.json", "referees.json", "coverage.json"}:
+                if path.name in {"graph.json", "selection.json", "response.json", "referees.json", "coverage.json",
+                                 "scientific-inventory.json"}:
                     yield path
                 continue
             if (path.name in SCIENCE | STUDIES or path.suffix == ".lean"

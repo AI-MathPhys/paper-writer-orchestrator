@@ -1,5 +1,65 @@
 # Research coverage before drafting
 
+## Scientific inventory across all tracks
+
+Several trials or votes can support a single result. A later derivation can
+also narrow an earlier claim. The retrospective and [consolidation instructions](../writing/CONSOLIDATION.md)
+ask authors to place each definitive statement, proof and comparison once,
+with explicit links from the other passages that use it. Negative outcomes and
+incompatible assumptions stay visible.
+
+After rendering, the shared manuscript review writes `scientific-inventory.json`
+next to `coverage.json`. The inventory binds manuscript bytes to sections,
+formal statements, proofs, figures, tables and prior recommendations. Objects
+have source-order identifiers within this revision. Each recommendation
+retains its source and rationale, including dissent. The reviewer can mark
+repeated reports as `MERGE` only by naming another included result in the same
+batch. A main or supplementary finding approved by unification must still have
+its own supporting quotation. Distinct decisions can therefore point to the
+same scientific passage.
+
+| Disposition | Effect |
+| --- | --- |
+| MAIN or SUPPLEMENT | An included result has a matching passage in the indicated part. |
+| INCLUDE | The passage crosses a reading boundary or its location is ambiguous. |
+| MERGE | The named included record is authoritative for equivalent evidence. |
+| ARCHIVE | Evidence remains available but does not support inclusion yet. |
+| COMPANION | An independently approved, separable question is preserved. |
+| EXCLUDE | The reviewer records the scientific reason for omission. |
+| UNRESOLVED | A bounded revision remains open. |
+
+The structural pass identifies exact repeated statements and matching decimal
+sequences in tables. Some readers need the same baseline in several comparisons.
+Structural checks alone cannot distinguish that situation from a duplicated
+experiment. They cannot detect all possible TeX layouts or renamed results.
+
+For an existing flattened LaTeX file, run the local structural pass without a
+provider account. It writes JSON to standard output and leaves the original
+paper and previous reviews untouched.
+
+```sh
+python -m pwo inventory paper/main.tex --track mathematical-physics
+```
+
+Once the earlier coverage, citation and writing checks pass, a live reviewer
+reads bounded groups of sections and records claims, assumptions, evidence,
+limitations and an anchored passage from each. A separate comparison reviews
+all pairs of groups of those records. This lets a proof deep in the appendix
+qualify a claim in the abstract. Reviewers must address every repetition alert.
+An unresolved issue returns to revision. Codex-only readings remain advisory.
+Local inspection, examples and manuscripts awaiting earlier repairs record
+`OFFLINE`. Reviews of these summaries are editorial checks and provide no
+independent proof of the underlying claims.
+
+The supplement budget records the measured source word count per section,
+the live reviewer's suggested allocation and the reason for it. Counts are
+estimates based on the source. Mathematical notation can make them differ from
+rendered word counts. A change in allocation requires a specific editing task.
+Length alone never cuts a proof, removes a null result or forces additional
+prose. Each new manuscript gets a new inventory. No checker edits the TeX.
+
+## Strategic ML workflow
+
 The [workspace research archive](research-archive.md) automatically preserves saved strategic ML inventories and their arguments alongside earlier scientific records. The standalone export below remains available for a selected synthesis.
 
 The strategic ML workflow inventories the paper and the history of a live mixed-provider project after the last benchmark. Closing exploration can preserve a failed confirmation. It cannot turn the failure into a successful test. Read the coverage status in addition to the campaign phase.

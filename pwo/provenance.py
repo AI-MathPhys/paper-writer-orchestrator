@@ -1,4 +1,4 @@
-"""Version-specific Grand Tensor AI disclosures. No model calls, publication or source edits."""
+"""Version-specific publication disclosures. No model calls, publication or source edits."""
 from collections import defaultdict
 from pathlib import Path
 import re
@@ -13,6 +13,7 @@ CONTACT = "aurelien.pelissier.38@gmail.com"
 MAINTAINER = "Aurélien Pélissier"
 MODES = ("human-reviewed", "ai-only")
 PUBLICATION_ARGS = {"publication_mode": "mode", "manuscript_id": "manuscript_id",
+                    "programme": "programme", "ai_byline": "ai_byline",
                     "manuscript_version": "version", "target_journal": "target_journal",
                     "project_url": "project_url", "paper_folder_url": "paper_folder_url", "report_url": "report_url",
                     "verification_url": "verification_url"}
@@ -35,7 +36,9 @@ ROLES = {role: group for group, names in GROUPS.items() for role in names.split(
 
 def options(parser):
     parser.add_argument("--publication-mode", choices=MODES,
-                        help="Intended human review or Grand Tensor AI with no human manuscript review")
+                        help="Intended human review or AI-generated work with no human manuscript review")
+    parser.add_argument("--programme", help="Research programme for the AI disclosure")
+    parser.add_argument("--ai-byline", help="AI system credited with the manuscript")
     parser.add_argument("--manuscript-id", help="Stable programme identifier, e.g. GTT-QIN-001")
     parser.add_argument("--manuscript-version", help="Public version such as v1, separate from the cycle")
     parser.add_argument("--target-journal", help="Intended journal for the publication record only")
@@ -43,6 +46,23 @@ def options(parser):
     parser.add_argument("--paper-folder-url", help="GitHub tree URL of the public folder containing review/ and verification/")
     parser.add_argument("--report-url", help="Public HTTPS address of this paper's referee report")
     parser.add_argument("--verification-url", help="Public HTTPS address of this paper's verification record")
+
+
+def grand_tensor(pub):
+    return (str(pub.get("manuscript_id", "")).startswith("GTT-")
+            or pub.get("programme") == "Grand Tensor Theory"
+            or any(str(pub.get(key, "")).rstrip("/").split("/tree/")[0] == GRAND_TENSOR
+                   for key in ("paper_folder_url","project_url")))
+
+
+def identity(pub):
+    gtt = grand_tensor(pub)
+    names = dict(system=pub.get("ai_byline", "Grand Tensor AI" if gtt else "Paper Writer Orchestrator"),
+                 programme=pub.get("programme", "Grand Tensor Theory" if gtt else "AI-MathPhys"))
+    for name in names.values():
+        check(isinstance(name,str) and re.fullmatch(r"[\w][\w .+&()'-]{0,79}",name),
+              "Use a short plain-text programme and AI byline")
+    return names
 
 
 def release_links(pub):
@@ -70,7 +90,7 @@ def release_links(pub):
         project = None
     if project:
         check(not {".",".."}.intersection(project.split("/")), "Invalid project path")
-    if pub.get("mode") == "ai-only" or str(pub.get("manuscript_id","")).startswith("GTT-"):
+    if grand_tensor(pub):
         links["programme_url"] = GRAND_TENSOR
     links["project_url"] = project or links["paper_folder_url"] or links.get("programme_url")
     return links
@@ -113,10 +133,11 @@ def enabled(publication):
           "Choose human-reviewed or ai-only in publication.mode")
     if publication.get("mode") != "ai-only":
         return False
-    for key, pattern in (("manuscript_id", r"GTT-(?:[A-Z]{3}-)?[0-9]{3,}"), ("version", r"v[1-9][0-9]*")):
+    identity(publication)
+    for key, pattern in (("manuscript_id", r"(?:GTT-(?:[A-Z]{3}-)?|(?!GTT-)[A-Z][A-Z0-9]{1,15}-(?:[A-Z0-9]{2,16}-)*)[0-9]{3,}"), ("version", r"v[1-9][0-9]*")):
         if key in publication:
             check(isinstance(publication[key], str) and re.fullmatch(pattern, publication[key]),
-                  f"Invalid publication.{key}. Use a stable GTT-QIN-001 or GTT-001 style ID and a v1 style version.")
+                  f"Invalid publication.{key}. Use a stable BED-002 or GTT-QIN-001 style ID and a v1 style version.")
     return True
 
 
@@ -131,14 +152,14 @@ def choose(saved, args):
             and (getattr(args, "live", False) or getattr(args, "goal", "") in ("polish", "finalize"))
             and len(getattr(args, "projects", [])) <= 1):
         try:
-            choice = input("Is human review intended, or is this a fully AI-written Grand Tensor manuscript "
+            choice = input("Is human review intended, or is this a fully AI-written manuscript "
                            "with no human review? [human-reviewed/ai-only] ").strip()
         except (EOFError, OSError):
             pass  # A detached terminal has no operator. Retain the existing default.
         else:
             pub["mode"] = choice or "human-reviewed"
     if enabled(pub):
-        print("Publication: Grand Tensor AI | no human manuscript review | provisional",
+        print("Publication:",identity(pub)["system"],"| no human manuscript review | provisional",
               pub.get("manuscript_id", "ID pending"), pub.get("version", "version pending"), flush=True)
     else:
         print("Publication: human review intended | use --publication-mode ai-only for autonomous work", flush=True)
@@ -231,7 +252,7 @@ def build(pub, title, calls, *, profile, mode, cycle=None, round_id=None, verdic
         commit = None
     release = release_links(pub)
     target = pub.get("target_journal") or target_journal or (profile if profile in ("CMP","ATMP") else None)
-    return dict(programme="Grand Tensor Theory", system="Grand Tensor AI", organisation="AI-MathPhys",
+    return dict(**identity(pub), organisation="AI-MathPhys",
                 maintainer=dict(name=MAINTAINER, contact=CONTACT),
                 manuscript=dict(id=pub.get("manuscript_id"), version=pub.get("version"), title=title, human_authors=[],
                                 target_journal=target,
@@ -255,8 +276,12 @@ def status(record):
     return "Automated scientific review" if record["review"]["manuscript_review"] else "Scientific review unconfirmed"
 
 
-def byline(record=None):
-    return (r"\textbf{Grand Tensor AI}\\{\small AI-MathPhys \(\cdot\) Grand Tensor Theory}\\"
+def byline(record=None, pub=None):
+    from .paper import escape
+    names = record or identity(pub or {})
+    programme = names["programme"]
+    extra = "" if programme == "AI-MathPhys" else r" \(\cdot\) " + escape(programme)
+    return (r"\textbf{" + escape(names["system"]) + r"}\\{\small AI-MathPhys" + extra + r"}\\"
             r"{\footnotesize\itshape AI-generated manuscript \(\cdot\) " + status(record)
             + r" \(\cdot\) No human manuscript review}")
 
@@ -273,17 +298,17 @@ def disclosure(record):
     example = article["status"] == "illustration"
     heading = r"\section*{AI generation and scientific provenance}"
     if example:
-        intro = "This offline example illustrates the Grand Tensor AI disclosure. No live model was used."
+        intro = "This offline example illustrates the AI disclosure. No live model was used."
     elif article["imported"]:
         intro = ("This manuscript was supplied for editorial assessment as an AI-generated work. "
                  "The record covers this assessment only. Original generation has not been independently traced.")
     else:
-        intro = (r"\textbf{Grand Tensor AI} generated this manuscript autonomously as part of the "
-                 "Grand Tensor Theory programme at AI-MathPhys.")
+        intro = (r"\textbf{" + escape(record["system"]) + "} generated this manuscript autonomously "
+                 "for " + escape(record["programme"]) + ".")
     intro += " Paper Writer Orchestrator, maintained by " + MAINTAINER + ", coordinated the workflow."
     if article["prior_contributions"]:
         intro += " " + publication_text(article, "prior_contributions", "")
-    elif not article["imported"] and not example:
+    elif not article["imported"] and not example and record["programme"] == "Grand Tensor Theory":
         intro += " The starting questions and prior mathematical material came from the Grand Tensor Theory programme."
     if record["models"]:
         intro += " The table identifies the configured model versions for the recorded tasks."
@@ -303,7 +328,9 @@ def disclosure(record):
                "The conclusions remain provisional pending independent verification.")
     contact = ("Questions, corrections and independent assessments are welcome. Please contact the project "
                "maintainer, " + MAINTAINER + ", at " + email_url(CONTACT) + ".")
-    links = {"programme_url": GRAND_TENSOR, **record["release"]}
+    links = dict(record["release"])
+    if record["programme"] == "Grand Tensor Theory":
+        links.setdefault("programme_url", GRAND_TENSOR)
     rows = project_links(links)
     rows += [("Manuscript identifier", article["id"] or "Unassigned"),
             ("Manuscript version", article["version"] or "Draft")]
@@ -431,8 +458,9 @@ def finish_ml(folder, pub, mode, result, reports, imported):
     target = folder/"publication"
     tex = source.read_text(encoding="utf8")
     pending = paper.ai_use_statement(pub)
-    check(tex.count(pending)==1 and tex.count(byline())==1, "Missing AI-only candidate markup")
-    tex = tex.replace(pending, disclosure(record)).replace(byline(), byline(record))
+    provisional = byline(pub=pub)
+    check(tex.count(pending)==1 and tex.count(provisional)==1, "Missing AI-only candidate markup")
+    tex = tex.replace(pending, disclosure(record)).replace(provisional, byline(record))
     write(target/"paper/main.tex", tex)
     shutil.copyfile(snapshot/"paper"/paper.STYLE.name, target/"paper"/paper.STYLE.name)
     paper.compile_pdf(target/"paper")

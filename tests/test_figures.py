@@ -149,6 +149,9 @@ class FigureWorkflow(unittest.TestCase):
             agents.ask("figure-reviewer", self.root, {}, "astra")
 
     def test_mixed_cycle_without_credentials(self):
+        # Synthetic science. Only exercise the figure and review routing.
+        self.enterContext(patch("pwo.manuscript_review.gate", return_value=[]))
+        self.enterContext(patch("pwo.agents.invoke", side_effect=AssertionError("unexpected model call")))
         project = self.root / "workspace"
         initialize(project)
         calls = []

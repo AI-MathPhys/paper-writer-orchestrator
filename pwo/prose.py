@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import re
 
-from . import agents, tone
+from . import agents, editorial_reading, tone
 from .common import check, read, write, nonempty
 from .embedded import ASSET
 from .formal import fingerprint
@@ -169,8 +169,12 @@ def review(root, output, tex, track, mode):
                 instruction += ("\nCheck the opening as a standalone introduction. Use the supplied "
                                 "section excerpts to check its account of the argument. Flag a missing "
                                 "introduction or a bare list of contents. Quote the assigned opening only.")
-        prompt = instruction+"\n"+json.dumps(data,ensure_ascii=False)
-        key = fingerprint([agents.MODELS["astra"],prompt])
+        prompt, key, delivery = editorial_reading.packet(
+            root/"work/prose/reviews","astra","section",{"section":name},instruction,data,
+            {"assigned":(95_000,"Trace the argument and transitions, including assumptions and conclusions. "
+                         "Preserve verbatim prose of 6 to 12 consecutive words near each break in the flow."),
+             "supporting_sections":(40_000,"Trace the supplementary argument and how each section fits."),
+             "framing_context":(35_000,"Keep the abstract's precise gap, assumptions and implication.")})
         path = root/"work/prose/reviews"/(key+".json")
         if path.exists():
             receipt = read(path)
@@ -182,7 +186,8 @@ def review(root, output, tex, track, mode):
         check(isinstance(row,dict) and nonempty(row.get("assessment")) and nonempty(row.get("quote"))
               and " ".join(row["quote"].split()) in " ".join(block.split())
               and isinstance(row.get("task"),str),"Expected an exact passage and a prose assessment for "+name)
-        record = dict(input=key,output=fingerprint(row),model=agents.MODELS["astra"],answer=row)
+        record = dict(input=key,output=fingerprint(row),model=agents.MODELS["astra"],answer=row,
+                      reading=delivery)
         write(path,record)
         return record
     with ThreadPoolExecutor(4) as pool:

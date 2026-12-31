@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 
-from . import agents, ambition, applications, branches, companions, evidence, opportunity, questions
+from . import agents, ambition, applications, branches, companions, evidence, opportunity, questions, supervision
 from .common import check, digest, manifest, read, strings, write
 
 
@@ -218,12 +218,21 @@ def _publish(folder, history, mode, campaign):
         write(folder / "oral-opportunity.json", last["opportunity"])
     if last.get("pilot"):
         result["pilot"] = last["pilot"]
+    pitch = last["selected"]
+    item = None
+    if pitch and last["verdict"] in ("EXPLORE", "NEEDS_EVIDENCE"):
+        item = supervision.investment(pitch["test"], pitch["payoff"], pitch["falsifier"],
+                                      headline=last["selected_id"]=="oral", discovery=True,
+                                      feasible=last["verdict"]=="EXPLORE")
+    result["supervision"] = supervision.assessment(
+        supervision.ML, last["verdict"], mode=mode, next_round=item, reason=last["review"]["reason"])
     write(folder / "latest.json", result)
     write(folder / "branches.md", branches.report(history))
     applications.publish(folder, result["applications"], result["results"])
     write(folder / "brief.md", "[Ranked questions](questions.md) · [Parallel directions](branches.md) · "
           "[Applications](applications.md)\n\n" +
           ambition.report(history, mode) + "\n".join(opportunity.report(last.get("opportunity"))) +
+          "\n".join(supervision.lines(result["supervision"])) +
           f"\n[Evidence and decisions]({campaign}/rounds.json)\n")
     return result
 

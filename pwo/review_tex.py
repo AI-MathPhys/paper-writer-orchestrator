@@ -3,7 +3,7 @@ from pathlib import Path
 import subprocess
 
 from . import agents, editorial, formal, manuscript, narrative, opportunity, policy, team
-from .common import check, clean_env, digest, manifest, read, write
+from .common import check, clean_env, digest, manifest, read, schema, write
 from .decision import PIVOT, audit, decide
 from .cycle import exclusive, report
 
@@ -170,6 +170,9 @@ def _live(config, root, snap, resume, story_only, codex_only, allow_agy):
         for model in team.MILESTONE_PANEL:
             agents.auth(model)
     write(profile, dict(mode=mode, routes=routes))
+    if not (root/"effective-policy.json").is_file():
+        from . import policies
+        policies.freeze(root, {}, mode, routes)
     review(config, root, snap, resume, story_only, routes, mode)
 
 
@@ -231,6 +234,18 @@ def review(config, root, snap, resume, story_only, routes, mode):
                 else agents.ask("chair", snap, context, routes["chair"]))
     write(root / "reviews/chair.json", proposal)
     edits = editorial.summarize(root, sections, proposal["coherence"], mode)
+    sources = read(snap/"sources.json")
+    if schema(sources) >= 2:
+        from . import manuscript_review
+        # Keep release edits outside the immutable input manifest. Missing edition
+        # metadata becomes an explicit outstanding task, never a citation pass.
+        out = root/"checks"
+        write(out/"paper/main.tex",(snap/"paper/main.tex").read_bytes().decode("utf8"))
+        registry = sources["config"].get("public_references",{})
+        check(isinstance(registry,dict), "Expected public_references keyed by citation")
+        tasks = manuscript_review.gate(root,out,None,"machine-learning",mode,references=registry)
+        if tasks:
+            edits["coverage"] = tasks
     if context.get("risk", {}).get("blockers"):
         edits["risk"] = context["risk"]["blockers"]
     if comparison["edits"]:

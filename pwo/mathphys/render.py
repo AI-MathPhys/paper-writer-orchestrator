@@ -140,7 +140,7 @@ def article(article, claims, refs):
     record = article.get("provenance")
     if auto:
         check(not article.get("byline", {}).get("author"), "Resolve human authorship before using AI-only mode")
-        author, pdfauthor = provenance.byline(record), ""
+        author, pdfauthor = provenance.byline(record, publication), ""
     else:
         author, pdfauthor = byline(article.get("byline", {}))
     title = prose(article["title"])
