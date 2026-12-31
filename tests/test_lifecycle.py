@@ -99,7 +99,7 @@ class Lifecycle(TestCase):
                 patch.object(consolidation,"study",return_value=failed) as study:
             s._review(self.root,False,True,experiments=True,close=True)
             s._review(self.root,False,True,experiments=True)
-            self.assertEqual(read(self.root/s.BASE/"progress.json")["phase"],"CONSOLIDATED")
+            self.assertEqual(read(self.root/s.BASE/"progress.json")["phase"],"NEEDS_RECONCILIATION")
             panel.assert_called()
             self.assertEqual(read(self.root/s.BASE/"progress.json")["coverage"], "NEEDS_RECONCILIATION")
             hand=read(self.root/s.BASE/"close-s1/manuscript-handoff.json")

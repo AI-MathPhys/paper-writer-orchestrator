@@ -37,6 +37,19 @@ Exported records retain the full materials. Scope reviewers receive the normaliz
 
 PROJECT/research/synthesis/latest.json identifies the inventory by hash. Its first 20 characters name the folder under research/synthesis. The folder contains inventory.json, independent receipts under panel, the chair's receipt under reconciliation, review.json, report.md and a writing directory with full per-result orders. Resume reuses validated responses only for matching assignments. Changing the linked manuscript, research or verification records requires a fresh synthesis.
 
-A NEEDS_RECONCILIATION result leaves the proposed orders available for inspection. Resolve the recorded issues and repeat synthesis before starting a revised draft. A READY_FOR_DRAFT result covers scope and inclusion only. The normal scientific and release checks still apply. Native strategic ML drafts call pwo.synthesis.writing_plan(root) before writing. External LaTeX adapters must call the same function and read the retained orders in the agreed dependency order. Pass full source arguments to proof writers. Divide long writing jobs by theorem when approaching a provider limit. Avoid a single fixed word budget. The native layout report flags supplementary theory above 100 pages for editorial inspection.
+## Automatic scientific reconciliation
+
+NEEDS_RECONCILIATION initiates work inside the same live run. Repeating the live command on an older blocked inventory takes up its objections when the campaign, manuscript, evidence timeline and finding IDs still match. Independent checks can advance in parallel.
+
+1. Each objection gets a separate Astra xhigh investigation using the retained claims, cited records, available checks and supporting material. Up to four independent issues run at once.
+2. Opus xhigh audits each proposal. Corrections return to the investigator. Exact inputs and completed responses are cached, including across later inventories with unrelated changes.
+3. The milestone panel reviews the revised science and full inventory again. Each reviewer must disposition every objection. Unchanged allocations persist. New objections trigger another wave. Failed audits cannot be overruled by votes.
+4. The controller checks for changed evidence before issuing writing orders. A changed inventory triggers a refresh in the same run. Each repair and ballot is preserved under the inventory's resolution directory.
+
+Additional source material may be supplied in PROJECT/synthesis-sources.json. Use a JSON object with a descriptive name per attachment. Each value has a text string and a sources array of inventory source names such as theory/price_bound. Use an empty array for material relevant to all issues. These are scientific inputs sent to the configured reviewers. Include only material authorized for review.
+
+RECONCILIATION_BLOCKED records a concrete obstruction or repeated lack of progress. Two consecutive repairs without progress or two consecutive panel rounds without fewer unresolved objections trigger a stop. A successful vote cannot clear an outstanding audit gap. The report preserves the objections and the reason for stopping. Add missing evidence and repeat the live command to resume. Service failures leave completed receipts available for retry.
+
+READY_FOR_DRAFT covers scope and inclusion only. The normal scientific and release checks still apply. Native strategic ML drafts call pwo.synthesis.writing_plan(root) before writing. External LaTeX adapters must call the same function and read the retained orders and resolutions in the agreed dependency order. Use the latest checked corrections, including limits, when interpreting earlier proofs. Divide long writing jobs by theorem when approaching a provider limit. Avoid a single fixed word budget. The native layout report flags supplementary theory above 100 pages for editorial inspection.
 
 The standalone benchmark command, imported paper review without drafting, fixture runs and the mathematical physics and Nature workflows retain their existing entry points.

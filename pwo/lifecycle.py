@@ -167,7 +167,8 @@ def _confirm(root, folder, decision, original, resolution, execute):
         automatic._frozen(folder/"manuscript-handoff.json",
             dict(screened=screened,confirmation=record,outstanding=limitations,
                  sources=read(root/"import.json")["config"] if research._imported(root) else None))
-        s._progress(root,"CONSOLIDATED",**coverage,decision=decision["id"],study=state["study"],
+        phase = "CONSOLIDATED" if coverage["coverage"]=="READY_FOR_DRAFT" else coverage["coverage"]
+        s._progress(root,phase,**coverage,decision=decision["id"],study=state["study"],
                     review=verdict,completed=state["completed"],total=state["total"],
                     handoff=str(folder/"manuscript-handoff.json"),limitations=limitations)
         return True
@@ -178,7 +179,7 @@ def _confirm(root, folder, decision, original, resolution, execute):
     if verdict == "REASSESS":
         coverage = _synthesize(root, decision)
         if coverage["coverage"] != "READY_FOR_DRAFT":
-            s._progress(root,"NEEDS_RECONCILIATION",decision=decision["id"],**coverage)
+            s._progress(root,coverage["coverage"],decision=decision["id"],**coverage)
             return True
         if research._imported(root):
             write(folder/"manuscript-handoff.json",dict(screened=screened,confirmation=record,

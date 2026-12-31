@@ -235,6 +235,14 @@ def render(data, result):
     lines += [f"{i}. {text}" for i,text in enumerate(chair["sections"],1)]
     lines += ["", "## Before drafting", "", GUIDE, ""]
     lines += ["- "+v for v in chair["blockers"]] or ["No additional blockers recorded by the chair."]
+    if result.get("stop"):
+        lines += ["",result["stop"]]
+    for wave, rows in enumerate(result.get("repairs",[]),1):
+        lines += ["",f"## Resolution wave {wave}",""]
+        for key, row in rows.items():
+            lines += [f"### {key} · {row['audit']['status']}", "", row["objection"], "",
+                      row["proposal"]["claim"], "", row["proposal"]["limits"], "",
+                      row["audit"]["analysis"], ""]
     names = list(result["votes"])
     lines += ["", "## Disposition of every record", "",
               f"{len(data['items'])} records reviewed. The panel differed on {len(result['differences'])} placements. "
@@ -251,19 +259,30 @@ def render(data, result):
 
 def run(root, *, live=False, dest=None):
     from .research_archive import checkpoint
+    from . import resolution
     data = inventory(root, strategy.snapshot(root))
     folder = archive(root, data)
-    if dest:
-        export(data, dest)
     if not live:
+        if dest:
+            export(data, dest)
         checkpoint(root)
         return folder
-    with research.exclusive(folder):
-        result = assess(folder, data)
+    with research.exclusive(folder.parent):
+        while True:
+            extra = resolution.sources(root)
+            result = resolution.seed(root, data) or assess(folder, data)
+            if result["decision"]["blockers"]:
+                result = resolution.resolve(folder,data,result,extra)
+            latest = inventory(root, strategy.snapshot(root))
+            if latest == data and extra == resolution.sources(root):
+                break
+            print("[synthesis] evidence advanced, refreshing affected work and panel",flush=True)
+            data = latest
+            folder = archive(root, data)
+        if dest:
+            export(data, dest)
         write(folder/"review.json", result)
         write(folder/"report.md", render(data, result))
-        check(inventory(root, strategy.snapshot(root)) == data,
-              "Evidence changed during synthesis. Review the refreshed inventory before writing.")
         # Give imported writers lossless, per-result work orders, even for very long proofs.
         orders = {}
         for k, (destination, reason) in result["decision"]["placements"].items():
@@ -272,7 +291,7 @@ def run(root, *, live=False, dest=None):
                 write(folder/"writing"/(k+".json"), row)
                 orders[k] = exploration._hash(row)
         state = dict(inventory=result["inventory"], review=exploration._hash(result),
-                     status=result["status"], orders=orders)
+                     status=result["status"], orders=orders, source_hash=exploration._hash(extra))
         write(folder.parent/"latest.json", state)
     checkpoint(root)
     return folder
@@ -284,6 +303,9 @@ def writing_plan(root):
     check(link.is_file(), "Run synthesis --live before drafting a strategic campaign")
     data = inventory(root, strategy.snapshot(root))
     state = read(link)
+    from . import resolution
+    check(state.get("source_hash")==exploration._hash(resolution.sources(root)),
+          "Changed reconciliation evidence. Repeat synthesis before drafting")
     check(state["inventory"]==exploration._hash(data), "Changed evidence. Repeat synthesis before drafting")
     folder = link.parent/state["inventory"][:20]
     result = read(folder/"review.json")
@@ -305,6 +327,8 @@ def writing_plan(root):
               and row["source"]==source["source"], "Changed writing order")
         retained[key] = card(source)
     return dict(inventory=result["inventory"], plan=result["decision"], instructions=GUIDE,
+                resolutions=[{k:row["proposal"] for k,row in wave.items()}
+                             for wave in result.get("repairs",[])],
                 retained=retained,
                 sources={k:item["source"] for k,item in data["items"].items()})
 

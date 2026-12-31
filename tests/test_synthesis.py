@@ -84,6 +84,7 @@ class Synthesis(TestCase):
             self.packet["current_science"]["manuscript"]["text"]="updated"
             with self.assertRaisesRegex(Stop,"Changed evidence"):
                 syn.writing_plan(self.root)
+
             self.packet["current_science"]["manuscript"]["text"]="Article"
             write(folder/"writing/F003.json",{})
             with self.assertRaisesRegex(Stop,"writing order"):
@@ -96,11 +97,84 @@ class Synthesis(TestCase):
                 receipt=prompt.split("Required page_id ")[-1].split(".")[0]
                 keys=prompt.split("Required notes keys ")[-1].split(", ")
                 return dict(page_id=receipt,notes={k:"note" for k in keys})
+            if "Resolve the assigned objection" in prompt:
+                return dict(claim="Claim",resolution="Gap in premise",limits="Gap",
+                            open=["Proof dispute"],sources=["F003"])
+            if "Independently check the objection" in prompt:
+                return dict(status="BLOCKED",analysis="Missing law",corrections=["Missing law"],progress=False)
+            if "Repeat consolidation" in prompt:
+                return dict(vote(self.keys),checks={"B01":["OPEN","Missing law"]},changes={})
             self.assertIn("Your notes from all pages",prompt)
             return vote(self.keys,blockers=["Proof dispute"])
         with patch.object(syn.strategy,"snapshot",return_value=self.packet), \
              patch.object(syn,"_send",side_effect=send):
             folder=syn.run(self.root,live=True)
-            self.assertEqual("NEEDS_RECONCILIATION",read(folder/"review.json")["status"])
+            self.assertEqual("RECONCILIATION_BLOCKED",read(folder/"review.json")["status"])
             with self.assertRaisesRegex(Stop,"blockers"):
                 syn.writing_plan(self.root)
+
+
+    def test_repair_before_new_panel_and_fresh_writing_orders(self):
+        self.theory["proposal"]["argument"]="short"
+        attempts = []
+        calls = []
+        def send(model,prompt):
+            calls.append(model)
+            if "Resolve the assigned objection" in prompt:
+                attempts.append(model)
+                if len(attempts)==2:
+                    self.assertIn("Address endpoint",prompt)
+                return dict(claim="Theorem",resolution="new proof "+str(len(attempts)),limits="Finite",
+                            sources=["F003"],open=[])
+            if "Independently check the objection" in prompt:
+                self.assertEqual("opus",model)
+                again = len(attempts)==1
+                return dict(status="REPAIR" if again else "PASS",analysis="Checked",
+                            corrections=["Address endpoint"] if again else [],progress=True)
+            if "Repeat consolidation" in prompt:
+                self.assertIn("new proof 2",prompt)
+                return dict(vote(self.keys),checks={"B01":["CLOSED","Endpoint fixed"]},
+                            changes={"F003":["MAIN","Established theorem"]})
+            return vote(self.keys,blockers=["Check F003"])
+        with patch.object(syn.strategy,"snapshot",return_value=self.packet), \
+             patch.object(syn,"_send",side_effect=send):
+            folder=syn.run(self.root,live=True)
+            n=len(calls)
+            self.assertEqual(attempts,["astra-math","astra-math"])
+            self.assertEqual(n,2*(len(syn.team.MILESTONE_PANEL)+1)+4)
+            self.assertEqual(read(folder/"review.json")["status"],"READY_FOR_DRAFT")
+            self.assertEqual(read(folder/"writing/F003.json")["destination"],"MAIN")
+            self.assertEqual(syn.writing_plan(self.root)["resolutions"][0]["B01"]["resolution"],"new proof 2")
+            syn.run(self.root,live=True)
+            self.assertEqual(n,len(calls))
+            write(self.root/"synthesis-sources.json",dict(a=dict(sources=[],text="new evidence")))
+            with self.assertRaisesRegex(Stop,"Changed reconciliation evidence"):
+                syn.writing_plan(self.root)
+
+    def test_refresh_during_synthesis(self):
+        import copy
+        self.theory["proposal"]["argument"]="short"
+        before=copy.deepcopy(self.packet)
+        before["current_science"]["id"]="earlier"
+        with patch.object(syn.strategy,"snapshot",side_effect=[before,self.packet,self.packet]), \
+             patch.object(syn,"_send",return_value=vote(self.keys)):
+            folder=syn.run(self.root,live=True)
+            self.assertEqual(read(folder/"inventory.json")["science_id"],"one")
+
+    def test_stalled_objection_cannot_be_voted_away(self):
+        self.theory["proposal"]["argument"]="short"
+        def send(model,prompt):
+            if "Resolve the assigned objection" in prompt:
+                return dict(claim="Claim",resolution="same proof",limits="None",sources=["F003"],open=[])
+            if "Independently check the objection" in prompt:
+                return dict(status="REPAIR",analysis="Wrong",corrections=["missing proof"],progress=False)
+            if "Repeat consolidation" in prompt:
+                return dict(vote(self.keys),checks={"B01":["CLOSED","Done"]},changes={})
+            return vote(self.keys,where="MAIN",blockers=["Check F003"])
+        with patch.object(syn.strategy,"snapshot",return_value=self.packet), \
+             patch.object(syn,"_send",side_effect=send):
+            folder=syn.run(self.root,live=True)
+            result=read(folder/"review.json")
+            self.assertEqual(result["repairs"][0]["B01"]["attempts"],3)
+            self.assertEqual(result["decision"]["checks"]["B01"][0],"OPEN")
+            self.assertEqual(result["status"],"RECONCILIATION_BLOCKED")
