@@ -241,11 +241,20 @@ def draft(session,snap,last,decision,directory,context):
     refs=packet["references"]
     extra=context.get("references",{})
     check(not refs.keys() & extra.keys(),"Additional references must have unique keys")
+    if extra:
+        # Local attribution notes do not establish that a paper exists in a public registry.
+        from .. import evidence, publications
+        for row in extra.values():
+            publications.edition(row)
+        if session.mode not in ("example","fixture"):
+            evidence.references(extra,{k:evidence.resolve(r["id"]) for k,r in extra.items()})
     refs.update(extra)
     selected=set(decision["selected"])
     raw={c["id"]:c for c in last["synthesis"]["claims"] if c["id"] in selected}
     check(set(raw)==selected and selected, "Empty or unknown core")
     packet.update(attribution=context.get("attribution",""), scope=decision["thesis"],challenges=last["tasks"],
+                  citation_policy="Credit inherited arguments explicitly. Supply full proofs when only "
+                  "private notes exist. Never cite these notes or claim their results as new.",
                   audience=decision["audience"], recommended_journal=decision["recommended"])
     if last.get("retrospective"):
         packet["retrospective"] = last["retrospective"]
@@ -308,7 +317,7 @@ def draft(session,snap,last,decision,directory,context):
             write(folder/"contributions.json",session.contributions)
         from .. import manuscript_review
         issues.extend(manuscript_review.gate(session.root,out,last["retrospective"],
-                                             session.cfg["venue"],session.mode))
+                                             session.cfg["venue"],session.mode,references=refs))
         cited=read(out/"paper/citations.json")
         if not cited:
             issues.append("Cite the relevant verified literature.")

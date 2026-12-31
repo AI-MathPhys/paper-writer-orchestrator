@@ -10,6 +10,7 @@ from xml.etree import ElementTree as ET
 
 from . import __version__
 from .common import Stop, check, digest, nonempty, read, slug, strings, write
+from .publications import ARXIV, IDENTIFIER
 
 
 def select(path, spec):
@@ -89,12 +90,12 @@ def resolve(identifier):
     if re.fullmatch(r"doi:10\.\d{4,9}/[^\s{}\\]+", identifier):
         url = "https://api.crossref.org/works/" + quote(identifier[4:], safe="")
         return crossref(json.loads(fetch(url))["message"])
-    check(re.fullmatch(r"arxiv:\d{4}\.\d{4,5}(?:v\d+)?", identifier),
+    check(re.fullmatch("arxiv:"+ARXIV, identifier),
           f"Use doi: or arxiv: for {identifier}")
     url = "https://export.arxiv.org/api/query?" + urlencode({"id_list": identifier[6:]})
     entry = ET.fromstring(fetch(url)).find("{*}entry")
     check(entry is not None, f"Missing arXiv entry {identifier}")
-    returned = entry.findtext("{*}id").split("/")[-1]
+    returned = entry.findtext("{*}id").split("/abs/")[-1]
     check(returned == identifier[6:] or re.sub("v[0-9]+$", "", returned) == identifier[6:],
           f"Unexpected arXiv response for {identifier}")
     return dict(id=identifier, title=" ".join(entry.findtext("{*}title").split()),
@@ -121,8 +122,7 @@ def references(registry, receipts):
         slug(key)
         check(strings(entry["authors"]) and entry["authors"] and nonempty(entry["title"])
               and nonempty(entry["venue"]) and type(entry["year"]) is int
-              and re.fullmatch(r"(?:arxiv:\d{4}\.\d{4,5}(?:v\d+)?|doi:10\.\d{4,9}/[^\s{}\\]+)",
-                               entry["id"]), f"Malformed reference {key}")
+              and re.fullmatch(IDENTIFIER, entry["id"]), f"Malformed reference {key}")
         for field in ("id", "title", "authors", "venue", "year"):
             expected, found = entry[field], receipts[key][field]
             if field == "id" and entry[field].startswith("doi:"):

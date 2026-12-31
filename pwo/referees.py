@@ -66,6 +66,9 @@ def normalize(row):
 def review(tex, journal, folder, *, allow_partial=False):
     check(nonempty(journal), "Specify a target journal")
     manuscript = scientific_text(tex)
+    if r"\bibitem" in manuscript:
+        from .publications import cited
+        cited(manuscript)
     prompt = BRIEF.format(journal=journal) + "\n\n" + manuscript
     digest = hashlib.sha256(manuscript.encode()).hexdigest()
     def referee(model):

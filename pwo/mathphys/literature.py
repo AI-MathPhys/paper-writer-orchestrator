@@ -13,8 +13,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from ..common import Stop, check, clean_env, digest, nonempty, read, slug, write
 from ..formal import fingerprint
+from ..publications import ARXIV, edition as public_edition
 
-ARXIV = r"(?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?/\d{7})(?:v\d+)?"
 LIMIT = 25_000_000
 
 
@@ -128,6 +128,10 @@ def acquire(base, ref, pin):
             url = pin["url"]
             check(url.startswith("https://") and nonempty(pin["edition"]), "Label public source and edition")
             data, edition = file.read_bytes(), pin["edition"]
+        elif "public_pdf" in pin:
+            approved, url = public_edition(ref)
+            check(pin == approved, "Public edition does not match registry")
+            data, edition = fetch(url,LIMIT), "Public scholarly PDF"
         else:
             code = pin.get("arxiv") or locate(ref["id"])
             check(isinstance(code,str) and re.fullmatch(ARXIV,code), "No public arXiv copy located")
@@ -189,7 +193,8 @@ def collect(session, packet, feedback, *, keys=None):
         write(request,dict(question=packet["question"],objections=feedback[:24]))
     scope = read(request)
     if pins.get("_discover") is True and keys is None:
-        leads = reader.ask("source-scout", dict(scope, references=original),model="astra")
+        leads = reader.ask("source-scout", dict(scope, references=original,
+                           current_gaps=feedback[:24]),model="astra")
         rejected = []
         for row in leads["papers"]:
             try:
@@ -203,11 +208,12 @@ def collect(session, packet, feedback, *, keys=None):
     mentioned = list(dict.fromkeys(re.findall(r"\[@([a-z0-9_-]+)\]", " ".join(feedback))))
     order = list(dict.fromkeys([*(k for k in mentioned if k in refs), *refs]))
     reports = {}
-    for k in (order[:12] if keys is None else keys):
+    for k in (order if keys is None else keys):
         slug(k)
         ref = refs[k]
         try:
-            record, pages = acquire(base, ref, pins.get(k,{}))
+            pin = pins[k] if k in pins else public_edition(ref)[0]
+            record, pages = acquire(base, ref, pin)
         except (OSError, Stop, KeyError, TypeError, ValueError, AttributeError, subprocess.TimeoutExpired) as exc:
             reports[k] = dict(status="unavailable", reason=str(exc)[:140] if isinstance(exc,Stop) else type(exc).__name__)
             continue
@@ -240,11 +246,13 @@ def attach(session, packet, feedback, snapshot):
         return
     reports = collect(session, packet, feedback)
     write(snapshot/"source-reviews.json", reports)
-    selected = {}
+    # Reserve space for every source before expanding the most relevant entries.
+    selected = {k:dict(status=v["status"], condensed=True) for k,v in reports.items()}
+    check(len(json.dumps(selected).encode()) <= 49000, "Split the literature packet into smaller topics")
     for k, v in reports.items():
         if len(json.dumps(dict(selected,**{k:v}),ensure_ascii=False).encode()) <= 49000:
             selected[k] = v
     packet["source_reviews"] = selected
     session.tracker.event("literature",read=[k for k,v in selected.items() if v["status"]=="read"],
                           unavailable=[k for k,v in reports.items() if v["status"]=="unavailable"],
-                          omitted=sorted(set(reports)-set(selected)))
+                          condensed=[k for k,v in selected.items() if v.get("condensed")])

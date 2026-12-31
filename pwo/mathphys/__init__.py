@@ -264,7 +264,7 @@ def run(root, command="run", **opts):
                 continue
             from .. import manuscript_review
             feedback.extend(manuscript_review.gate(root, output, packet["retrospective"],
-                                                    config["venue"], session.mode))
+                                                    config["venue"], session.mode, references=packet["references"]))
             if (session.mode == "mixed" or opts.get("supervised")) and not read(output / "paper/citations.json"):
                 feedback.append("Register, verify and cite the relevant literature.")
             elif session.mode == "mixed" and not opts.get("refresh"):

@@ -1,5 +1,7 @@
 # Academic tone in manuscript text
 
+Use primary, publicly readable research for literature comparisons. Prefer the published paper with an open edition or a scholarly preprint. Give each citation a purpose in the argument. Compare the closest alternatives, assumptions and limitations where readers need the distinction. Check relevant foundations, nearby fields and recent results. Avoid numerical citation targets and lists of unrelated papers. Treat internal notes and repository PDFs as research inputs. When an inherited result lacks a public source, credit its origin and give a self-contained argument. If the argument cannot be supplied, flag the dependency for revision.
+
 During consolidation, do not use rhetorical questions anywhere in the manuscript. Apply this rule to inherited passages and new writing alike. Check the title, headings, abstract, introduction, transitions, results, proofs, methods, discussion, outlook, footnotes, appendices and supplementary material. Check every display, including the graphical abstract, panel titles, annotations, axes, legends, table headings and cells, and captions. Use concise descriptive labels inside figures.
 
 Use direct, declarative academic prose. Do not address the reader with a question, stage a question and answer, or announce that a question “naturally arises”. State the observation, unresolved issue or inference that motivates the next step. Rewrite the sentence, preserving its scientific meaning. Simply deleting the question mark is insufficient.

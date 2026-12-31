@@ -186,7 +186,7 @@ def review(directory, tex, items, track, mode):
                 "NO_HISTORY" if not items else "ADVISORY" if mode=="codex-only" else "PASS")
 
 
-def gate(root, output, handoff, track, mode, scope=None):
+def gate(root, output, handoff, track, mode, scope=None, *, references=None):
     record = None
     if handoff and handoff["sources"]:
         signature = handoff["signature"]
@@ -196,6 +196,12 @@ def gate(root, output, handoff, track, mode, scope=None):
     path = output/"paper/main.tex"
     tex = path.read_bytes().decode()
     result = review(root/"work/manuscript-review",tex,inventory(record,scope),track,mode)
+    if references is not None:
+        from . import publications
+        gaps = publications.audit(root,output,tex,references,track,mode)
+        if gaps:
+            result["tasks"].extend(gaps)
+            result["status"] = "REVISE"
     edits = tone.revisions(output, tex)
     if edits:
         result["tone"] = edits

@@ -104,6 +104,12 @@ The detailed ML strategy and [research coverage reconciliation](docs/synthesis.m
 
 ## Evidence and verification
 
+Live manuscript consolidation checks every cited work, including appendix citations, across all profiles. Use a DOI or arXiv ID. A DOI record alone cannot establish access. The reader tries to locate an arXiv copy. Set the registry entry's `public_url` to an arXiv abstract page or a direct open paper on an approved scholarly host (PMLR, NeurIPS, ACL, CVF, OpenReview or Berkeley Digital Collections). Private notes can establish attribution internally. Credit their contributors and supply self-contained proofs in the manuscript.
+
+The check retrieves public PDFs by identifier or approved URL, checks title and author, and records the edition and checksum. A separate reviewer checks coverage of closest alternatives, foundations, adjacent work and recent developments. Missing evidence or a material gap requires revision. See `literature-audit.json` beside the manuscript coverage record. This is a coverage assessment, not a proof of priority or a substitute for checking the cited passage. Offline examples and fixtures make no access claims.
+
+Record completed searches in `work/literature/searches.json` as an array of objects with `query`, `finding` and `keys` (a list of cited keys). Only send public search terms to external indexes. The reviewer reads this record to distinguish a missing comparison from an optional lead. It does not search the web. The supervised mathematical physics reader can scout additional preprints when `_discover` is true in `work/literature/links.json`.
+
 The orchestrator combines model-assisted interpretation with deterministic checks performed by the host program. It does not treat plausible generated text or agreement between model reviewers as proof.
 
 | Mechanism | What it checks |

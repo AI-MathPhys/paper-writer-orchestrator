@@ -82,6 +82,14 @@ class PublicReading(unittest.TestCase):
         self.assertEqual(self.packet["source_reviews"]["ref"]["status"], "unavailable")
         self.assertTrue(read(self.base/"work/literature/unresolved.json"))
 
+    def test_reads_beyond_first_twelve(self):
+        self.packet["references"] = {f"ref{i}":REF for i in range(17)}
+        receipt = dict(edition="preprint",url="https://arxiv.org/pdf/1112.3853",sha256="fixture")
+        with patch.object(lit,"acquire",return_value=(receipt,PAGES)) as acquire:
+            reviews = lit.collect(self.session,self.packet,[])
+        self.assertEqual(acquire.call_count,17)
+        self.assertEqual(reviews["ref16"]["status"],"read")
+
     def test_distinct_packet_budgets(self):
         data = dict(source_reviews={"paper":"a"*44000},past_directions=["b"*155000],claims="c"*235000)
         self.assertEqual(json.loads(engine.packet_text("synthesis",data,codex_only=True)),data)

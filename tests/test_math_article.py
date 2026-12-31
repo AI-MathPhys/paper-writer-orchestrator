@@ -108,7 +108,7 @@ class Article(unittest.TestCase):
                         dict(kind="appendix", heading="Details", paragraphs=["For [[step]]."])])
 
     refs = dict(prior=dict(authors=["Example Author"], title="Prior article", venue="Example",
-                           year=2025, id="example"))
+                           year=2025, id="arxiv:2501.00001"))
 
     def test_layout_and_unchanged_shared_text(self):
         tex, cited = render.article(self.sample(), self.graph, self.refs)

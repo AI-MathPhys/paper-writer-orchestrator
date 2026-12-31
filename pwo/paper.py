@@ -230,6 +230,7 @@ def arrange(items, visuals):
 
 def bibliography(order, refs):
     """Typeset one numeric entry per key in source order, including appendix-only citations."""
+    from .publications import edition
     check(set(order) == set(refs), "Every registered reference must be cited")
     lines = [r"\begin{thebibliography}{" + str(len(order)) + "}"]
     for key in order:
@@ -237,8 +238,15 @@ def bibliography(order, refs):
         authors = ", ".join(escape(a) for a in row["authors"])
         title = escape(row["title"])
         venue = escape(row["venue"])
+        _, url = edition(row)
+        link = url or "https://doi.org/"+row["id"][4:]
+        label = escape(row["id"])
+        if url and row["id"].startswith("doi:"):
+            label += " (open text)"
+        link = link.replace("%",r"\%")
         lines += [r"\bibitem{" + key + "}", authors + ". " + title.rstrip(".") + ". "
-                  + r"\emph{" + venue + "}, " + str(row["year"]) + ". " + escape(row["id"]) + "."]
+                  + r"\emph{" + venue + "}, " + str(row["year"]) + ". "
+                  + r"\href{" + link + "}{" + label + "}."]
     return "\n".join([*lines, r"\end{thebibliography}"])
 
 

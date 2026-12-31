@@ -430,7 +430,8 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 narrative.save_opening(snapshot, chart)
                 if not review_only:
                     from . import manuscript_review
-                    manuscript_review.gate(root, snapshot, retrospect, "machine-learning", mode, scope)
+                    manuscript_review.gate(root, snapshot, retrospect, "machine-learning", mode, scope,
+                                           references=refs)
                 count = len(draft["abstract"].split())
                 if not 130 <= count <= 170:
                     warnings.append(f"Abstract has {count} words. Aim for 150.")
