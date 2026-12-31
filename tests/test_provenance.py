@@ -99,9 +99,10 @@ class Disclosure(unittest.TestCase):
         self.assertEqual(len(record["contributions"]),len(calls))
         self.assertEqual(record["review"]["model_overlap"],"overlapping models")
         tex = p.disclosure(record)
-        for url in (p.REPO, pub["report_url"], pub["archive_url"], "mailto:" + p.CONTACT):
+        for url in (p.REPO, pub["report_url"], pub["archive_url"]):
             self.assertIn(r"\url{" + url + "}", tex)
-        self.assertNotIn(r"\href{",tex)
+        self.assertIn(r"\href{mailto:" + p.CONTACT + "}", tex)
+        self.assertIn("issues that remain open", tex)
         self.assertIn("Verification records & Link pending",tex)
         self.assertIn("1 checked declaration",tex)
         self.assertIn("Claude Opus 5.6 (novelty, physics)", tex)
@@ -111,6 +112,30 @@ class Disclosure(unittest.TestCase):
         self.assertIn("Check the domain.",(self.root/"review/report.md").read_text(encoding="utf8"))
         self.assertIn("mp_x",(self.root/"verification/README.md").read_text(encoding="utf8"))
         self.assertEqual(record["release"]["sha256"]["disclosure.tex"],digest(self.root/"disclosure.tex"))
+
+    def test_grand_tensor_disclosure_connects_credit_and_review_limits(self):
+        pub = dict(self.pub, prior_contributions="The investigator supplied the question and two proofs.")
+        gtt = r"\href{" + p.GRAND_TENSOR + "}{Grand Tensor Theory}"
+        calls = [p.contribution("outline","astra",{},"a"),
+                 p.contribution("audit","astra",dict(article=True,lens="rigor"),"b")]
+        for profile in ("CMP","ATMP","machine-learning","nature-portfolio"):
+            with self.subTest(profile=profile):
+                r = p.build(pub,"Title",calls,profile=profile,mode="mixed",reports={"rigor":{}})
+                self.assertIn(gtt,p.byline(pub=pub))
+                self.assertIn(gtt,p.byline(r))
+                prose = p.disclosure(r).split(r"\medskip")[0].strip().split("\n\n")
+                self.assertEqual(len(prose),4)
+                self.assertIn(gtt,prose[1])
+                self.assertIn(r"\href{" + p.REPO + "}{Paper Writer Orchestrator}", prose[1])
+                self.assertIn(pub["prior_contributions"],prose[1])
+                self.assertIn("same AI model",prose[2])
+                self.assertIn("no human has reviewed",prose[2])
+                self.assertIn("provisional",prose[2])
+                self.assertIn(p.CONTACT,prose[3])
+                self.assertLess(len(" ".join(prose[1:]).split()),100)
+                r["review"]["manuscript_review"] = False
+                self.assertIn("do not establish",p.disclosure(r))
+                self.assertNotIn("same AI model",p.disclosure(r))
 
     def test_visible_release_links_preserve_status_and_validation(self):
         pub = dict(self.pub, report_url="https://example.org/report", verification_url=policy.PLACEHOLDER,
@@ -199,9 +224,12 @@ class Disclosure(unittest.TestCase):
         self.assertFalse(read(self.root/"layout.json")["overfull"])
         pdf = subprocess.check_output(["pdftotext","-raw",str(self.root/"main.pdf"),"-"],encoding="utf8")
         annotations = subprocess.check_output(["pdfinfo","-url",str(self.root/"main.pdf")], encoding="utf8")
-        for url in (p.REPO, "mailto:"+p.CONTACT, pub["report_url"], pub["verification_url"], pub["archive_url"]):
+        self.assertIn("mailto:"+p.CONTACT, annotations)
+        self.assertIn(p.CONTACT, "".join(pdf.split()))
+        for url in (p.GRAND_TENSOR, p.REPO, pub["report_url"], pub["verification_url"], pub["archive_url"]):
             self.assertIn(url, "".join(pdf.split()))
             self.assertIn(url, annotations)
+        self.assertGreaterEqual(annotations.count(p.GRAND_TENSOR),3)
 
     def test_codex_only_and_cached_results(self):
         cfg = dict(venue="CMP",publication=self.pub)

@@ -276,40 +276,72 @@ def status(record):
     return "Automated scientific review" if record["review"]["manuscript_review"] else "Scientific review unconfirmed"
 
 
+def _programme_name(programme):
+    from .paper import escape
+    if programme == "Grand Tensor Theory":
+        return r"\href{" + GRAND_TENSOR + "}{Grand Tensor Theory}"
+    return escape(programme)
+
+
 def byline(record=None, pub=None):
     from .paper import escape
     names = record or identity(pub or {})
     programme = names["programme"]
-    extra = "" if programme == "AI-MathPhys" else r" \(\cdot\) " + escape(programme)
+    extra = "" if programme == "AI-MathPhys" else r" \(\cdot\) " + _programme_name(programme)
     return (r"\textbf{" + escape(names["system"]) + r"}\\{\small AI-MathPhys" + extra + r"}\\"
             r"{\footnotesize\itshape AI-generated manuscript \(\cdot\) " + status(record)
             + r" \(\cdot\) No human manuscript review}")
 
 
-def disclosure(record):
-    from .paper import email_url, escape, publication_url, publication_text
-    from .policy import PLACEHOLDER
+def _grand_tensor_prose(record):
+    """Connect the source of the work to its review limits. Leave the workflow to the table."""
+    from .paper import escape, publication_text
+    article, review = record["manuscript"], record["review"]
+    programme = _programme_name(record["programme"])
+    software = r"\href{" + REPO + "}{Paper Writer Orchestrator}"
+    intro = (r"\textbf{" + escape(record["system"]) + "} used " + software
+             + " to prepare this manuscript autonomously as part of the " + programme
+             + " programme at AI-MathPhys.")
+    if article.get("prior_contributions"):
+        prior = publication_text(article, "prior_contributions", "")
+        intro += " " + prior.replace("Grand Tensor Theory", programme).replace("Paper Writer Orchestrator", software)
+    if review["manuscript_review"]:
+        assessment = {
+            "same-model": "The same AI model wrote and assessed the manuscript in separate sessions.",
+            "cross-model": "AI models other than those used for writing assessed the manuscript in separate sessions.",
+            "overlapping models": ("Some of the AI models that helped write the manuscript "
+                                   "also assessed its arguments in separate sessions."),
+            "unknown": ("AI reviewers assessed the manuscript in separate sessions. "
+                        "The available records do not identify the original writing model."),
+        }[review["model_overlap"]]
+        if review["open_issues"]:
+            assessment += " The review report identifies issues that remain open."
+    else:
+        assessment = "The available records do not establish that an AI review of the manuscript was completed."
+    assessment += (" Since no human has reviewed the manuscript or independently verified the results, "
+                   "the conclusions remain provisional.")
+    contact = ("Contact the project maintainer, " + MAINTAINER +
+               r", at \href{mailto:" + CONTACT + r"}{\nolinkurl{" + CONTACT + "}}.")
+    return [intro, assessment, contact]
 
-    def link(key):
-        url = publication_url(record["release"], key)
-        return "Link pending" if url == PLACEHOLDER else url
 
+def _disclosure_prose(record):
+    from .paper import email_url, escape, publication_text
     article, review = record["manuscript"], record["review"]
     example = article["status"] == "illustration"
-    heading = r"\section*{AI generation and scientific provenance}"
     if example:
         intro = "This offline example illustrates the AI disclosure. No live model was used."
     elif article["imported"]:
         intro = ("This manuscript was supplied for editorial assessment as an AI-generated work. "
                  "The record covers this assessment only. Original generation has not been independently traced.")
+    elif record["programme"] == "Grand Tensor Theory":
+        return _grand_tensor_prose(record)
     else:
         intro = (r"\textbf{" + escape(record["system"]) + "} generated this manuscript autonomously "
                  "for " + escape(record["programme"]) + ".")
     intro += " Paper Writer Orchestrator, maintained by " + MAINTAINER + ", coordinated the workflow."
     if article["prior_contributions"]:
         intro += " " + publication_text(article, "prior_contributions", "")
-    elif not article["imported"] and not example and record["programme"] == "Grand Tensor Theory":
-        intro += " The starting questions and prior mathematical material came from the Grand Tensor Theory programme."
     if record["models"]:
         intro += " The table identifies the configured model versions for the recorded tasks."
     if review["manuscript_review"]:
@@ -328,6 +360,20 @@ def disclosure(record):
                "The conclusions remain provisional pending independent verification.")
     contact = ("Questions, corrections and independent assessments are welcome. Please contact the project "
                "maintainer, " + MAINTAINER + ", at " + email_url(CONTACT) + ".")
+    return [intro, assessment, warning, contact]
+
+
+def disclosure(record):
+    from .paper import escape, publication_url, publication_text
+    from .policy import PLACEHOLDER
+
+    def link(key):
+        url = publication_url(record["release"], key)
+        return "Link pending" if url == PLACEHOLDER else url
+
+    article, review = record["manuscript"], record["review"]
+    example = article["status"] == "illustration"
+    heading = r"\section*{AI generation and scientific provenance}"
     links = dict(record["release"])
     if record["programme"] == "Grand Tensor Theory":
         links.setdefault("programme_url", GRAND_TENSOR)
@@ -362,7 +408,7 @@ def disclosure(record):
              r"\toprule\textbf{Component} & \textbf{Record}\\\midrule"]
     table.extend(key + " & " + value + r"\\" for key,value in rows)
     table.append(r"\bottomrule\end{tabularx}\par}")
-    return "\n\n".join([heading, intro, assessment, warning, contact, "\n".join(table)])
+    return "\n\n".join([heading, *_disclosure_prose(record), "\n".join(table)])
 
 
 def save(folder, record, reports=None):
