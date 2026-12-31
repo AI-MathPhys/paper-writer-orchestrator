@@ -104,6 +104,8 @@ The detailed ML strategy and [research coverage reconciliation](docs/synthesis.m
 
 ## Evidence and verification
 
+When revising against the same sources, the framing reviewers check their outstanding objections first. New optional polish stays advisory. A missing repair, material regression or scientific misrepresentation can still block release. Changing the set of sources starts a fresh assessment.
+
 After the public literature audit passes, two independent section reviews revisit the introduction and discussion. They check how the nearest prior results affect the motivating gap, novelty, limitations and outlook. Each cites a passage from its own section. A material mismatch returns a section-specific task to the revision cycle before release. The reviewers also handle the unheaded Nature opening and mathematical papers with an integrated conclusion. Their reports are in `literature-framing.json` beside the audit. Any change to the manuscript or its source comparisons triggers fresh checks.
 
 For existing TeX manuscripts, `pwo.framing.assess` accepts the passing audit and an optional `drafts` mapping of introduction and discussion to their original text. This produces proposed paragraphs for editorial integration. The writer's proposals cannot approve a release. Run the literature and framing checks again on the revised manuscript before obtaining the final referee reports.

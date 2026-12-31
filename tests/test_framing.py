@@ -60,6 +60,24 @@ class Framing(unittest.TestCase):
             self.assertEqual(read(self.root/"coverage.json")["status"],"REVISE")
             self.assertTrue(all(c.args[0]=="astra" for c in call.call_args_list))
 
+    def test_repair_is_focused_and_a_new_source_resets_scope(self):
+        current = TEX
+        with patch.object(framing.agents,"assigned_call",side_effect=self.reply) as call:
+            framing.gate(self.root,self.root,current,"CMP","mixed")
+            current = current.replace(CLOSE,CLOSE+" The distinction matters.")
+            write(self.path,dict(self.audit,manuscript=fingerprint(current)))
+            framing.gate(self.root,self.root,current,"CMP","mixed")
+            for invocation in call.call_args_list[2:]:
+                packet = json.loads(invocation.args[3].splitlines()[-1])
+                expected = "Explain the assumption." if packet["section"]=="discussion" else ""
+                self.assertEqual(packet["previous_section_review"]["task"],expected)
+            framing.gate(self.root,self.root,current,"CMP","mixed")
+            self.assertEqual(call.call_count,4)
+            write(self.path,dict(self.audit,manuscript=fingerprint(current),sources={"prior":{},"added":{}}))
+            framing.gate(self.root,self.root,current,"CMP","mixed")
+            self.assertEqual(call.call_count,6)
+            self.assertNotIn("previous_section_review",call.call_args.args[3])
+
     def test_suggestions_do_not_approve_or_change_source(self):
         with patch.object(framing.agents,"assigned_call",side_effect=self.reply):
             result = framing.assess(self.root,TEX,"Quantum","mixed",self.audit,drafts=framing.passages(TEX))

@@ -32,7 +32,7 @@ Ignore author details and disclosures. Return JSON with assessment (specific pro
 citation keys), and task (one concrete repair or empty string)."""
 
 
-def assess(root, tex, track, mode, audit, *, drafts=None, guidance=""):
+def assess(root, tex, track, mode, audit, *, drafts=None, guidance="", previous=None):
     """Draft suggestions stay separate from the manuscript. Only a fresh review can pass it."""
     check(audit["status"] == "PASS" and audit["manuscript"] == fingerprint(tex),
           "Use a passing literature audit of this manuscript before reviewing its framing")
@@ -48,6 +48,13 @@ def assess(root, tex, track, mode, audit, *, drafts=None, guidance=""):
 Require revision only for a material omission, misleading comparison, incoherent transition or
 opening/closing mismatch. Optional polish belongs in assessment. No citation quotas. Give a
 section-specific task that a writer can execute without expanding the scientific scope."""
+            if previous:
+                instruction += """
+This is a focused reread after repair. Check whether the previous request was addressed.
+Preserve a pass when its reasoning still holds. A further blocking task must identify an
+unresolved request, a material regression, or a concrete scientific misrepresentation.
+Additional comparisons, numerical detail and preferences for different prose are optional
+unless needed for accuracy. Put optional suggestions only in assessment."""
             data_section = passages(tex)[section]
         else:
             instruction += """
@@ -59,6 +66,8 @@ preamble, comments, environments, illustrations or layout commands."""+agents.ma
         data = dict(track=track, section=section, manuscript=tex, comparisons=audit["areas"],
                     sources=audit["sources"], guidance=guidance)
         data["original"] = data_section
+        if previous:
+            data["previous_section_review"] = previous[section]["answer"]
         prompt = instruction+"\n"+json.dumps(data,ensure_ascii=False)
         signature = fingerprint([agents.MODELS[model],prompt])
         path = root/"work/literature/framing"/(signature+".json")
@@ -104,9 +113,21 @@ def gate(root, output, tex, track, mode):
     if mode in ("example","fixture"):
         return []
     audit = read(output/"literature-audit.json")
-    reports = assess(root,tex,track,mode,audit)
+    # Recheck earlier objections when revising against the same sources.
+    scope = fingerprint([track,mode,audit["sources"]])
+    state = root/"work/literature/framing"/("repair-"+scope+".json")
+    prior = read(state) if state.is_file() else None
+    if prior and prior["manuscript"] == audit["manuscript"]:
+        previous = prior["previous"]
+    elif prior and prior["status"] == "REVISE":
+        previous = prior["sections"]
+    else:
+        previous = None
+    reports = assess(root,tex,track,mode,audit,previous=previous)
     tasks = [f"Revise {part} after literature review. "+r["answer"]["task"].strip()
              for part,r in reports.items() if r["answer"]["task"].strip()]
-    write(output/"literature-framing.json",dict(manuscript=fingerprint(tex),audit=fingerprint(audit),
-          sections=reports,tasks=tasks,status="REVISE" if tasks else "PASS"))
+    result = dict(manuscript=fingerprint(tex),audit=fingerprint(audit),sections=reports,
+                  tasks=tasks,status="REVISE" if tasks else "PASS")
+    write(output/"literature-framing.json",result)
+    write(state,dict(result,previous=previous))
     return tasks
