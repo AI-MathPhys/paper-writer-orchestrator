@@ -104,6 +104,10 @@ The detailed ML strategy and [research coverage reconciliation](docs/synthesis.m
 
 ## Evidence and verification
 
+Final consolidation checks the continuity of every section on all three tracks. Each reader receives the section as rendered in TeX, including proofs and captions, with the preceding and following passages. A series of disconnected statements that obscures an inference returns a specific revision task and a quotation to the writer. Brief definitions and individual short sentences are fine. The report in `prose-review.json` is tied to the manuscript. A revision triggers another reading of the changed passages and affected neighbors. Unchanged assignments reuse verified receipts.
+
+For existing manuscripts, `pwo.prose.propose` takes named passages and their context. Validate each suggestion with `pwo.prose.restore` before editorial integration. This helper protects standard math spans, common formal environments and citation anchors in supported input. It is not a general TeX parser. Review the scientific meaning separately and check the final source against the claim record.
+
 When revising against the same sources, the framing reviewers check their outstanding objections first. New optional polish stays advisory. A missing repair, material regression or scientific misrepresentation can still block release. Changing the set of sources starts a fresh assessment.
 
 After the public literature audit passes, two independent section reviews revisit the introduction and discussion. They check how the nearest prior results affect the motivating gap, novelty, limitations and outlook. Each cites a passage from its own section. A material mismatch returns a section-specific task to the revision cycle before release. The reviewers also handle the unheaded Nature opening and mathematical papers with an integrated conclusion. Their reports are in `literature-framing.json` beside the audit. Any change to the manuscript or its source comparisons triggers fresh checks.

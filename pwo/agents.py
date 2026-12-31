@@ -78,7 +78,7 @@ def manuscript_tone(role):
     """Shared by both runners. Leave research ideation and blind reading independent."""
     if role in {"outline", "writer", "polish", "section", "layout-writer", "layout", "alignment",
                 "figure-director", "figure-maker", "figure-reviewer",
-                "abstract", "introduction", "mathematics", "conclusion", "appendix",
+                "abstract", "introduction", "mathematics", "conclusion", "appendix", "core-repair",
                 "write", "review", "balance", "director", "figure", "figure-review",
                 "display-director", "display-maker", "display-reviewer"}:
         return "\n" + (SKILLS.parent / "writing/TONE.md").read_text(encoding="utf8")

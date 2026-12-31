@@ -28,7 +28,7 @@ class Framing(unittest.TestCase):
     @staticmethod
     def reply(model, role, task, prompt, cwd, retry):
         packet=json.loads(prompt.splitlines()[-1])
-        return dict(quote=packet["original"],keys=["prior"],assessment="A precise comparison.",
+        return dict(quote=packet.get("original",packet.get("assigned")),keys=["prior"],assessment="A precise comparison.",
                     task="Explain the assumption." if packet["section"]=="discussion" else "",
                     paragraphs=["A suggested passage."])
 
