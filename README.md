@@ -2,6 +2,8 @@
 
 **Evidence-first research workflows for AI-assisted scientific writing, verification and review.**
 
+[![Offline tests](https://github.com/AI-MathPhys/paper-writer-orchestrator/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/AI-MathPhys/paper-writer-orchestrator/actions/workflows/test.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE) [![Citation](https://img.shields.io/badge/Citation-CFF-3775A9)](CITATION.cff)
+
 Paper Writer Orchestrator (`pwo`) is a local Python framework for coordinating research planning, computational studies, mathematical verification, manuscript preparation and independent review. It is designed for researchers who want to use AI agents while preserving the connection between scientific claims and the evidence underlying them.
 
 Start from a research question, an experiment archive, a collection of notes, a GitHub repository or an existing manuscript. The orchestrator identifies the appropriate next stage, maintains a record of evidence and decisions, and either advances the work, requests a targeted revision or returns to research when the evidence is insufficient.
