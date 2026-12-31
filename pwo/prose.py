@@ -138,6 +138,10 @@ def review(root, output, tex, track, mode):
         instruction = READER + agents.manuscript_tone("section")
         if name == "abstract":
             instruction += agents.abstract_guidance()
+            instruction += ("\nIn the assessment, explain how the central finding resolves the opening "
+                            "difficulty and why it supports the forward-looking implication. If the "
+                            "paragraph lists results or the ending only restates one, use task to "
+                            "request a concrete rewrite of that passage.")
             data["word_count"] = len(block.split())
         if index >= first:
             instruction += agents.appendix_guidance()

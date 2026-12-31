@@ -2,6 +2,8 @@
 
 ## Abstract
 
+Trace a single argument through the paragraph. Identify the first sentence that starts an unrelated thread or leaves a logical step implicit. Check that the final sentence uses the finding to guide a specific future decision or change in understanding. Flag a repeated conclusion, generic promise or speculative benefit presented as established.
+
 Aim for about 150 words. Read the opening without the title. Confirm that the topic leads naturally to a specific gap, that the advance answers it and that the ending explains a concrete consequence. Identify what becomes possible across the demonstrated applications and which conditions limit that claim. Remove individual numerical results, citations, technical shorthand, benchmark lists and promotional language. Check how each sentence prepares the next.
 
 ## Introduction

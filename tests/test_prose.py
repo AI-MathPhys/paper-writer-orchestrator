@@ -12,7 +12,8 @@ from pwo.formal import fingerprint
 class Prose(unittest.TestCase):
     def test_abstract_guidance_for_drafting_and_final_reading(self):
         guidance = prose.agents.abstract_guidance()
-        for phrase in ("150 words","scientific topic","unresolved question","concrete implication"):
+        for phrase in ("150 words","scientific topic","unresolved question","concrete implication",
+                       "one continuous argument","one step beyond the finding"):
             self.assertIn(phrase,guidance)
         for role in ("abstract","writer","write","polish","layout-writer"):
             self.assertIn(guidance,prose.agents.manuscript_tone(role))
@@ -23,6 +24,8 @@ class Prose(unittest.TestCase):
                 issues = prose.review(self.root,self.root,r"\begin{abstract}"+text+r"\end{abstract}",track,"mixed")
                 prompt = call.call_args.args[3]
                 self.assertIn(guidance,prompt)
+                self.assertIn("forward-looking implication",prompt)
+                self.assertIn("request a concrete rewrite",prompt)
                 self.assertEqual(json.loads(prompt.splitlines()[-1])["word_count"],len(text.split()))
                 self.assertIn("Explain what remains unresolved",issues[0])
 
