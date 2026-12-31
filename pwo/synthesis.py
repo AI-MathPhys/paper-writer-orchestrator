@@ -358,6 +358,7 @@ def writing_plan(root):
         retained[key] = card(source)
     return dict(inventory=result["inventory"], plan=result["decision"], instructions=GUIDE,
                 unification=(dict(decision=bridge["decision"],experiment=bridge["experiment"],
+                                  followups=bridge.get("followups",{}),
                                   final_review=bridge["waves"][-1]) if bridge else None),
                 resolutions=[{k:row["proposal"] for k,row in wave.items()}
                              for wave in result.get("repairs",[])],

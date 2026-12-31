@@ -60,6 +60,8 @@ After reconciliation Astra investigates the strongest connection and Opus audits
 
 Find the specialist proposals, diagnostic status, independent ballots and full argument under `research/synthesis/bridges`. The main synthesis report summarizes the decision and dissent. Changes to the project brief require another synthesis.
 
+To supply new mathematical audits or executed tests after preliminary investigations, add a `followups` object to `unification.json`. Each named entry has three nonempty strings, `source`, `finding` and `scope`. Include the actual evidence and limitations in these fields. The controller does not open source paths. These records are sent to the scientific review panel, retained in the handoff and bound to its input hash. A changed follow-up requires a new decision but preserves matching early investigations.
+
 ## Handoff
 
 PROJECT/research/synthesis/latest.json identifies the inventory by hash. Its first 20 characters name the folder under research/synthesis. The folder contains inventory.json, independent receipts under panel, the chair's receipt under reconciliation, review.json, report.md and a writing directory with full per-result orders. Resume reuses validated responses only for matching assignments. Changing the linked manuscript, research or verification records requires a fresh synthesis.

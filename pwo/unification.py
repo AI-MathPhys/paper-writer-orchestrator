@@ -44,10 +44,15 @@ def settings(root):
         return {}
     check(file.resolve()==file, "Linked unification instructions")
     spec = read(file)
-    check(isinstance(spec,dict) and set(spec)<={"question","groups","diagnostic"}
+    check(isinstance(spec,dict) and set(spec)<={"question","groups","diagnostic","followups"}
           and nonempty(spec.get("question")) and isinstance(spec.get("groups"),dict)
           and len(spec["groups"])>=2 and type(spec.get("diagnostic",False)) is bool,
           "Supply a unification question and at least two named groups of source names")
+    followups = spec.get("followups",{})
+    check(isinstance(followups,dict) and all(nonempty(k) and isinstance(row,dict)
+          and nonempty(row.get("source")) and nonempty(row.get("finding"))
+          and nonempty(row.get("scope")) for k,row in followups.items()),
+          "Supply source, finding and scope for each unification follow-up")
     names = set()
     for group, rows in spec["groups"].items():
         check(nonempty(group) and strings(rows) and rows and not names.intersection(rows)
@@ -294,6 +299,11 @@ def review(root, data, original, spec):
     folder,packet,proposals,experiment = warm(root,data,spec,baseline)
     packet["evidence"]["specialists"] = proposals
     packet["evidence"]["diagnostic"] = experiment
+    if spec.get("followups"):
+        packet["evidence"]["followups"] = spec["followups"]
+        packet["followup_rule"] = ("Check each follow-up against earlier proposals. Give precedence to "
+            "verified counterexamples, corrections and measured negative results. Distinguish fitted "
+            "finite-law optima from held-out performance. Never infer formal proof from a numerical check.")
     for k,item in data["items"].items():
         if item["source"].startswith("theory/"):
             # Review with updated verification and disputes even when reusing early proposals.
@@ -308,6 +318,8 @@ def review(root, data, original, spec):
     check(here.resolve()==here, "Linked bridge review")
     result = dict(question=packet["question"],groups=packet["groups"],experiment=experiment,
                   proposals=proposals,waves=[],path=here.relative_to(root).as_posix())
+    if spec.get("followups"):
+        result["followups"]=spec["followups"]
     stalled = 0
     seen = set()
     while True:

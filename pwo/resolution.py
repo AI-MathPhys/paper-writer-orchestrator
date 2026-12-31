@@ -65,7 +65,7 @@ def _call(file, provider, role, payload, validate):
         # the panel. Only supporting evidence needs separate reading pages.
         if "groups" in payload:
             anchors = [k for group in payload["groups"].values() for k in group]
-            priority = ["diagnostic", *anchors, "specialists"]
+            priority = ["followups", "diagnostic", *anchors, "specialists"]
             priority.extend(k for k in reversed(docs) if k.startswith("repair_"))
             budget = (review_packet.LIMIT-len(encode(dict(payload,evidence={})).encode()))//2
             for key in priority:

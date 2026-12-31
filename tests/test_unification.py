@@ -127,6 +127,22 @@ class Unification(TestCase):
         self.assertEqual("COMPANION",plan["plan"]["placements"]["F002"][0])
         self.assertIn("F001",plan["retained"])
 
+    def test_new_followup_reaches_review_and_invalidates_clearance(self):
+        spec=dict(question="Shared mechanism?",groups={"a":["campaign/positive"],"b":["campaign/other"]},
+                  followups={"matched":dict(source="frozen study",finding="1/20 paired",scope="Exploratory")})
+        write(self.root/u.CONFIG,spec)
+        def send(model,text):
+            if u.DERIVE in text or u.VOTE in text or u.CHECK in text:
+                self.assertIn("1/20 paired",text)
+            return self.send(model,text)
+        with patch.object(syn,"_send",side_effect=send):
+            syn.run(self.root,live=True)
+        self.assertEqual(spec["followups"],syn.writing_plan(self.root)["unification"]["followups"])
+        spec["followups"]["matched"]["finding"]="No eligible comparisons"
+        write(self.root/u.CONFIG,spec)
+        with self.assertRaisesRegex(Stop,"Changed unification"):
+            syn.writing_plan(self.root)
+
     def test_group_integrity(self):
         data=syn.inventory(self.root,self.snapshot)
         with self.assertRaises(Stop):
