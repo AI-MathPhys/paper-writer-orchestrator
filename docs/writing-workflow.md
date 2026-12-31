@@ -26,6 +26,8 @@ Follow the [appendix writing guide](../writing/APPENDIX.md) on every track. Writ
 
 Use the [shared framing guide](../writing/FRAMING.md) to connect the introduction, abstract and interpretation across tracks. Start with the agreed thesis when the abstract comes last. Once the text is typeset, the section readers check it against the actual abstract. The literature reviewers compare all three passages in context. A change in scope or a missing implication goes back to the relevant section writer.
 
+Within the introduction, present the field, the challenge, the prior approaches, their limitations and the contribution in that order. The framing reviewer records a supporting passage for each stage in `literature-framing.json`. The orchestrator checks the location of each passage in the introduction. A result announced before the gap requires revision even if a later contribution paragraph repeats it. Nature articles can use an unheaded introduction.
+
 ## Review order
 
 1. Use the [storyline and reader workflow](story-and-reader.md). State a question and the defensible answer in one sentence each. Choose a central experimental comparison that will make the answer clear in a numbered figure. Reserve space for at least one such figure in addition to the graphical abstract. Record these in the outline alongside an alternative explanation. The director chooses main figures and tables together after reading the draft.
@@ -58,7 +60,7 @@ Each report gives the reader's takeaway, a verdict and at most three edits. An e
 | Target | Focus |
 |---|---|
 | `abstract` | Standalone contribution, domain, insight and proportionate claims, around 150 words |
-| `introduction` | Prior work, remaining difficulty, motivation and solution |
+| `introduction` | Field, open problem, prior approaches, remaining limitations and only then the contribution |
 | `methods` | General mathematical framework, assumptions and intuition |
 | `finding-N` | Shared setup plus one finding, matched baseline, uncertainty and new insight |
 | `discussion` | Interpretation, competing explanations and limitations |

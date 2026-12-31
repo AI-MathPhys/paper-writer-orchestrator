@@ -9,7 +9,12 @@ from pwo.common import Stop, read, write
 from pwo.formal import fingerprint
 
 
-OPEN = "The prior theorem fixes the observer's measurements."
+STAGES = dict(field="Quantum monitoring tracks emissions.",
+              challenge="The necessary memory is unknown.",
+              prior="A prior theorem bounds storage.",
+              limitation="It fixes the observer's measurements.",
+              contribution="We prove a bound for arbitrary measurements.")
+OPEN = " ".join(STAGES.values())
 CLOSE = "Here the observer may redesign the entire strategy."
 TEX = (r"\section{Introduction}"+OPEN+r"\section{Method}A frozen scientific claim."
        r"\section{Discussion}"+CLOSE+r"\appendix\section{Appendix}Unrelated material.")
@@ -30,7 +35,40 @@ class Framing(unittest.TestCase):
         packet=json.loads(prompt.splitlines()[-1])
         return dict(quote=packet.get("original",packet.get("assigned")),keys=["prior"],assessment="A precise comparison.",
                     task="Explain the assumption." if packet["section"]=="discussion" else "",
-                    paragraphs=["A suggested passage."])
+                    intro_order=STAGES, paragraphs=["A suggested passage."])
+
+    def test_early_contribution_cannot_pass_by_repeating_it_after_the_gap(self):
+        preview = "We propose a new detector."
+        opening = OPEN.replace(STAGES["prior"],preview+" "+STAGES["prior"])
+        premature = TEX.replace(OPEN,opening)
+        write(self.path,dict(self.audit,manuscript=fingerprint(premature)))
+        def reply(*args):
+            result = self.reply(*args)
+            result.update(task="",intro_order=dict(STAGES,contribution=preview))
+            return result
+        with patch.object(framing.agents,"assigned_call",side_effect=reply) as call:
+            for track in ("CMP","ATMP","nature-portfolio","machine-learning"):
+                tasks = framing.gate(self.root,self.root,premature,track,"mixed")
+                self.assertEqual(len(tasks),1)
+                self.assertIn(preview,tasks[0])
+                self.assertEqual(read(self.root/"literature-framing.json")["status"],"REVISE")
+            for invocation in call.call_args_list:
+                prompt=invocation.args[3]
+                section=json.loads(prompt.splitlines()[-1])["section"]
+                self.assertEqual(framing.INTRO_EVIDENCE in prompt,section=="introduction")
+
+    def test_intro_order_checks_actual_passages(self):
+        def inspect(text, **overrides):
+            return framing.introduction_order(text,dict(intro_order=dict(STAGES,**overrides)))
+        self.assertEqual(inspect(OPEN.replace(" ", "\n")), "")
+        self.assertIn("limitation",inspect(OPEN,limitation=""))
+        self.assertIn("in that order",inspect(OPEN,field=STAGES["challenge"],challenge=STAGES["field"]))
+        with self.assertRaises(Stop):
+            inspect(OPEN,prior="Something from the abstract.")
+        with self.assertRaises(Stop):
+            inspect(OPEN+" "+STAGES["contribution"])
+        with self.assertRaises(Stop):
+            framing.introduction_order(OPEN,{})
 
     def test_cross_track_review_and_receipt_binding(self):
         with patch.object(framing.agents,"assigned_call",side_effect=self.reply) as call:

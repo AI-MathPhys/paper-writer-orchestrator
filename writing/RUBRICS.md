@@ -8,7 +8,7 @@ Aim for about 150 words. Read the opening without the title. Confirm that the to
 
 ## Introduction
 
-Read the abstract alongside the opening. State the field-level question the two share and the reason the paper's specific case can answer it. Flag an opening that replaces the question with the details of the case.
+Locate the first sentence revealing the paper's method or answer, even if a later paragraph repeats it. Before that sentence, verify in order the field, the current challenge, the relevant prior approaches and their limitations. Request revision for a premature contribution. The abstract can supply context for review but cannot fill a gap in the introduction.
 
 Orient a reader to the field, the current obstacle and why it matters. Compare how the closest cited approaches address it, what they accomplish and why the gap persists. Give fair credit to the strongest alternative. Check that a distinct closing paragraph headed “Our contribution.” explains the conceptual innovation and its impact at a high level. Replace a paper roadmap, experiment inventory or metric summary with the idea and its significance.
 

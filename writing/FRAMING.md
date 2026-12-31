@@ -9,13 +9,28 @@ overstated abstract.
 
 ## Introduction
 
-Begin with a problem someone in the field faces. Explain why a familiar solution
-or comparison leaves an important decision unresolved. Show what previous work
-can establish and name the remaining obstacle before introducing the example,
-benchmark or construction that isolates it. Give the high-level answer early.
-Introduce technical detail when it explains how the answer is possible or
-qualifies its scope. The introduction should develop the abstract's reasoning
-in fresh language.
+Build the introduction in this order, even when the abstract has already given
+the answer. These are stages of one argument. They can share paragraphs.
+
+1. Orient the reader to the field. Explain what researchers study or try to do
+   and why it matters, in language accessible outside the specialty.
+2. Develop the current challenge. Identify the unresolved scientific problem
+   and the decision or inference it prevents. Let it motivate the literature.
+3. Explain the relevant existing approaches with citations. Group them by what
+   they establish, how they work and which assumptions give them that reach.
+4. Show where the closest approaches fall short. Connect each relevant limit
+   to the problem and end with the precise gap that survives the strongest work.
+5. Only then introduce this paper's contribution. Answer that gap directly and
+   explain the significance. Include just enough mechanism and scope to make the
+   answer intelligible. Keep technical definitions and secondary evidence for
+   the body unless they change how the reader should understand the claim.
+
+Do not preview the authors' method, construction, answer or result before the
+prior approaches and their limitations are clear. A teaser in the opening still
+counts as the first contribution, even if repeated under a later heading. Keep
+the central literature comparison together before the contribution. Distinguish
+the field's open question from a claim about what this paper proves. Respect
+the track's heading conventions. The abstract remains a self-contained summary.
 
 ## Discussion and outlook
 
@@ -39,3 +54,9 @@ question in your own words. Flag a switch from that question to a narrower examp
 with no explanation, an unsupported generalization or a conclusion that merely
 recaps the results. Identify the first passage where the reasoning diverges and
 give a local repair. Preserve the strongest justified claim and its qualifications.
+
+For the introduction, find the first disclosure of the paper's own advance.
+Read only the text preceding it. Require revision if that text has yet to
+establish the field, the challenge, the relevant prior approaches and their
+limitations in order. Identify the misplaced claim and where to move it. A
+contribution heading alone does not establish compliance.

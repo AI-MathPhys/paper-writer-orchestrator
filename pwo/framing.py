@@ -10,12 +10,12 @@ from .formal import fingerprint
 
 
 LENSES = {
-    "introduction": """Read the opening, including an unheaded Nature introduction. Establish the
-problem, the closest prior answers, the assumption or obstacle they leave, and the precise advance.
-Weave citations into that reasoning. Flag an appended list of comparisons, unsupported priority,
-or an abstract that now promises more than the opening establishes. Establish the broader
-scientific question before focusing on a particular example. Explain why the usual
-comparison could miss the phenomenon, and what the reader stands to learn.""",
+    "introduction": """Use this order within the introduction, including unheaded Nature prose.
+Orient the reader to the field, develop the open problem, explain the closest prior approaches
+with citations, and show the specific gap that remains after their limitations are considered.
+Only then introduce the paper's own contribution. Move any earlier preview of the method or
+result after the gap. A later contribution paragraph cannot repair an early disclosure.
+Check that the contribution answers the stated problem within the scope of the evidence.""",
     "discussion": """Read the discussion or conclusion, including the final interpretive paragraphs
 when there is no separate heading. Return to the specific gap established in the introduction.
 Interpret the result against the closest alternatives, state the limits that change its meaning,
@@ -36,6 +36,44 @@ Ignore author details and disclosures. Return JSON with assessment (specific pro
 citation keys), and task (one concrete repair or empty string)."""
 
 
+INTRO_STAGES = ("field", "challenge", "prior", "limitation", "contribution")
+INTRO_EVIDENCE = """
+For the introduction also return "intro_order", an object with exactly the following keys.
+Each value must be a short, uniquely identifiable verbatim phrase from original, preferably
+plain prose without LaTeX. Use the empty string for a missing stage and explain the repair in task.
+field: where the field is introduced.
+challenge: where the current open problem is introduced.
+prior: where an existing approach is explained.
+limitation: the remaining gap after considering the closest work.
+contribution: the FIRST disclosure of this paper's solution or finding, even in a teaser
+before the literature. Do not select a later restatement or a heading. Report the actual
+passages even if out of order. A premature contribution requires revision."""
+
+
+def introduction_order(text, answer):
+    """Check the reviewer's evidence against the actual introduction, including on cache hits."""
+    anchors = answer.get("intro_order")
+    check(isinstance(anchors, dict) and set(anchors) == set(INTRO_STAGES)
+          and all(isinstance(value, str) for value in anchors.values()),
+          "Missing introduction order evidence")
+    source = " ".join(text.split())
+    positions = {}
+    for key in INTRO_STAGES:
+        phrase = " ".join(anchors[key].split())
+        if phrase:
+            check(source.count(phrase) == 1, "Expected a unique introduction passage for " + key)
+            positions[key] = source.index(phrase)
+    missing = [key for key in INTRO_STAGES if key not in positions]
+    if missing:
+        return "Supply the missing introduction material on " + ", ".join(missing) + "."
+    if positions["contribution"] <= positions["limitation"]:
+        return ("Move the first contribution claim beginning “" + anchors["contribution"] +
+                "” after the prior approaches and their limitations.")
+    if any(positions[a] >= positions[b] for a,b in zip(INTRO_STAGES, INTRO_STAGES[1:])):
+        return "Present the field, challenge, prior approaches, limitations and contribution in that order."
+    return ""
+
+
 def assess(root, tex, track, mode, audit, *, drafts=None, guidance="", previous=None):
     """Draft suggestions stay separate from the manuscript. Only a fresh review can pass it."""
     check(audit["status"] == "PASS" and audit["manuscript"] == fingerprint(tex),
@@ -49,6 +87,8 @@ def assess(root, tex, track, mode, audit, *, drafts=None, guidance="", previous=
         instruction = RULE+"\n"+LENSES[section]
         if drafts is None:
             instruction += agents.framing_guidance()
+            if section == "introduction":
+                instruction += INTRO_EVIDENCE
             instruction += """
 Compare the actual abstract, introduction and closing interpretation before assessing
 your assigned passage. Explain in assessment whether they address the same question
@@ -134,6 +174,10 @@ def gate(root, output, tex, track, mode):
     reports = assess(root,tex,track,mode,audit,previous=previous)
     tasks = [f"Revise {part} after literature review. "+r["answer"]["task"].strip()
              for part,r in reports.items() if r["answer"]["task"].strip()]
+    intro = reports["introduction"]["answer"]
+    repair = introduction_order(passages(tex)["introduction"], intro)
+    if repair and not intro["task"].strip():
+        tasks.insert(0, "Revise introduction after literature review. " + repair)
     result = dict(manuscript=fingerprint(tex),audit=fingerprint(audit),sections=reports,
                   tasks=tasks,status="REVISE" if tasks else "PASS")
     write(output/"literature-framing.json",result)
