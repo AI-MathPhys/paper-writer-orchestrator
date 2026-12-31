@@ -1,5 +1,7 @@
 # Research coverage before drafting
 
+The [workspace research archive](research-archive.md) automatically preserves saved strategic ML inventories and their arguments alongside earlier scientific records. The standalone export below remains available for a selected synthesis.
+
 The strategic ML workflow inventories the paper and the history of a live mixed-provider project after the last benchmark. Closing exploration can preserve a failed confirmation. It cannot turn the failure into a successful test. Read the coverage status in addition to the campaign phase.
 
 ## Revisit a campaign without writing

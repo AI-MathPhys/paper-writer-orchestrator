@@ -29,11 +29,14 @@ def initialize_git(root, *additional):
 
 
 @contextmanager
-def lock(root):
+def lock(root, *, archive=False):
     check((root / ".git").is_dir() and (root / "project.json").is_file(),
           "Expected a dedicated, initialized workspace")
     with exclusive(root):
         yield
+        if archive:
+            from .research_archive import checkpoint
+            checkpoint(root)
 
 
 @contextmanager
@@ -95,7 +98,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
         explore_only=False, full=False, rounds=3, applications_only=False,
         consolidate_only=False, batch_size=None, pilot=False):
     root = root.resolve()
-    with lock(root):
+    with lock(root, archive=True):
         config = read(root / "project.json")
         pub = config.get("publication", {})
         auto = provenance.enabled(pub)

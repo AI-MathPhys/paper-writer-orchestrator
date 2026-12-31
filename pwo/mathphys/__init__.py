@@ -90,7 +90,7 @@ def run(root, command="run", **opts):
     check(1 <= rounds <= 24, "Choose 1 to 24 rounds")
     if opts.get("no_lean"):
         config["formalization"] = "off"
-    with cycle.lock(root):
+    with cycle.lock(root, archive=True):
         check(not git(root, "diff", "--cached", "--name-only"), "Existing staged files")
         state = root / "state.json"
         previous = read(state)["last"] if state.exists() else {}

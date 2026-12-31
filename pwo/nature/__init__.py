@@ -173,7 +173,7 @@ def run(root, command="run", **opts):
     check(not opts.get("auto_research") or opts.get("autonomous"),"Use --auto-research with --autonomous")
     rounds = opts.get("rounds",3)
     check(1<=rounds<=24,"Choose 1 to 24 rounds")
-    with cycle.lock(root):
+    with cycle.lock(root, archive=True):
         check(not git(root,"diff","--cached","--name-only"),"Existing staged files")
         config = read(root/"project.json")
         pub = config.get("publication", {})

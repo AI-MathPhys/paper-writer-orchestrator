@@ -134,6 +134,7 @@ python -m pwo feedback local/example --section abstract
 | Workspace path | Contents |
 |---|---|
 | `ledger.jsonl` | Source revision, raw/rounded metrics, selectors and evidence fingerprints. |
+| [`research-archive/`](docs/research-archive.md) | Private scientific history across all tracks, including earlier claims, failures, experiment records and scope decisions. |
 | `cycles/0001/snapshot/` | Frozen candidate paper, figures, bibliography, input data and bindings. |
 | `cycles/0001/gates.json` | Snapshot hashes and typesetting checks. |
 | `cycles/0001/reviews/` | Scientific review reports and attempted falsifications. |

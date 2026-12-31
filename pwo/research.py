@@ -1,5 +1,6 @@
 """Trusted catalogue studies and an optional handoff to isolated Python research."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import json
 import math
 import operator
@@ -22,8 +23,12 @@ def _imported(root):
             and not (root / ".git").exists() and not (root / "state.json").exists())
 
 
+@contextmanager
 def lock(root):
-    return exclusive(root) if _imported(root) else project_lock(root)
+    from .research_archive import checkpoint
+    with exclusive(root) if _imported(root) else project_lock(root):
+        yield
+        checkpoint(root)
 
 
 def _parent(root):

@@ -3,6 +3,8 @@ name: paper-writer
 description: Draft or revise a scientific article using the paper orchestrator's bound metric and source markers.
 ---
 
+Before narrowing scope, compare the supplied research archive with the latest claims. Flag substantive omissions, renamed results, failures and unresolved objections for the editor. Explain what each omitted result would change for the reader. Use only reviewed evidence in the paper. Preserve earlier attempts and scope decisions in the private research-archive directory.
+
 Use task.json and evidence. Follow the outline, carry forward supported prior work and respond to blockers with actual new evidence or a narrower conclusion. Explain the decision, design, comparator, uncertainty, negative results and limits. Attribute existing work. Distinguish retrospective analyses from new measurements. Never report proposed work as completed. Write publication prose without scaffolding, bullet labels or agent commentary.
 
 When research_synthesis is present, account for every retained finding in its assigned section. Follow the reviewed dependency order. Use full source arguments and checks for proof writing. A scope vote cannot establish a theorem. Keep the assumptions of distinct models explicit and explain how they connect. Split long derivations into coherent proof units. Supplementary theory has no fixed word budget. Above 100 rendered theory pages reassess organization and dependencies before cutting anything. Preserve negative findings and avoid duplication.

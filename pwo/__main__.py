@@ -83,6 +83,9 @@ def main():
     parser = argparse.ArgumentParser(description="Run isolated, evidence-grounded writing cycles.")
     commands = parser.add_subparsers(required=True, dest="command")
     commands.add_parser("doctor")
+    notes_export = commands.add_parser("research-archive", help="Archive saved scientific work without starting a run")
+    notes_export.add_argument("root", type=Path)
+    notes_export.add_argument("--verify", action="store_true", help="Verify the existing private archive only")
     providers = commands.add_parser("providers", help="Inspect or change providers for this checkout")
     toggles = providers.add_mutually_exclusive_group()
     toggles.add_argument("--pause-gemini", action="store_true")
@@ -266,6 +269,13 @@ def main():
     for command in (execute, explore, confirm):
         command.add_argument("--no-lean", action="store_true", help="Disable Lean for this mathematical physics invocation")
     args = parser.parse_args()
+    if args.command == "research-archive":
+        from . import research_archive
+        base = args.root.resolve()/"research-archive"
+        index = research_archive.verify(base) if args.verify else research_archive.sync(args.root)
+        skipped = sum("excluded" in r for r in index["files"].values())
+        print(base/"INDEX.md", len(index["files"]), "records,", skipped, "excluded payloads")
+        return 0
     if args.command == "providers":
         marker = agents.GEMINI_PAUSE
         selective = agents.GEMINI_SELECT
@@ -290,17 +300,13 @@ def main():
         from . import prior
         prior.search(args.root,args.query)
         return 0
-    if args.command == "branches":
-        return branch_pool.command(args)
-    if args.command == "synthesis":
-        from .synthesis import command
-        return command(args)
-    if args.command == "strategy":
-        from .strategy import command
-        return command(args)
-    if args.command == "parallel":
-        from .parallel import command
-        return command(args)
+    if args.command in ("branches", "synthesis", "strategy", "parallel"):
+        from . import parallel, strategy, synthesis, research_archive
+        module = dict(branches=branch_pool, synthesis=synthesis, strategy=strategy, parallel=parallel)[args.command]
+        result = module.command(args)
+        if args.command != "synthesis" and not getattr(args, "status", False):
+            research_archive.checkpoint(args.project)
+        return result
     if args.command == "verify-theory":
         from .verification import command
         return command(args)

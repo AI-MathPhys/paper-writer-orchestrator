@@ -330,7 +330,7 @@ def draft(session,snap,last,decision,directory,context):
 def run(root,settings,*,draft_now=False,context=None,fit_only=False):
     root=Path(root).resolve()
     context=context or {}
-    with cycle.lock(root):
+    with cycle.lock(root, archive=True):
         number=read(root/"state.json")["last"]["cycle"]
         snap,last=checkpoint(root,number)
         cfg=read(snap/"config.json")

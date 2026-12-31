@@ -18,6 +18,7 @@ class Synthesis(TestCase):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
+        write(self.root/"project.json", {})
         self.theory = dict(test="A", proposal=dict(argument="λ"*260000, limitation="Finite"),
                            audits=dict(opus=dict(verdict="NARROW")))
         self.packet = dict(campaign="test", charter={}, evidence={"math_a":dict(study="a"),
@@ -72,6 +73,9 @@ class Synthesis(TestCase):
              patch.object(syn.team,"MILESTONE_PANEL",("astra","neon","opus")), \
              patch.object(syn,"_send",side_effect=send):
             folder=syn.run(self.root,live=True)
+            archive = self.root/"research-archive/synthesis"/folder.name
+            self.assertEqual(read(archive/"records/F003.json"), self.data["items"]["F003"])
+            self.assertTrue((archive/"arguments/F003.md").exists())
             syn.run(self.root,live=True)
             self.assertCountEqual(calls,[("astra",False),("opus",False),("neon",False),("astra",True)])
             self.assertEqual(self.keys,read(folder/"review.json")["differences"])

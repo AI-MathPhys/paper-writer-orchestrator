@@ -250,11 +250,13 @@ def render(data, result):
 
 
 def run(root, *, live=False, dest=None):
+    from .research_archive import checkpoint
     data = inventory(root, strategy.snapshot(root))
     folder = archive(root, data)
     if dest:
         export(data, dest)
     if not live:
+        checkpoint(root)
         return folder
     with research.exclusive(folder):
         result = assess(folder, data)
@@ -272,6 +274,7 @@ def run(root, *, live=False, dest=None):
         state = dict(inventory=result["inventory"], review=exploration._hash(result),
                      status=result["status"], orders=orders)
         write(folder.parent/"latest.json", state)
+    checkpoint(root)
     return folder
 
 
