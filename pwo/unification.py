@@ -155,13 +155,20 @@ def diagnostic(root, data, spec, proposal):
 
 
 def verify_diagnostic(root, state):
-    from . import strategy, translation
+    from . import strategy, translation, python_research
     base = root/"research/bridge-tests"
     folder = base/slug(state["study"])
     check(folder.resolve()==folder and read(folder/"state.json")==state,
           "Changed bridge diagnostic status")
     item = read(folder/"completed.json")
-    check(item["table_hash"]==digest(root/"study-data.json"), "Bridge diagnostic data changed")
+    # Registration seals the original bytes. The frozen copy may have been
+    # pretty-printed. Compare typed JSON values without reordering any rows.
+    original, _ = python_research._inputs(root)
+    copy = folder/"primary/study-data.json"
+    check(copy.resolve()==copy and digest(copy)==item["table_hash"] and
+          (item["table_hash"]==original["data_sha256"] or
+           _hash(read(copy))==_hash(read(root/"study-data.json"))),
+          "Bridge diagnostic data changed")
     return dict(state,summary=strategy._branch(base,folder.name),
                 checks=translation.verify(folder/"primary",item),study_record=item["study"])
 
@@ -236,10 +243,8 @@ def _wave(path, packet, baseline):
         print("[unification] independent assessment",model,flush=True)
         return resolution._call(path/(model+".json"),model,MISSION+VOTE,
             dict(packet,proof=proof,audit=audit),lambda row:_ballot(row,packet,baseline))
-    panel = team.MILESTONE_PANEL
-    with ThreadPoolExecutor(max_workers=len(panel)) as pool:
-        votes = dict(zip(panel,pool.map(vote,panel)))
-    return dict(proof=proof,audit=audit,votes=votes)
+    votes, skipped = team.independent(team.MILESTONE_PANEL,vote)
+    return dict(proof=proof,audit=audit,votes=votes,skipped=skipped)
 
 
 def verdict(wave):
@@ -264,6 +269,8 @@ def _report(result):
     lines = ["# Scientific unification", "", result["decision"], "",result["question"],"",
              "Diagnostic status · "+result["experiment"]["phase"],""]
     for n,wave in enumerate(result["waves"],1):
+        for model,reason in wave.get("skipped",{}).items():
+            lines.append(f"{model} skipped ({reason})")
         lines.extend([f"## Investigation {n}","",wave["proof"]["claim"],"",
                       wave["proof"]["argument"],"",wave["proof"]["scope"],"",
                       "### Independent check", "",wave["audit"]["status"],"",wave["audit"]["analysis"],""])

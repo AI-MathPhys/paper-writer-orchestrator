@@ -263,7 +263,12 @@ def _agy_result(output, markers=()):
         except (ValueError, UnicodeError):
             continue
         if isinstance(event, dict) and event.get("event") == "result":
-            results.append(event.get("result"))
+            result = event.get("result")
+            if isinstance(result,dict) and result.get("status") in ("ERROR","FAILURE","FAILED"):
+                error = str(result.get("error") or result.get("message") or result.get("response",""))
+                if re.search(r"\b429\b|resource_exhausted|quota exceeded|usage limit|rate limit",error,re.I):
+                    raise Stop("agy stopped (quota exceeded)")
+            results.append(result)
     check(len(results) == len(markers)+1 and all(isinstance(r,dict) for r in results),
           "agy missing a unique final result or page receipt")
     for marker,receipt in zip(markers,results):

@@ -1,5 +1,7 @@
 """Explicit role contracts for the mixed-model paper workflow."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from contextvars import ContextVar
 from itertools import zip_longest
 
 from . import agents, embedded, policy
@@ -14,6 +16,51 @@ TRIO = FULL_PANEL if agents.GEMINI_FULL else DUAL_PANEL
 MILESTONE_PANEL = DUAL_PANEL if agents.GEMINI_PAUSED else FULL_PANEL
 # Keep a reviewer outside the drafting team.
 WRITERS = ("neon", "astra") if agents.GEMINI_FULL else ("astra",)
+
+_exhausted = ContextVar("exhausted_reviewers", default=None)
+
+
+@contextmanager
+def review_session():
+    """Don't retry an exhausted reviewer at every wave. A new run tries again."""
+    token = _exhausted.set(set())
+    try:
+        yield
+    finally:
+        _exhausted.reset(token)
+
+
+def quota_failure(model, exc):
+    return str(exc)==f"{agents.family(model)} stopped (quota exceeded)"
+
+
+def independent(models, ask):
+    """Omit only explicit quota failures, retaining a two-family quorum and attribution."""
+    exhausted = _exhausted.get()
+    skipped = {m:"quota" for m in models if exhausted and m in exhausted}
+    rows = {}
+    with ThreadPoolExecutor(max_workers=len(models)) as pool:
+        jobs = {m:pool.submit(ask,m) for m in models if m not in skipped}
+        for model,job in jobs.items():
+            try:
+                rows[model] = job.result()
+            except Stop as exc:
+                if not quota_failure(model,exc):
+                    raise
+                skipped[model]="quota"
+                if exhausted is not None:
+                    exhausted.add(model)
+    if skipped:
+        print("[review] quota exhausted · skipped "+", ".join(skipped),flush=True)
+        check(len({agents.family(m) for m in rows})>=2,
+              "Insufficient independent reviewers after quota exhaustion")
+    return rows, skipped
+
+
+def matches(models, votes, skipped):
+    return (set(votes).isdisjoint(skipped) and set(votes)|set(skipped)==set(models)
+            and all(reason=="quota" for reason in skipped.values())
+            and (not skipped or len({agents.family(m) for m in votes})>=2))
 
 
 def recorded_panel(rows):
@@ -60,7 +107,8 @@ def _priorities(lists):
     return list(dict.fromkeys(t for batch in zip_longest(*lists) for t in batch if t))[:3]
 
 
-def _chair(rows):
+def _chair(rows, models=None):
+    models = models or TRIO
     dissent = [r for r in rows if r["verdict"] == PIVOT]
     resolved = {}
     for key, proof in rows[0]["resolved"].items():
@@ -68,15 +116,15 @@ def _chair(rows):
             resolved[key] = dict(path=proof["path"], why=" ".join(dict.fromkeys(
                 r["resolved"][key]["why"] for r in rows)))
     return dict(verdict=PIVOT if dissent else ACCEPT,
-                votes={m: r["verdict"] for m, r in zip(TRIO, rows)},
-                reason="\n".join(f"{m} · {r['reason']}" for m, r in zip(TRIO, rows)),
+                votes={m: r["verdict"] for m, r in zip(models, rows)},
+                reason="\n".join(f"{m} · {r['reason']}" for m, r in zip(models, rows)),
                 tasks=_priorities([r["tasks"] for r in dissent]), resolved=resolved,
                 coherence=dict(takeaway=" ".join(dict.fromkeys(r["coherence"]["takeaway"] for r in rows)),
                                edits=_priorities([r["coherence"]["edits"] for r in rows])))
 
 
-def _panel(role, rows):
-    models = ROUTES[role]
+def _panel(role, rows, models=None):
+    models = models or ROUTES[role]
     result = dict(min(rows, key=lambda r: r["score"]))
     result["verdict"] = max((r["verdict"] for r in rows), key=("PASS", "BORDERLINE", "REJECT").index)
     result["votes"] = {m: r["verdict"] for m, r in zip(models, rows)}
@@ -135,22 +183,22 @@ def consult(role, snap, context, folder, retry=False, *, refs=None, proofs=None,
             except (Stop, KeyError, TypeError, ValueError):
                 pass
         options = {"images": images} if images else {}
-        row = validate(agents.ask(role, snap, context, model, retry, **options))
+        row = validate(agents.ask(role, snap, context, model, retry and len(ROUTES[role])<3, **options))
         write(path, row)
         write(stamp, key(row))
         return row
 
-    models = ROUTES[role]
-    with ThreadPoolExecutor(max_workers=3) as group:
-        rows = list(group.map(one, models))
+    ballots, skipped = independent(ROUTES[role],one)
+    models,rows = tuple(ballots),list(ballots.values())
+    extra = {"skipped":skipped} if skipped else {}
     if role in agents.PANEL:
-        return _panel(role, rows)
+        return dict(_panel(role, rows, models),**extra)
     if role == "chair":
-        return _chair(rows)
+        return dict(_chair(rows,models),**extra)
     if role == "confirmation-review":
         votes = {m: r["verdict"] for m, r in zip(models, rows)}
         return dict(verdict=max(votes.values(), key=("SUPPORT", "REOPEN", "REPAIR").index),
-                    votes=votes, tasks=_union(rows, "tasks"),
+                    votes=votes, tasks=_union(rows, "tasks"), **extra,
                     reason="\n".join(f"{m} · {r['reason']}" for m, r in zip(models, rows)))
     if role == "risk":
         return dict(assessment="\n".join(dict.fromkeys(r["assessment"] for r in rows)),

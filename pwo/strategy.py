@@ -247,6 +247,8 @@ def _report(result):
         lines[6:6] = ["## Evidence reviewed","",f"Manuscript SHA256 `{info['manuscript_sha256']}`",
                       "", " · ".join(f"{n} {k.replace('_',' ')}" for k,n in info["counts"].items()),
                       "", "The charter records original scope. The votes concern the current paper and later results.", ""]
+    for model,reason in result.get("skipped",{}).items():
+        lines.append(f"{model} skipped ({reason})")
     for model, vote in result["votes"].items():
         lines.extend([f"### {model.title()} · {vote['tier']} · {vote['vote']}", "",
                       vote["claim"], "", vote["risk"], "", vote["reason"], "", vote["stop_when"], ""])
@@ -315,8 +317,18 @@ def _assess(root, packet):
             request["output_constraint"] = ("Return placements with EXACTLY the keys of required_placements, "
                 "including NEEDS_DATA and INTERRUPTED. Do not include primary directions from pending, "
                 "new bets, history or completed evidence in placements. No other keys in placements.")
-        return _ask(folder,role,"strategy-specialist",roles[role],request,
-                    lambda r: policy.specialist(r,role,packet))
+        if roles[role]=="neon" and (folder/(role+"-astra.json")).exists():
+            return _ask(folder,role+"-astra","strategy-specialist","astra",request,
+                        lambda r: policy.specialist(r,role,packet))
+        try:
+            return _ask(folder,role,"strategy-specialist",roles[role],request,
+                        lambda r: policy.specialist(r,role,packet))
+        except Stop as exc:
+            if roles[role]!="neon" or not team.quota_failure("neon",exc):
+                raise
+            print("[strategy] Neon quota exhausted, using Astra for "+role,flush=True)
+            return _ask(folder,role+"-astra","strategy-specialist","astra",request,
+                        lambda r: policy.specialist(r,role,packet))
     with ThreadPoolExecutor(max_workers=4) as workers:
         briefs = dict(zip(policy.ROLES,workers.map(brief,policy.ROLES)))
     saturation = policy.returns(packet["evidence"],briefs["investment"]["returns"])
@@ -326,9 +338,13 @@ def _assess(root, packet):
         request = (dict(hearing, independent_strategy=True)
                    if model=="neon" and agents.GEMINI_SELECTIVE else hearing)
         return _ask(folder,model,"strategy-vote",model,request,lambda r: policy.ballot(r,hearing))
-    with ThreadPoolExecutor(max_workers=3) as workers:
-        votes = dict(zip(voters,workers.map(vote,voters)))
-    outcome = policy.decide(hearing,votes,milestone=True)
+    votes, skipped = team.independent(voters,vote)
+    outcome = policy.decide(hearing,votes,milestone=True,skipped=skipped)
+    if skipped:
+        outcome["skipped"]=skipped
+    fallback = [role for role in roles if (folder/(role+"-astra.json")).exists()]
+    if fallback:
+        outcome["fallback_roles"]=fallback
     milestone = _milestone(packet, outcome)
     if milestone:
         outcome["milestone"] = milestone

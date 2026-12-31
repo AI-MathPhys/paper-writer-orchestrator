@@ -1,5 +1,4 @@
 """Evidence accounting and independent scope review before drafting an ML campaign."""
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import agents, exploration, research, review_packet, strategy, team
@@ -176,15 +175,15 @@ def assess(folder, data):
     ids = list(data["items"])
     records = dict(charter=data["charter"], manuscript=data["manuscript"],
                    **{k:card(v) for k,v in data["items"].items()})
-    with ThreadPoolExecutor(max_workers=len(panel)) as pool:
-        votes = dict(zip(panel, pool.map(lambda model: _review(folder/"panel", model, records, ids,
-                          "Independently propose and audit the complete allocation before writing."), panel)))
-    chair = _review(folder/"reconciliation", "astra", dict(records, independent_reviews=votes), ids,
+    votes, skipped = team.independent(panel,lambda model: _review(folder/"panel", model, records, ids,
+                          "Independently propose and audit the complete allocation before writing."))
+    chair_dir = folder/("reconciliation" if not skipped else "reconciliation-"+exploration._hash(skipped)[:10])
+    chair = _review(chair_dir, next(iter(votes)), dict(records, independent_reviews=votes), ids,
                     "Reconcile the independent reviews into one coherent allocation. Address dissent explicitly. "
                     "Resolve objections with evidence or retain them as blockers. Specify a dependency-ordered "
                     "proof plan. Identify exactly what would permit drafting. Do not claim unanimity.")
     disagreements = [k for k in ids if len({r["placements"][k][0] for r in votes.values()}) > 1]
-    return dict(inventory=exploration._hash(data), panel={m:agents.MODELS[m] for m in panel},
+    return dict(inventory=exploration._hash(data), panel={m:agents.MODELS[m] for m in votes}, skipped=skipped,
                 votes=votes, differences=disagreements, decision=chair, instructions=GUIDE,
                 status="NEEDS_RECONCILIATION" if chair["blockers"] else "READY_FOR_DRAFT")
 
@@ -237,9 +236,13 @@ def render(data, result):
     lines += ["- "+v for v in chair["blockers"]] or ["No additional blockers recorded by the chair."]
     if result.get("stop"):
         lines += ["",result["stop"]]
+    for model,reason in result.get("skipped",{}).items():
+        lines.append(f"{model} skipped ({reason})")
     if "unification" in result:
         bridge = result["unification"]
         lines += ["", "## Scientific unification", "",bridge["decision"],"",bridge["question"],""]
+        for model,reason in bridge["waves"][-1].get("skipped",{}).items():
+            lines.append(f"{model} skipped ({reason})")
         for model, vote in bridge["waves"][-1]["votes"].items():
             lines += [f"### {model} · {vote['decision']}", "",vote["reason"],"",vote["risk"],""]
     for wave, rows in enumerate(result.get("repairs",[]),1):
@@ -272,7 +275,7 @@ def run(root, *, live=False, dest=None):
             export(data, dest)
         checkpoint(root)
         return folder
-    with research.exclusive(folder.parent):
+    with research.exclusive(folder.parent), team.review_session():
         while True:
             extra = resolution.sources(root)
             spec = unification.settings(root)
@@ -324,7 +327,8 @@ def writing_plan(root):
     folder = link.parent/state["inventory"][:20]
     result = read(folder/"review.json")
     check(read(folder/"inventory.json")==data and exploration._hash(result)==state["review"]
-          and list(result["panel"])==list(team.MILESTONE_PANEL)
+          and set(result["panel"])==set(result["votes"])
+          and team.matches(team.MILESTONE_PANEL,result["votes"],result.get("skipped",{}))
           and result["inventory"]==state["inventory"], "Changed synthesis or reviewer panel")
     validate(result["decision"], data["items"])
     check(not result["decision"]["blockers"] and result["status"]=="READY_FOR_DRAFT",
@@ -332,6 +336,8 @@ def writing_plan(root):
     bridge = result.get("unification")
     if bridge or unification.needed(spec,result["decision"]):
         check(bridge and bridge["decision"] in ("UNIFY","SPLIT")
+              and all(team.matches(team.MILESTONE_PANEL,w["votes"],w.get("skipped",{}))
+                      for w in bridge["waves"])
               and unification.verdict(bridge["waves"][-1])[0]==bridge["decision"],
               "Run scientific unification before drafting")
         if bridge["experiment"]["phase"]=="COMPLETE":

@@ -33,9 +33,13 @@ def _selection(root, hearing, candidate):
           "Mismatched research charter")
     check(all(strategy._receipt(folder/(slug(model)+".json")) == vote for model,vote in old["votes"].items()),
           "Changed ballot")
-    team.recorded_panel(old["votes"])
+    skipped = old.get("skipped",{})
+    models = team.recorded_panel(set(old["votes"])|set(skipped))
+    check(team.matches(models,old["votes"],skipped),"Incomplete strategic hearing")
     role, number = candidate.rsplit("_",1)
-    check(strategy._receipt(folder/(slug(role)+".json"))["bets"][int(number)-1] == bet,
+    fallback = folder/(slug(role)+"-astra.json")
+    receipt = fallback if role in old.get("fallback_roles",[]) else folder/(slug(role)+".json")
+    check(strategy._receipt(receipt)["bets"][int(number)-1] == bet,
           "Changed theory proposal")
     current = strategy.snapshot(root)
     check(current["charter"] == old["charter"] and current["campaign"] == old["campaign"],

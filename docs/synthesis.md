@@ -35,6 +35,10 @@ Exported records retain the full materials. Scope reviewers receive the normaliz
 
 ## Scientific unification
 
+An explicit quota error skips that reviewer for the remaining synthesis session. The report lists the absence. Two distinct model families must still review independently, so both must agree to merge or split a paper in a two-person panel. A fresh run tries the configured panel again. An invalid ballot, a failed login or a missing proof audit still blocks the dependent decision.
+
+Bridge diagnostics verify the registered table and the frozen local copy against their own byte digests. If serialization differs, the two JSON tables must match in content, including numeric types, group order and split assignment. The frozen fit, predictions, scoring records and reviews are still checked.
+
 Live strategic ML synthesis automatically tests whether a proposed companion contribution belongs in the same paper. A project can also supply `unification.json` to select scientific anchors by stable inventory source name. For example
 
 ```json

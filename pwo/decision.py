@@ -109,7 +109,10 @@ def decide(reviews, proposal, previous, current_hashes, cycle, mode, best, verif
             verdict = REVISE
     votes = {role: row["votes"] for role, row in {**reviews, "chair": proposal}.items()
              if mode == "live" and "votes" in row}
+    skipped = {role:row["skipped"] for role,row in {**reviews,"chair":proposal}.items()
+               if role in votes and row.get("skipped")}
     return {"cycle": cycle, "mode": mode, "score": score, "regression": regression,
+            **({"skipped":skipped} if skipped else {}),
             **({"selective_gemini": True} if mode == "live" and GEMINI_SELECTIVE else {}),
             "votes": votes, "opportunity": prospect,
             "verdict": verdict, "reason": proposal["reason"],

@@ -279,11 +279,9 @@ def _reassess(folder, data, original, issues, history):
     def vote(model):
         print("[reconsolidation] independent",model,flush=True)
         return _call(folder/(model+".json"),model,DECIDE,payload,valid)
-    panel = team.MILESTONE_PANEL
-    with ThreadPoolExecutor(max_workers=len(panel)) as pool:
-        votes = dict(zip(panel,pool.map(vote,panel)))
+    votes, skipped = team.independent(team.MILESTONE_PANEL,vote)
     print("[reconsolidation] reconciling independent assessments",flush=True)
-    chair = _call(folder/"chair.json","astra",DECIDE+
+    chair = _call(folder/"chair.json",next(iter(votes)),DECIDE+
         "\nChair role. Reconcile the independent votes explicitly. Explain dissent on scientific "
         "risks. Never promote an unverified extension by majority vote.",
         dict(payload, independent_reviews=votes),valid)
@@ -298,7 +296,7 @@ def _reassess(folder, data, original, issues, history):
         decision["blockers"].append("Restore an evidenced lead finding before drafting")
     panel_votes = {k:merged(v) for k,v in votes.items()}
     different = [k for k in data["items"] if len({v["placements"][k][0] for v in panel_votes.values()})>1]
-    return dict(inventory=exploration._hash(data), panel={m:agents.MODELS[m] for m in panel},
+    return dict(inventory=exploration._hash(data), panel={m:agents.MODELS[m] for m in votes},skipped=skipped,
                 votes=panel_votes, differences=different, decision=decision,
                 instructions=original["instructions"],
                 status="NEEDS_RECONCILIATION" if decision["blockers"] else "READY_FOR_DRAFT")

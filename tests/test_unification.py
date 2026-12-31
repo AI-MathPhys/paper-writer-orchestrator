@@ -76,6 +76,41 @@ class Unification(TestCase):
         with self.assertRaisesRegex(Stop,"Changed unification"):
             syn.writing_plan(self.root)
 
+    def test_quota_is_an_absence_not_a_vote(self):
+        calls=[]
+        def send(model,text):
+            if model=="neon":
+                calls.append(model)
+                raise Stop("agy stopped (quota exceeded)")
+            return self.send(model,text)
+        with patch.object(syn,"_send",side_effect=send):
+            result=read(syn.run(self.root,live=True)/"review.json")
+            self.assertEqual(["neon"],calls)
+            self.assertEqual(result["skipped"],{"neon":"quota"})
+            self.assertEqual(list(result["votes"]),["astra","opus"])
+            wave=syn.writing_plan(self.root)["unification"]["final_review"]
+            self.assertEqual(wave["skipped"],result["skipped"])
+            self.assertEqual(list(wave["votes"]),["astra","opus"])
+        self.assertFalse(u.team.matches(u.team.FULL_PANEL,wave["votes"],{}))
+        self.assertFalse(u.team.matches(u.team.FULL_PANEL,wave["votes"],{"neon":"timeout"}))
+
+    def test_errors_and_single_reviewer_are_not_clearance(self):
+        with self.assertRaisesRegex(Stop,"quota exceeded"):
+            u.agents._agy_result(b'{"event":"result","result":{"status":"ERROR","error":"RESOURCE_EXHAUSTED"}}')
+        self.assertEqual("quota exceeded",u.agents._agy_result(
+            b'{"event":"result","result":{"status":"SUCCESS","response":"quota exceeded"}}'))
+        def fail(model):
+            if model!="astra":
+                raise Stop(u.agents.family(model)+" stopped (quota exceeded)")
+            return "UNIFY"
+        with self.assertRaisesRegex(Stop,"Insufficient independent"):
+            u.team.independent(u.team.FULL_PANEL,fail)
+        with self.assertRaisesRegex(Stop,"invalid JSON"):
+            u.team.independent(u.team.FULL_PANEL,lambda m: self.invalid() if m=="neon" else {})
+
+    def invalid(self):
+        raise Stop("agy returned invalid JSON")
+
     def test_failed_audit_cannot_be_outvoted(self):
         self.pass_after=10
         result = read(syn.run(self.root,live=True)/"review.json")

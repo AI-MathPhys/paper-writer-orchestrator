@@ -126,6 +126,9 @@ class Parallel(TestCase):
     def _exercise_diagnostic(self, bridge):
         table = self.root/"study-data.json"
         write(table,[[split,g,i] for split in range(2) for g in (0,1) for i in range(4)])
+        if bridge:
+            import json
+            table.write_text(json.dumps(read(table),separators=(",",":")),encoding="utf8")
         write(self.root/tr.py.CONFIG,dict(data_sha256=digest(table),brief="task",schema="group,x"))
         science=dict(studies={"py1":dict(name="original",finding="gain",limitation="one split"),
                      "confirmation_xyz":dict(study="xyz",outcome="RETURN_TO_EXPLORATION",
@@ -161,6 +164,17 @@ class Parallel(TestCase):
         if bridge:
             from pwo import unification
             measured=unification.verify_diagnostic(self.root,state)
+            copy=next((self.root/"research/bridge-tests").rglob("study-data.json"))
+            self.assertNotEqual(digest(table),digest(copy))
+            self.assertEqual(read(table),read(copy))
+            saved=table.read_bytes()
+            cfg=read(self.root/tr.py.CONFIG)
+            write(table,list(reversed(read(table))))
+            write(self.root/tr.py.CONFIG,dict(cfg,data_sha256=digest(table)))
+            with self.assertRaisesRegex(Stop,"Bridge diagnostic data changed"):
+                unification.verify_diagnostic(self.root,state)
+            table.write_bytes(saved)
+            write(self.root/tr.py.CONFIG,cfg)
             self.assertEqual(measured["checks"]["contrast"]["predicted_gain"]["safeguards_failed"],1)
             self.assertFalse(review_context._applications(self.root)[1])
             write(next(self.root.rglob("predictions.json")),{})

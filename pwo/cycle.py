@@ -76,16 +76,24 @@ def report(decision):
     lines += ["", "## Open findings", ""]
     lines.extend(f"- {k} · {v}" for k, v in decision["open"].items())
     if decision.get("votes"):
-        panel = team.recorded_panel(next(iter(decision["votes"].values())))
+        def roster(role):
+            votes = decision["votes"][role]
+            skipped = decision.get("skipped",{}).get(role,{})
+            models = team.recorded_panel(set(votes)|set(skipped))
+            check(team.matches(models,votes,skipped),"Invalid reviewer absences")
+            return models
+        panel = roster(next(iter(decision["votes"])))
         lines += ["", "## Independent recommendations", "",
                   "| Review | " + " | ".join(m.title() for m in panel) + " |",
                   "|---" * (1 + len(panel)) + "|"]
         for role, votes in decision["votes"].items():
-            actual = team.recorded_panel(votes)
+            actual = roster(role)
             check(actual == panel or (decision.get("selective_gemini") and role == "chair"
                                       and panel == team.FULL_PANEL and actual == team.DUAL_PANEL),
                   "Inconsistent review panels")
-            lines.append("| " + role + " | " + " | ".join(votes.get(m, "—") for m in panel) + " |")
+            skipped = decision.get("skipped",{}).get(role,{})
+            lines.append("| " + role + " | " + " | ".join(
+                votes.get(m, "Skipped (quota)" if m in skipped else "—") for m in panel) + " |")
     if decision["editorial"]:
         lines += ["", "## Manuscript edits", ""]
         lines.extend(f"- {key}" for key in decision["editorial"])
