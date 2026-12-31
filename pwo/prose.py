@@ -123,7 +123,11 @@ def review(root, output, tex, track, mode):
         data = dict(track=track,section=name,assigned=block,
                     previous=parts[index-1][1][-900:] if index else "",
                     following=parts[index+1][1][:900] if index+1<len(parts) else "")
-        prompt = READER+agents.manuscript_tone("section")+"\n"+json.dumps(data,ensure_ascii=False)
+        instruction = READER + agents.manuscript_tone("section")
+        if name == "abstract":
+            instruction += agents.abstract_guidance()
+            data["word_count"] = len(block.split())
+        prompt = instruction+"\n"+json.dumps(data,ensure_ascii=False)
         key = fingerprint([agents.MODELS["astra"],prompt])
         path = root/"work/prose/reviews"/(key+".json")
         if path.exists():

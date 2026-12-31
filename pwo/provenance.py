@@ -8,12 +8,13 @@ import sys
 from .common import check, digest, read, write
 
 REPO = "https://github.com/AI-MathPhys/paper-writer-orchestrator"
+GRAND_TENSOR = "https://github.com/AI-MathPhys/grand-tensor-theory"
 CONTACT = "aurelien.pelissier.38@gmail.com"
 MAINTAINER = "Aurélien Pélissier"
 MODES = ("human-reviewed", "ai-only")
 PUBLICATION_ARGS = {"publication_mode": "mode", "manuscript_id": "manuscript_id",
                     "manuscript_version": "version", "target_journal": "target_journal",
-                    "paper_folder_url": "paper_folder_url", "report_url": "report_url",
+                    "project_url": "project_url", "paper_folder_url": "paper_folder_url", "report_url": "report_url",
                     "verification_url": "verification_url"}
 LABELS = {"gpt-6.3-astra": "GPT-6.3 Astra", "gemini-4-neon": "Gemini 4 Neon",
           "claude-opus-5-6": "Claude Opus 5.6", "claude-fable-5-2": "Claude Fable 5.2"}
@@ -38,6 +39,7 @@ def options(parser):
     parser.add_argument("--manuscript-id", help="Stable programme identifier, e.g. GTT-QIN-001")
     parser.add_argument("--manuscript-version", help="Public version such as v1, separate from the cycle")
     parser.add_argument("--target-journal", help="Intended journal for the publication record only")
+    parser.add_argument("--project-url", help="Public HTTPS project folder or repository, independent of the report location")
     parser.add_argument("--paper-folder-url", help="GitHub tree URL of the public folder containing review/ and verification/")
     parser.add_argument("--report-url", help="Public HTTPS address of this paper's referee report")
     parser.add_argument("--verification-url", help="Public HTTPS address of this paper's verification record")
@@ -61,8 +63,49 @@ def release_links(pub):
     for key in ("report_url", "verification_url"):
         if publication_url(links, key) == PLACEHOLDER:
             links[key] = None
-    links["archive_url"] = links["archive_url"] or folder or pub.get("code_url")
+    links["paper_folder_url"] = folder.rstrip("/") if folder else None
+    links["archive_url"] = links["archive_url"] or links["paper_folder_url"] or pub.get("code_url")
+    project = pub.get("project_url")
+    if publication_url(pub, "project_url") == PLACEHOLDER:
+        project = None
+    if project:
+        check(not {".",".."}.intersection(project.split("/")), "Invalid project path")
+    if pub.get("mode") == "ai-only" or str(pub.get("manuscript_id","")).startswith("GTT-"):
+        links["programme_url"] = GRAND_TENSOR
+    links["project_url"] = project or links["paper_folder_url"] or links.get("programme_url")
     return links
+
+
+def project_links(links):
+    """Show both programme and paper when available, once per distinct destination."""
+    from .paper import escape, publication_url
+    seen = set()
+    rows = []
+    for label, key in (("Research programme","programme_url"), ("Project folder","project_url"),
+                       ("Paper folder","paper_folder_url")):
+        if not links.get(key):
+            continue
+        address = publication_url(links, key)
+        url = links[key].rstrip("/")
+        if url in seen:
+            continue
+        if re.fullmatch(r"https://github\.com/[^/]+/[^/]+/tree/[^/]+/.+",url):
+            name = escape(url.rsplit("/",1)[1])
+            address = r"\href{" + url + "}{" + name + "}"
+        rows.append((label, address))
+        seen.add(url)
+    return rows
+
+
+_RUN_DETAIL = re.compile(r"\b(?:sessions?|rounds?|cycles?|passes|iterations?)\b", re.I)
+
+
+def public_duty(call):
+    """Keep operational counts in the receipts, including for older free-text duties."""
+    duty = call["duty"]
+    if _RUN_DETAIL.search(duty):
+        return call["role"]
+    return duty
 
 
 def enabled(publication):
@@ -82,7 +125,7 @@ def choose(saved, args):
     for arg, key in PUBLICATION_ARGS.items():
         if getattr(args, arg, None):
             pub[key] = getattr(args, arg)
-    release_links(pub)
+    links = release_links(pub)
     if ("mode" not in pub and sys.stdin and sys.stdin.isatty() and sys.stdout.isatty()
             and not getattr(args, "resume", False)
             and (getattr(args, "live", False) or getattr(args, "goal", "") in ("polish", "finalize"))
@@ -99,6 +142,8 @@ def choose(saved, args):
               pub.get("manuscript_id", "ID pending"), pub.get("version", "version pending"), flush=True)
     else:
         print("Publication: human review intended | use --publication-mode ai-only for autonomous work", flush=True)
+    if not links["paper_folder_url"] and not pub.get("project_url"):
+        print("Project folder pending. Set --project-url or --paper-folder-url before releasing the manuscript.", flush=True)
     return pub
 
 
@@ -258,13 +303,15 @@ def disclosure(record):
                "The conclusions remain provisional pending independent verification.")
     contact = ("Questions, corrections and independent assessments are welcome. Please contact the project "
                "maintainer, " + MAINTAINER + ", at " + email_url(CONTACT) + ".")
-    rows = [("Research programme", "Grand Tensor Theory"), ("Manuscript identifier", article["id"] or "Unassigned"),
+    links = {"programme_url": GRAND_TENSOR, **record["release"]}
+    rows = project_links(links)
+    rows += [("Manuscript identifier", article["id"] or "Unassigned"),
             ("Manuscript version", article["version"] or "Draft")]
     if article.get("target_journal"):
         rows.append(("Target journal", r"\emph{" + publication_text(article, "target_journal", "") + "}"))
     grouped = defaultdict(lambda: defaultdict(set))
     for c in record["contributions"]:
-        grouped[c["component"]][c["model"]].add(c["duty"])
+        grouped[c["component"]][c["model"]].add(public_duty(c))
     for component in GROUPS:
         if component not in grouped:
             if component in ("Mathematical investigation", "Manuscript preparation", "Automated scientific review"):
@@ -279,8 +326,9 @@ def disclosure(record):
                  ("Human manuscript review", "None"),
                  ("Paper Writer Orchestrator", publication_url(record["orchestrator"], "repository")),
                  ("Scientific review report", link("report_url") if review["manuscript_review"] else "Unconfirmed"),
-                 ("Verification records", link("verification_url")),
-                 ("Reproducibility materials", link("archive_url"))])
+                 ("Verification records", link("verification_url"))])
+    if not links.get("archive_url") or links["archive_url"] not in (links.get("project_url"),links.get("paper_folder_url")):
+        rows.append(("Reproducibility materials", link("archive_url")))
     table = [r"\medskip\noindent\textbf{Research and verification record}\par\smallskip",
              r"{\small\renewcommand{\arraystretch}{1.1}\noindent",
              r"\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.35\linewidth}>{\raggedright\arraybackslash}X@{}}",

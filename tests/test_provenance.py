@@ -133,6 +133,9 @@ class Disclosure(unittest.TestCase):
         for profile in ("CMP", "ATMP", "machine-learning", "nature-portfolio"):
             record = p.build(pub, "Title", calls, profile=profile, mode="mixed", reports={"rigor":{}})
             tex = paper.ai_use_statement(pub, record)
+            self.assertIn(r"Research programme & \url{" + p.GRAND_TENSOR + "}", tex)
+            self.assertIn(r"Project folder & \href{" + folder + "}{one}", tex)
+            self.assertEqual(record["release"]["project_url"],folder)
             for key, path in (("report_url","review/report.md"), ("verification_url","verification/README.md")):
                 self.assertEqual(record["release"][key], root+"/"+path)
                 self.assertIn(r"\url{" + root+"/"+path+"}", tex)
@@ -152,12 +155,35 @@ class Disclosure(unittest.TestCase):
 
     def test_release_link_flags_persist_per_project(self):
         folder = "https://github.com/example/paper/tree/main"
-        self.cli("init", self.root, "--paper-folder-url", folder, "--report-url",
+        self.cli("init", self.root, "--project-url","https://example.org/lab","--paper-folder-url", folder, "--report-url",
                  "https://example.org/report.pdf", "--verification-url", "https://example.org/checks")
         pub = read(self.root/"project.json")["publication"]
         self.assertEqual(pub["paper_folder_url"],folder)
+        self.assertEqual(pub["project_url"],"https://example.org/lab")
         self.assertEqual(pub["report_url"],"https://example.org/report.pdf")
         self.assertEqual(pub["verification_url"],"https://example.org/checks")
+        text=paper.ai_use_statement(pub)
+        self.assertIn(r"\url{https://example.org/lab}",text)
+        self.assertIn(r"\url{"+folder+"}",text)
+        self.assertNotIn(p.GRAND_TENSOR,text)
+
+    def test_project_link_and_session_details(self):
+        for bad in ("https://example.org/../test","https://example.org/x?token=private",
+                    r"https://example.org/}\input{private}","file:///local"):
+            with self.assertRaises(Stop):
+                p.release_links(dict(project_url=bad))
+        pub=dict(self.pub, project_url="https://example.org/public")
+        for profile in ("CMP","ATMP","nature-portfolio","machine-learning"):
+            calls=[p.contribution("audit","astra",dict(article=True,lens=lens),str(i))
+                   for i,lens in enumerate(("prior reviews of rounds 1--18","all 20 sessions","rigor"))]
+            record=p.build(pub,"Title",calls,profile=profile,mode="mixed",cycle=72,round_id=20)
+            table=p.disclosure(record).split("Research and verification record")[1]
+            self.assertIn("https://example.org/public",table)
+            self.assertIn("rigor",table)
+            self.assertIn("GPT-6.3 Astra",table)
+            self.assertNotRegex(table,r"sessions|rounds|cycles|1--18")
+            self.assertEqual(record["orchestrator"]["round"],20)
+            self.assertIn("all 20 sessions",[c["duty"] for c in record["contributions"]])
 
     @unittest.skipUnless(os.getenv("PWO_TEX_TEST"), "Requires TeX and Poppler")
     def test_full_urls_survive_table_wrapping_in_pdf(self):

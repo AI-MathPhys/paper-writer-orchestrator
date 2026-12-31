@@ -2,7 +2,7 @@
 
 ## Abstract
 
-Aim for 150 words. Can a reader explain the new perspective, why it matters and what it makes possible? Follow the thread from difficulty to insight to consequence. When several applications establish breadth, explain the shared insight that connects them. Name only demonstrated settings. Remove individual numerical results, citations, technical shorthand, benchmark lists and unsupported claims of a paradigm shift. Check how each sentence prepares the next.
+Aim for about 150 words. Read the opening without the title. Confirm that the topic leads naturally to a specific gap, that the advance answers it and that the ending explains a concrete consequence. Identify what becomes possible across the demonstrated applications and which conditions limit that claim. Remove individual numerical results, citations, technical shorthand, benchmark lists and promotional language. Check how each sentence prepares the next.
 
 ## Introduction
 

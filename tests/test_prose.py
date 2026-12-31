@@ -10,6 +10,22 @@ from pwo.formal import fingerprint
 
 
 class Prose(unittest.TestCase):
+    def test_abstract_guidance_for_drafting_and_final_reading(self):
+        guidance = prose.agents.abstract_guidance()
+        for phrase in ("150 words","scientific topic","unresolved question","concrete implication"):
+            self.assertIn(phrase,guidance)
+        for role in ("abstract","writer","write","polish","layout-writer"):
+            self.assertIn(guidance,prose.agents.manuscript_tone(role))
+        for track in ("CMP","ATMP","nature-portfolio","machine-learning"):
+            text = "An opening sentence about the field."
+            with patch.object(prose.agents,"assigned_call",return_value=dict(
+                    quote=text,assessment="Missing gap",task="Explain what remains unresolved.")) as call:
+                issues = prose.review(self.root,self.root,r"\begin{abstract}"+text+r"\end{abstract}",track,"mixed")
+                prompt = call.call_args.args[3]
+                self.assertIn(guidance,prompt)
+                self.assertEqual(json.loads(prompt.splitlines()[-1])["word_count"],len(text.split()))
+                self.assertIn("Explain what remains unresolved",issues[0])
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

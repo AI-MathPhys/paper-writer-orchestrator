@@ -422,7 +422,7 @@ def main():
     if args.command == "run":
         publication = {key: options.pop(key) for key in provenance.PUBLICATION_ARGS}
         check(len(projects) == 1 or not any(publication[k] for k in
-              ("manuscript_id", "paper_folder_url", "report_url", "verification_url")),
+              ("manuscript_id", "project_url", "paper_folder_url", "report_url", "verification_url")),
               "Set each paper ID and its release links in its own project")
         check(not args.resume or not any(publication.values()),
               "Resume the frozen publication settings. Change them in a new cycle.")

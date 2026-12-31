@@ -74,6 +74,10 @@ class ProofSizeError(Stop):
     """A formatting retry cannot shrink the underlying Lean module."""
 
 
+def abstract_guidance():
+    return "\n" + (SKILLS.parent / "writing/ABSTRACT.md").read_text(encoding="utf8")
+
+
 def manuscript_tone(role):
     """Shared by both runners. Leave research ideation and blind reading independent."""
     if role in {"outline", "writer", "polish", "section", "layout-writer", "layout", "alignment",
@@ -81,7 +85,10 @@ def manuscript_tone(role):
                 "abstract", "introduction", "mathematics", "conclusion", "appendix", "core-repair",
                 "write", "review", "balance", "director", "figure", "figure-review",
                 "display-director", "display-maker", "display-reviewer"}:
-        return "\n" + (SKILLS.parent / "writing/TONE.md").read_text(encoding="utf8")
+        tone = "\n" + (SKILLS.parent / "writing/TONE.md").read_text(encoding="utf8")
+        if role in {"abstract", "writer", "write", "polish", "layout-writer"}:
+            tone += "\nOnly when working on the abstract:" + abstract_guidance()
+        return tone
     return ""
 
 

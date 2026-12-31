@@ -22,7 +22,7 @@ Return an object with "title", "abstract", "sections" and "appendix". The latter
 - sections = Introduction, Methods, Experiments, Discussion
 - appendix = Extended related work, Extended theory, Reproducibility, then optional additional sections
 
-Write the abstract as one connected argument of about 150 words. Explain the change in perspective and its impact across the demonstrated applications. Omit individual numbers, bindings, citations and display references. Do not claim breadth beyond the evidence.
+Write a single paragraph of about 150 words. Introduce the topic, identify the unresolved limitation, then explain the central insight and why it changes what readers can do or infer. Convey impact through a concrete consequence across demonstrated applications. Omit individual numbers, bindings, citations, display references and promotional language.
 
 In Methods develop only the general formalization, key result and its practical or interpretive consequence. Keep notation light. Reserve all data, processing, experimental details and measured comparisons for Experiments and the supplement. Do not put measurement or display markers in Methods.
 

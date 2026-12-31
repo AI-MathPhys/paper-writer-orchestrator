@@ -2,9 +2,11 @@
 
 The renderer owns these passages. Writers and scientific reviewers work on the evidence, including access restrictions that affect the analysis, preprocessing, quality control and implementation details.
 
-All three tracks print full web addresses with `\url{...}`. The Grand Tensor AI record lists the orchestrator repository, review report, verification records and reproducibility materials so readers can recover the addresses from a printed copy. Correspondence uses a visible `mailto:` address. Internal citations and cross-references keep their usual numbering.
+All three tracks link the manuscript to its project. Long GitHub folder links display the folder name. Repository addresses remain visible in print. Keep session totals, round ranges and cycle numbers in the run history and provenance JSON. The final table should identify the models and their contributions in words, including earlier reviews where applicable.
 
 ## Paper and review links
+
+Before release, set the public project destination for every paper. Use `--project-url` or `publication.project_url` for an HTTPS folder or repository when the review files live elsewhere. The paper folder can supply this link on its own. With both options configured, distinct destinations appear separately. Grand Tensor manuscripts always include [the programme repository](https://github.com/AI-MathPhys/grand-tensor-theory). Drafts without a project destination get a reminder. The renderer never guesses the project from a code link or a private checkout.
 
 Every track prints [the orchestrator's GitHub URL](https://github.com/AI-MathPhys/paper-writer-orchestrator) in the AI statement or research record. Keep software revisions in the provenance file. Give each paper its own public destination when initializing it or starting a new cycle.
 
