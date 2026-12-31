@@ -78,8 +78,16 @@ def sections(tex):
     text = ASSET.sub("",tex).partition(r"\end{document}")[0]
     text = text.split(r"\begin{document}",1)[-1]
     text = re.sub(r"\\begin\{thebibliography\}.*?\\end\{thebibliography\}", "",text,flags=re.S)
-    text = re.sub(r"\\section\*\{AI generation and scientific provenance\}.*?(?=\\appendix\b|\Z)",
+    text = re.sub(r"\\section\*\{(?:AI generation and scientific provenance|AI use statement)\}.*?(?=\\appendix\b|\Z)",
                   "",text,flags=re.S)
+    # Nature has a styled title and an unnumbered opening above its contents.
+    main, marker, tail = text.partition(r"\appendix")
+    if marker:
+        guide = re.search(r"\\write16\{PWO-SECTION:supplementary:\\thepage\}",tail)
+        if guide:
+            tail = (r"\section*{Guide to the appendices}" + tail[guide.end():].split(r"\makeatletter",1)[0]
+                    + "\n" + tail.partition(r"\tableofcontents")[2].split(r"\clearpage",1)[-1])
+        text = main + "\n" + tail
     parts = {}
     abstract = re.search(r"\\begin\{abstract\}(.*?)\\end\{abstract\}",text,re.S)
     if not abstract:
@@ -118,6 +126,10 @@ def review(root, output, tex, track, mode):
     check(mode in ("live","mixed","codex-only"), "Unknown prose review mode")
     parts = list(sections(tex).items())
     check(parts,"No manuscript prose to review")
+    appendix = tex.partition(r"\appendix")[2]
+    first = next((i for i,(name,block) in enumerate(parts)
+                  if name.endswith(". Guide to the appendices") or
+                  (appendix and block and block.partition("\n")[0] in appendix)),len(parts))
     def one(index):
         name, block = parts[index]
         data = dict(track=track,section=name,assigned=block,
@@ -127,6 +139,15 @@ def review(root, output, tex, track, mode):
         if name == "abstract":
             instruction += agents.abstract_guidance()
             data["word_count"] = len(block.split())
+        if index >= first:
+            instruction += agents.appendix_guidance()
+            if index == first:
+                data["previous"] = ""
+                data["supporting_sections"] = [
+                    dict(title=k,opening=t[:600],closing=t[-600:]) for k,t in parts[first+1:]]
+                instruction += ("\nCheck the opening as a standalone introduction. Use the supplied "
+                                "section excerpts to check its account of the argument. Flag a missing "
+                                "introduction or a bare list of contents. Quote the assigned opening only.")
         prompt = instruction+"\n"+json.dumps(data,ensure_ascii=False)
         key = fingerprint([agents.MODELS["astra"],prompt])
         path = root/"work/prose/reviews"/(key+".json")

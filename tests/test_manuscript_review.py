@@ -11,6 +11,18 @@ TEXT = "A readout at the last deadline is insufficient."
 
 
 class ManuscriptReview(unittest.TestCase):
+    def test_evidence_after_disclosure_and_bibliography(self):
+        for label in ("AI generation and scientific provenance","AI use statement"):
+            tex = (r"\section{Discussion}Original." + r"\section*{" + label + r"}Private metadata."
+                   r"\begin{thebibliography}{1}Listed entry.\end{thebibliography}"
+                   r"\clearpage\appendix\section*{Guide to the appendices}Guide."
+                   r"\section{Proof}Proof only in the appendix.")
+            scientific=m.body(tex)
+            self.assertIn("Original.",scientific)
+            self.assertIn("Proof only in the appendix.",scientific)
+            self.assertNotIn("Listed entry",scientific)
+            self.assertNotIn("Private metadata",scientific)
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

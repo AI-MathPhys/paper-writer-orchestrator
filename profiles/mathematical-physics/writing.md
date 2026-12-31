@@ -34,7 +34,7 @@ Write Interpretation and discussion. Read the completed introduction and the out
 ## appendix
 Explain which main-text argument needs this appendix and recall the essential notation and assumptions. Make the derivation readable independently. Connect subsections by the remaining difficulty. Explain what each result supplies before its marker, interpret the proof afterwards and close by returning to the dependent claim.
 
-If assigned.guide is true, write only a brief Guide to the appendices. Use the outline to connect each appendix to the point in the main argument where it matters. Help readers choose an entry point and explain any dependence between appendices. Leave derivations to the individual appendices.
+If assigned.guide is true, write the introduction to the appendix using the completed passages. Orient a reader arriving directly from the references. Restate the problem and the main result in accessible terms. Show how a limitation of that result, an unresolved step or a change of assumptions motivates the supporting sections. Explain their connections and indicate where independent arguments begin. Avoid a contents list, compressed notation and numbered summaries. Leave derivations to the individual sections.
 
 ## review
 Require REVISE for rhetorical questions, including in transitions around theorems. Supply a declarative bridge that preserves the status of each statement.

@@ -82,8 +82,18 @@ def page_info(text):
     check(refs, "Could not locate references in the supplied PDF")
     i, j = refs[0]
     before = pages[i].splitlines()[:j]
+    for page_index, content in enumerate(pages[:i+1]):
+        lines = content.splitlines() if page_index < i else before
+        start = next((n for n,line in enumerate(lines) if " ".join(line.lower().split()) in
+                      ("ai use statement","ai generation and scientific provenance")),None)
+        if start is not None:
+            before = lines[:start]
+            i_body = page_index
+            break
+    else:
+        i_body = i
     # Ignore running headers and a page number if references start on a fresh page.
-    page = i + int(any(len(line.strip()) > 4 for line in before[1:]))
+    page = i_body + int(any(len(line.strip()) > 4 for line in before[1:]))
     first = next((i for i, p in enumerate(pages, 1) if re.search(r"Figure\s+1[.:]", p)), None)
     return {"total_pages": len(pages), "main_pages": page, "first_figure_page": first,
             "references_start": i + 1, "main_min": policy.MIN_PAGES, "main_limit": policy.MAX_PAGES}

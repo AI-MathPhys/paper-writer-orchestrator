@@ -22,6 +22,8 @@ In screened drafts the host checks that each of two distinct accepted applicatio
 
 Every prose review, including each finding, Outlook and the supplementary narrative, answers “How is the flow?” and “How could it be improved?” Look in `editorial/index.md` or the individual report's `flow.assessment` and `flow.improvement`. Material problems enter the edit list. A useful suggestion on a passing section does not force a revision. Saved reviews from older versions stay readable.
 
+Follow the [appendix writing guide](../writing/APPENDIX.md) on every track. Write the opening once the supporting argument is complete. In structured ML drafts, including older drafts being regenerated, supply this prose as the top-level string `appendix_intro`. The host places the AI statement and references before the new page that opens the appendix.
+
 ## Review order
 
 1. Use the [storyline and reader workflow](story-and-reader.md). State a question and the defensible answer in one sentence each. Choose a central experimental comparison that will make the answer clear in a numbered figure. Reserve space for at least one such figure in addition to the graphical abstract. Record these in the outline alongside an alternative explanation. The director chooses main figures and tables together after reading the draft.

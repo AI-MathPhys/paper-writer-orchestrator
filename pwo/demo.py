@@ -98,6 +98,12 @@ def reply(role):
                     "Running both policies on each instance would reveal whether the cost gap "
                     "changes with the location of the winner."]}
             ],
+            "appendix_intro": (
+                "When several paths reach the same destination, a planner may be able to certify a first "
+                "move before it knows which destination is best. To understand why this can save work, "
+                "we relate the two stopping objectives to earlier search rules and derive the condition "
+                "under which a move is safe. The experimental protocol then explains how we counted "
+                "the evaluations needed to reach each decision."),
             "appendix": [
                 {"heading": "Extended related work", "paragraphs": [
                     "A planner can stop searching once it has enough evidence to justify "

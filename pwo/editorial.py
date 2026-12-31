@@ -55,6 +55,9 @@ def validate(draft):
     check(strings(outlook) and 1 <= len(outlook) <= 2 and all("\n" not in p for p in outlook),
           "Outlook requires one or two forward-looking paragraphs")
     check(headings(appendix)[:3] == APPENDIX, "Expected extended related work, theory, reproducibility")
+    opening = draft.get("appendix_intro")
+    check(nonempty(opening) and "\n" not in opening and policy.PLACEHOLDER not in opening,
+          "Write appendix_intro as one paragraph connecting the main finding to the supporting argument")
     check(main[2].get("subsections"), "Give each experimental finding a subsection")
     check(headings(appendix[2].get("subsections", []))[:3] == REPRO,
           "Reproducibility needs Data sources, Preprocessing, Quality control")
@@ -188,7 +191,7 @@ def targets(snapshot, draft=None):
     add("reproducibility", APPENDIX[2], appendix[2], data=True)
     for i, section in enumerate(appendix[3:], 1):
         add(f"supplement-{i}", "Supplement", section, data=True)
-    parts = [*appendix, *[d for d in displays if not d["finding"]]]
+    parts = [draft["appendix_intro"], *appendix, *[d for d in displays if not d["finding"]]]
     tex = snapshot / "paper/main.tex"
     if frozen and tex.is_file():
         tail = policy.review_text(tex.read_text(encoding="utf-8")).partition(r"\appendix")[2]

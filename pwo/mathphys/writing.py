@@ -40,6 +40,11 @@ def reviewed(row):
 
 def split_existing(content):
     """Identify major journal sections without imposing an experimental-paper outline."""
+    content = re.sub(r"\\begin\{thebibliography\}.*?\\end\{thebibliography\}", "", content, flags=re.S)
+    content = re.sub(r"\\(?:bibliography\{[^{}]*\}|printbibliography\b)", "", content)
+    content = re.sub(r"(?im)^[ \t]*(appendi(?:x|ces)(?: [A-Z](?:[.:] [^\n]+)?)?)[ \t]*$", r"## \1", content)
+    content = re.sub(r"(?ims)^[ \t]*(?:#+ +)?references\s*$.*?(?=^\\appendix\b|"
+                     r"^(?:#+ +)?appendi(?:x|ces)\b|\Z)", "", content)
     content = re.sub(r"\\begin\{abstract\}", "\n## Abstract\n", content)
     content = content.replace(r"\end{abstract}", "\n").replace(r"\appendix", "\n## Appendix\n")
     content = re.sub(r"\\section\*?\{([^{}]+)\}", r"\n## \1\n", content)
@@ -55,7 +60,7 @@ def split_existing(content):
     for i in range(1, len(parts), 3):
         heading = (parts[i] or parts[i+1]).strip()
         body = parts[i+2].strip()
-        appendix |= heading.lower().startswith("appendix")
+        appendix |= heading.lower().startswith(("appendix", "appendices"))
         if reserved_heading(heading):
             continue
         kind = ("appendix" if appendix else "abstract" if heading.lower() == "abstract" else
@@ -133,7 +138,7 @@ def assignments(plan, thesis):
                                    purpose=thesis, claims=[])
     else:
         specs[f"math-{len(plan['sections'])}"]["integrated_discussion"] = True
-    if len(plan["appendices"]) > 1:
+    if plan["appendices"]:
         specs["appendix-guide"] = dict(kind="appendix", guide=True, heading="Guide to the appendices",
                                       purpose="Connect each appendix to the main argument it supports.", claims=[])
     for i, s in enumerate(plan["appendices"], 1):
@@ -200,6 +205,8 @@ def build(session, packet, thesis, claims, folder, feedback):
                 target["literature_focus"] = focus
                 if kind=="conclusion" and full:
                     target["opening"] = full["introduction"]
+            if spec.get("guide"):
+                target["completed"] = full
             if neighbors:
                 target["neighbors"] = neighbors
             review = reviewed(session.ask("review", target))
@@ -214,13 +221,18 @@ def build(session, packet, thesis, claims, folder, feedback):
                      for side, j in [("before", i-1), ("after", i+1)] if 0 <= j < len(units)}
         return compose(units[i], keys[i], neighbors=neighbors)
     # Give the discussion writer actual outcomes of the parallel section drafts.
-    drafts = parallel([i for i, u in enumerate(units) if u["kind"] != "conclusion"], one)
+    drafts = parallel([i for i, u in enumerate(units) if u["kind"] != "conclusion" and not u.get("guide")], one)
     last = len(plan["sections"])
     if plan["conclusion"]:
         completed = dict(introduction=drafts[0]["paragraphs"],
                          outcomes=[dict(heading=drafts[i]["heading"], closing=drafts[i]["paragraphs"][-1])
                                    for i in range(1, last+1)])
         drafts[last+1] = compose(units[last+1], "conclusion", completed)
+    if "appendix-guide" in specs:
+        i = keys.index("appendix-guide")
+        joins = [dict(heading=drafts[j]["heading"], opening=drafts[j]["paragraphs"][0],
+                      closing=drafts[j]["paragraphs"][-1]) for j in sorted(drafts)]
+        drafts[i] = compose(units[i], "appendix-guide", joins)
     body = [drafts[i] for i in range(len(units))]
     abstract = compose(dict(kind="abstract", heading="Abstract", claims=[], purpose=thesis), "abstract", body)
     article = dict(title=plan["title"], keywords=plan["keywords"], abstract=abstract["paragraphs"][0],

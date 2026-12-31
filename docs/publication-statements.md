@@ -59,7 +59,7 @@ The autonomous statement replaces the ordinary AI use paragraph, including any c
 
 ### Inspect a version
 
-- For CMP, ATMP and Nature, open `cycles/NNNN/snapshot/round-N/manuscript/`. The mathematical disclosure follows the appendices and precedes references. Nature retains its data and code statements before references.
+- For CMP, ATMP and Nature, open `cycles/NNNN/snapshot/round-N/manuscript/`. All tracks place the disclosure before the references. Any appendix begins on a new page after the references, with an introduction explaining its connection to the main argument. Nature retains its data and code statements before the disclosure.
 - For ML, the candidate in `snapshot/` is frozen before the panel runs. Open `cycles/NNNN/publication/paper/main.pdf` for the separately typeset post-review copy. The code link stays on page one.
 - In the output directory, inspect `provenance.json`, `attribution.tex`, `disclosure.tex`, `verification/README.md` and, when a final scientific review is recorded, `review/report.md`. The record distinguishes the reviewed content hash from the post-review file hashes. For journal articles the review input is the structured article. ML uses the frozen source. These records are local, may contain unpublished findings, and need checking before sharing.
 - A polish or finalize import produces separate files in `intake/ai-disclosure/`. A review-tex import uses `ai-disclosure/` under the review output. These files identify the limited scope of the assessment. They do not attribute the original investigation to the editors. Preserve the source byline and reconcile original records separately.
@@ -70,7 +70,7 @@ Treat model IDs as evidence of the configured calls in this workflow. Missing hi
 
 | Track | What the reader sees |
 | --- | --- |
-| NeurIPS, ICLR, ICML | A code link under the author line on page one. The AI use statement follows the supplement. Scientific details appear under Data and experimental details. |
+| NeurIPS, ICLR, ICML | A code link under the author line on page one. The AI use statement precedes references and the supplement. Scientific details appear under Data and experimental details. |
 | CMP, ATMP | The AI use statement after the main argument, before appendices and references. |
 | Nature Portfolio | Data availability, Code availability and AI use statement after Methods, before references. |
 

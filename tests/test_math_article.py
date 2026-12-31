@@ -30,9 +30,16 @@ class Article(unittest.TestCase):
         specs = writing.assignments(self.plan, "What changes?")
         self.assertTrue(specs["math-2"]["integrated_discussion"])
         self.assertNotIn("conclusion", specs)
-        self.assertNotIn("appendix-guide", specs)
+        self.assertTrue(specs["appendix-guide"]["guide"])
         self.assertEqual(writing.split_existing(r"\section{Interpretation and discussion}Meaning.")[0][0],
                          "conclusion")
+        for source in (r"\section{Discussion}Body.\bibliography{refs}\appendix\section{Proof}Details.",
+                       "Discussion\nBody.\nReferences\nCitation.\nAppendix A: Proof\nDetails.",
+                       "Discussion\nBody.\nReferences\nCitation.\nAppendices\nDetails."):
+            imported = writing.split_existing(source)
+            self.assertEqual([kind for kind, _, _ in imported], ["conclusion", "appendix"])
+            self.assertEqual(imported[-1][-1], "Details.")
+            self.assertNotIn("Citation.", str(imported))
         parts = writing.split_existing("Discussion\nMeaning.\nAI use statement\nAdministrative text.")
         self.assertEqual(parts, [("conclusion", "Discussion", "Meaning.")])
 
@@ -65,6 +72,9 @@ class Article(unittest.TestCase):
                     dict(heading="Local condition", purpose="Locate the hypothesis.", claims=[]),
                     dict(heading="Level sets", purpose="Interpret the conclusion.", claims=[])])
             if role == "appendix":
+                if task["assigned"].get("guide"):
+                    self.assertEqual(task["completed"][-1]["heading"],"Level sets")
+                    self.assertTrue(task["completed"][-1]["closing"])
                 return dict(paragraphs=["Supporting material for " + task["assigned"]["heading"] + "."])
             if role == "mathematics" and task["target"] == "math-1":
                 self.assertEqual(task["neighbors"]["after"]["heading"], "Conservation over two steps")
@@ -123,7 +133,10 @@ class Article(unittest.TestCase):
         self.assertNotIn("Formal Verification", tex)
         self.assertNotIn(r"\usepackage{tikz}", tex)
         self.assertLess(tex.index(r"\maketitle"), tex.index(r"\begin{abstract}"))
-        self.assertLess(tex.index(r"\appendix"), tex.index(r"\begin{thebibliography}"))
+        self.assertLess(tex.index(policy.AI_USE),tex.index(r"\begin{thebibliography}"))
+        self.assertRegex(tex,r"\\end\{thebibliography\}\s*\\clearpage\s*\\appendix")
+        self.assertTrue(any(kind=="appendix" and heading=="Details"
+                            for kind,heading,_ in writing.split_existing(tex)))
         self.assertEqual(render.text("$$x$$ [[step]]", self.graph, {}, []), r"\[x\] Lemma~\ref{cl:step}")
         with self.assertRaises(Stop):
             render.byline(dict(author="Someone", correspondence=r"x}\input{file}"))

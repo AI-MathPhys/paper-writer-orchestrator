@@ -68,6 +68,32 @@ class Prose(unittest.TestCase):
         self.assertNotIn("Prior study",str(parts))
         self.assertNotIn("Records.",str(parts))
 
+    def test_nature_supplementary_guide_is_reviewed_after_metadata(self):
+        tex = (r"\section*{Results}Results text.\section*{AI use statement}Metadata."
+               r"\begin{thebibliography}{1}Refs.\end{thebibliography}\clearpage\appendix"
+               r"\write16{PWO-SECTION:supplementary:\thepage}Reason for the extra comparisons."
+               r"\makeatletter\tableofcontents\clearpage\section{Controls}Check the assumptions.")
+        parts = prose.sections(tex)
+        self.assertIn("Reason for the extra comparisons.",parts["2. Guide to the appendices"])
+        self.assertIn("Check the assumptions.",parts["3. Controls"])
+        self.assertNotIn("Metadata",str(parts))
+
+    def test_appendix_introduction_gets_standalone_review(self):
+        tex = (r"\section{Discussion}Main argument.\clearpage\appendix"
+               r"\section*{Guide to the appendices}The argument begins with the special case."
+               r"\section{Case}The parameters are fixed in this case.")
+        def respond(model,role,task,prompt,cwd,retry):
+            packet=json.loads(prompt.splitlines()[-1])
+            if "Guide to" in packet["section"]:
+                self.assertFalse(packet["previous"])
+                self.assertIn("parameters",packet["supporting_sections"][0]["opening"])
+                self.assertIn("standalone introduction",prompt)
+                return dict(quote="The argument begins with the special case.",assessment="No link.",task="Recall the result.")
+            return dict(quote=packet["assigned"],assessment="Connected.",task="")
+        with patch.object(prose.agents,"assigned_call",side_effect=respond):
+            tasks=prose.review(self.root,self.root,tex,"CMP","mixed")
+            self.assertIn("Recall the result.",tasks[0])
+
     def test_material_gap_and_neighbor_invalidation(self):
         tex = (r"\begin{abstract}A claim.\end{abstract}\section{Introduction}A motivation."
                r"\section{Results}First. Second.\caption{A contrast.}\section{Outlook}Implication."

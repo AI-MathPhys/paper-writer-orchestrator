@@ -401,8 +401,10 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None, p
     check(used, "The paper does not discuss any evidence")
     check({d["id"] for d in plan} <= mentioned, "Interpret all displays in the main text using their markers")
     tex += [r"\clearpage", r"\typeout{PWO-MAIN-PAGES:\number\numexpr\value{page}-1\relax}"]
+    tex += [ai_use_statement(publication, record), r"\clearpage"]
     reference_position = len(tex)
-    tex += [r"\clearpage", r"\appendix"]
+    tex += [r"\clearpage", r"\appendix", r"\section*{Guide to the appendices}",
+            inline(draft["appendix_intro"], "appendix introduction") + r"\par"]
     for i, block in enumerate(draft["appendix"], 1):
         section(block, f"appendix {i}")
         if i == 2:
@@ -412,8 +414,8 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None, p
         layout = visuals[0].get("layout", {}) if visuals else {}
         tex.append(r"\section{Supporting comparisons}" if layout else r"\clearpage\section{Complete benchmark comparisons}")
         lead = layout.get("supplement_lead") or (
-            "How consistent are the comparisons across the evaluation settings? "
-            "Read each estimate alongside its baseline and the units of evaluation before comparing settings.")
+            "The following comparisons show how the findings vary across settings. "
+            "Each estimate should be read alongside its baseline and the units of evaluation.")
         tex.append(inline(lead, "supplementary comparisons") + r"\par")
         starts = {g["displays"][0]: g for g in layout.get("groups", [])}
         for item in extra:
@@ -427,9 +429,6 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None, p
             display(item)
     tex.insert(reference_position, bibliography(cited, refs))
     tex.append(lengths.marker("supp-end"))
-    if auto:
-        tex.append(r"\clearpage")
-    tex.append(ai_use_statement(publication, record))
     tex.append(r"\end{document}")
     write(paper / "main.tex", "\n".join(tex) + "\n")
     write(paper / "bindings.json", bindings)
@@ -504,7 +503,9 @@ def verify_inputs(snapshot, config):
     headings = re.findall(r"\\(?:sub)*section\*?\{([^{}]*)\}", tex)
     expected = "AI generation and scientific provenance" if provenance.enabled(publication) else "AI use statement"
     check([s for s in headings if reserved_heading(s)] == [expected]
-          and tex.endswith(ai_use_statement(publication) + "\n" + r"\end{document}" + "\n")
+          and ai_use_statement(publication) in tex.partition(r"\begin{thebibliography}")[0]
+          and re.search(r"\\end\{thebibliography\}\s*\\clearpage\s*\\appendix\s*"
+                        r"\\section\*\{Guide to the appendices\}",tex)
           and tex.count("PWO-CODE-PAGE:") == 1
           and code_line(publication) in tex.partition(r"\begin{abstract}")[0], "Publication statement drift")
     plan = display_plan(metrics, config.get("chart"), config.get("tables"), supplement(snapshot))

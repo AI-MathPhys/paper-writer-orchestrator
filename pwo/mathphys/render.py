@@ -197,14 +197,15 @@ def article(article, claims, refs):
         out.append(lengths.marker("body-end"))
     else:
         out.append(lengths.marker("supp-end"))
+    # Delay insertion until the appendix has contributed all its citation keys.
+    closing = [paper.ai_use_statement(publication, record)]
     if auto:
         fields["GRAPHICS"] += "\n" + r"\hypersetup{pdfcreator={Paper Writer Orchestrator}}"
-        out.extend([r"\clearpage", paper.ai_use_statement(publication, record)])
-    else:
-        out.insert(appendix if appendix is not None else len(out), paper.ai_use_statement(publication))
+        closing.insert(0,r"\clearpage")
     if order:
-        out.append(r"\clearpage")
-        out.append(paper.bibliography(order, {k: refs[k] for k in order}))
+        closing.extend([r"\clearpage", paper.bibliography(order, {k: refs[k] for k in order})])
+    position = appendix if appendix is not None else len(out)
+    out[position:position] = closing
     fields["BODY"] = "\n\n".join(out)
     template = (GUIDES / "article.tex").read_text(encoding="utf8")
     return re.sub(r"%PWO_([A-Z]+)%", lambda m: fields[m[1]], template), order

@@ -84,7 +84,8 @@ def body(tex):
     text = text.split(r"\begin{document}", 1)[-1].split(r"\end{document}", 1)[0]
     text = re.sub(r"\\begin\{thebibliography\}.*?\\end\{thebibliography\}", "", text, flags=re.S)
     text = re.sub(r"\\iffalse\b.*?\\fi\b", "", text, flags=re.S)
-    return text.split(r"\section*{AI generation and scientific provenance}",1)[0]
+    return re.sub(r"\\section\*\{(?:AI generation and scientific provenance|AI use statement)\}"
+                  r".*?(?=\\appendix\b|\Z)", "", text, flags=re.S)
 
 
 def validate(role, rows, items, article, readers):

@@ -42,6 +42,8 @@ Identify the scientific question this supplement answers, the evidence behind it
 
 ## Supplementary narrative
 
+Check the opening before the individual sections. It should orient readers to the scientific problem, recall the main finding, and explain how the supporting argument develops. Request a rewrite if it lists the contents or presumes the reader has just read the article.
+
 Read the supplement independently. Can you reconstruct the problem, assumptions, notation and significance from this text alone? Trace the question across sections, subsections, proofs and empirical checks. Identify the first place where a reader loses the thread. Explain how to bridge that specific transition. Require motivation before formal results, interpretation after them, and an explanation for each supporting comparison. Where theory meets experiments, distinguish what the measurements can test from mechanisms they cannot identify. Flag unrelated experiments, unexplained method lists and paragraphs overloaded with numbers. Put lookup values into tables and explain their meaning in prose. Treat marked omissions as unobserved. Do not infer what the main paper says.
 
 ## Graphical abstract

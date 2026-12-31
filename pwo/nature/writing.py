@@ -216,9 +216,9 @@ def build(session, packet, data, folder):
     stage({"discussion":dict(purpose="Interpret the evidence and return to the opening.")},sections.copy())
     argument = sections.copy()
     stage(style.units(outline,"methods"),results)
-    stage(style.units(outline,"supplements"),{k:v for k,v in sections.items() if k.startswith("methods-")})
-    stage({"supplementary":dict(purpose="Opening guide to the completed supplementary parts.")},
-          {k:[v[0],v[-1]] for k,v in sections.items() if k.startswith("supplementary-")})
+    stage(style.units(outline,"supplements"),sections.copy())
+    stage({"supplementary":dict(purpose="Explain how the completed supplementary argument supports the main finding.")},
+          {k:[v[0],v[-1]] for k,v in sections.items()})
     stage({"abstract":dict(purpose="State the central discovery and the change it enables.")},argument)
     author = "Offline demonstration" if session.mode=="example" else session.cfg.get("author","")
     article = dict(title=plan["title"], story=plan["story"], outline=outline, sections=sections,

@@ -74,6 +74,10 @@ class ProofSizeError(Stop):
     """A formatting retry cannot shrink the underlying Lean module."""
 
 
+def appendix_guidance():
+    return "\n" + (SKILLS.parent / "writing/APPENDIX.md").read_text(encoding="utf8")
+
+
 def abstract_guidance():
     return "\n" + (SKILLS.parent / "writing/ABSTRACT.md").read_text(encoding="utf8")
 
@@ -88,6 +92,8 @@ def manuscript_tone(role):
         tone = "\n" + (SKILLS.parent / "writing/TONE.md").read_text(encoding="utf8")
         if role in {"abstract", "writer", "write", "polish", "layout-writer"}:
             tone += "\nOnly when working on the abstract:" + abstract_guidance()
+        if role in {"outline", "appendix", "writer", "write", "polish", "layout-writer", "review", "alignment"}:
+            tone += "\nFor supplementary writing and review only." + appendix_guidance()
         return tone
     return ""
 

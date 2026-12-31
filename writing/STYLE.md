@@ -29,7 +29,7 @@ The main page budget ends before references. Supplementary theory has no word ta
 
 ## Production and review scope
 
-Keep all text, display data, figures, citations and supplementary material in main.tex alongside the NeurIPS style file. Cite numerically in order of first appearance. Put references before the supplement. Omit the checklist. The renderer places a code link on the first page and appends an AI use statement. Omit separate availability and reproducibility statements. Reviewers ignore these fields and author counts, affiliations and emails. Review the scientific methods, evidence, reproducibility, argument and writing in depth.
+Keep all text, display data, figures, citations and supplementary material in main.tex alongside the NeurIPS style file. Cite numerically in order of first appearance. The host places a code link on page one, then the AI statement after the main argument, followed by references. Start the appendix on a new page with its own introduction. Omit the checklist and separate availability and reproducibility statements. Reviewers ignore these fields and author counts, affiliations and emails. Review the scientific methods, evidence, reproducibility, argument and writing in depth.
 
 ## Visuals
 
