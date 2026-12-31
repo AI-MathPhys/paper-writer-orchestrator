@@ -172,6 +172,11 @@ def build(session, packet, thesis, claims, folder, feedback):
     def compose(spec, key, full=None, neighbors=None):
         kind = spec["kind"]
         task = dict(context, outline=plan, assigned=spec, target=key)
+        focus = None
+        if kind in ("introduction","conclusion") or spec.get("integrated_discussion"):
+            from ..framing import LENSES
+            focus = LENSES["introduction" if kind=="introduction" else "discussion"]
+            task["literature_focus"] = focus
         if spec["claims"]:
             task["host_inserted"] = lengths.math_counts(dict(spec, paragraphs=[]), claims)
         if neighbors:
@@ -191,6 +196,10 @@ def build(session, packet, thesis, claims, folder, feedback):
             target = dict(shared, target=key, kind=kind, section=unit, claims={k: claims[k] for k in spec["claims"]},
                           section_budget=lengths.math_counts(unit, claims),
                           references=packet["references"])
+            if focus:
+                target["literature_focus"] = focus
+                if kind=="conclusion" and full:
+                    target["opening"] = full["introduction"]
             if neighbors:
                 target["neighbors"] = neighbors
             review = reviewed(session.ask("review", target))

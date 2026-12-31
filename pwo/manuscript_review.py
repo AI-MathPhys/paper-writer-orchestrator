@@ -197,8 +197,10 @@ def gate(root, output, handoff, track, mode, scope=None, *, references=None):
     tex = path.read_bytes().decode()
     result = review(root/"work/manuscript-review",tex,inventory(record,scope),track,mode)
     if references is not None:
-        from . import publications
+        from . import framing, publications
         gaps = publications.audit(root,output,tex,references,track,mode)
+        if not gaps:
+            gaps = framing.gate(root,output,tex,track,mode)
         if gaps:
             result["tasks"].extend(gaps)
             result["status"] = "REVISE"

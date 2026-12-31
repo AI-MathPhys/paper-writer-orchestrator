@@ -1,5 +1,12 @@
 # Academic tone in manuscript text
 
+When the evidence or bibliography changes, reconsider the opening and the discussion together.
+Start from the closest prior answer, make the remaining obstacle precise and explain what the
+present result changes. Carry that distinction through to the interpretation, its limits and
+the next question the evidence motivates. Revise the abstract if the scope has shifted.
+Integrate comparisons where they help the reader. Avoid catalogues of studies and redundant
+citations in the closing paragraphs.
+
 Use primary, publicly readable research for literature comparisons. Prefer the published paper with an open edition or a scholarly preprint. Give each citation a purpose in the argument. Compare the closest alternatives, assumptions and limitations where readers need the distinction. Check relevant foundations, nearby fields and recent results. Avoid numerical citation targets and lists of unrelated papers. Treat internal notes and repository PDFs as research inputs. When an inherited result lacks a public source, credit its origin and give a self-contained argument. If the argument cannot be supplied, flag the dependency for revision.
 
 During consolidation, do not use rhetorical questions anywhere in the manuscript. Apply this rule to inherited passages and new writing alike. Check the title, headings, abstract, introduction, transitions, results, proofs, methods, discussion, outlook, footnotes, appendices and supplementary material. Check every display, including the graphical abstract, panel titles, annotations, axes, legends, table headings and cells, and captions. Use concise descriptive labels inside figures.

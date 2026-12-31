@@ -72,6 +72,14 @@ class PublicReading(unittest.TestCase):
         batches = list(lit.chunks({"1":"a"*99000,"2":"b"*99000}))
         self.assertEqual([list(b) for b in batches],[["1"],["2"]])
 
+    def test_affiliation_numbers_on_short_surnames(self):
+        row = dict(REF,authors=["Thomas Cope","Roope Uola"])
+        lit.identify(row,REF["title"]+" Thomas Cope1 and Roope Uola2")
+        with self.assertRaises(Stop):
+            lit.identify(row,REF["title"]+" Someone Else1")
+        with self.assertRaises(Stop):
+            lit.identify(row,"An unrelated article. Thomas Cope1")
+
     def test_missing_sources_and_declined_suggestions_are_not_citations(self):
         write(self.base/"work/literature/links.json",{"_discover":True})
         self.session.ask.return_value = dict(papers=[dict(arxiv="1101.0001",title="Incorrect title")])

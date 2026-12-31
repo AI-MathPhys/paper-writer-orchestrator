@@ -164,6 +164,11 @@ def targets(snapshot, draft=None):
             task["measurements"] = metrics
         if literature:
             task["references"] = refs
+        if key in ("introduction","discussion"):
+            from .framing import LENSES
+            task["literature_focus"] = LENSES[key]
+            if key == "discussion":
+                task["opening"] = main[0]
         items[key] = {"task": task, "style": rules["STYLE"],
                       "rubric": rubric(rules["RUBRICS"], kind)}
 
@@ -175,7 +180,7 @@ def targets(snapshot, draft=None):
     for i, finding in enumerate(main[2]["subsections"], 1):
         add(f"finding-{i}", MAIN[2], dict(setup=setup, finding=finding,
             displays=[d for d in displays if d["finding"] == i]), data=True)
-    add("discussion", MAIN[3], {k: v for k, v in main[3].items() if k != "outlook"}, data=True)
+    add("discussion", MAIN[3], {k: v for k, v in main[3].items() if k != "outlook"}, data=True, literature=True)
     if "## Outlook" in rules["RUBRICS"]:
         add("outlook", "Outlook", main[3]["outlook"])
     add("related-work", APPENDIX[0], appendix[0], literature=True)

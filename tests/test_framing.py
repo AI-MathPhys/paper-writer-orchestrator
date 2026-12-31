@@ -1,0 +1,79 @@
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from pwo import framing, manuscript_review, publications
+from pwo.common import Stop, read, write
+from pwo.formal import fingerprint
+
+
+OPEN = "The prior theorem fixes the observer's measurements."
+CLOSE = "Here the observer may redesign the entire strategy."
+TEX = (r"\section{Introduction}"+OPEN+r"\section{Method}A frozen scientific claim."
+       r"\section{Discussion}"+CLOSE+r"\appendix\section{Appendix}Unrelated material.")
+
+
+class Framing(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.path = self.root/"literature-audit.json"
+        self.audit = dict(manuscript=fingerprint(TEX),status="PASS",sources={"prior":{}},areas={})
+        write(self.path,self.audit)
+        write(self.root/"paper/main.tex",TEX)
+
+    @staticmethod
+    def reply(model, role, task, prompt, cwd, retry):
+        packet=json.loads(prompt.splitlines()[-1])
+        return dict(quote=packet["original"],keys=["prior"],assessment="A precise comparison.",
+                    task="Explain the assumption." if packet["section"]=="discussion" else "",
+                    paragraphs=["A suggested passage."])
+
+    def test_cross_track_review_and_receipt_binding(self):
+        with patch.object(framing.agents,"assigned_call",side_effect=self.reply) as call:
+            for profile in ("CMP","ATMP","machine-learning","nature-portfolio"):
+                for _ in range(2):
+                    tasks = framing.gate(self.root,self.root,TEX,profile,"mixed")
+                    self.assertEqual(len(tasks),1)
+                    self.assertIn("discussion",tasks[0])
+            self.assertEqual(call.call_count,8)
+            self.assertTrue(all(c.args[0]=="opus" for c in call.call_args_list))
+            write(self.path,dict(self.audit,areas={"closest":{"assessment":"Updated source comparison"}}))
+            framing.gate(self.root,self.root,TEX,profile,"mixed")
+            self.assertEqual(call.call_count,10)
+            with self.assertRaises(Stop):
+                framing.gate(self.root,self.root,TEX+" Changed","CMP","mixed")
+            self.assertEqual(framing.gate(self.root,self.root,TEX,profile,"example"),[])
+
+    def test_review_blocks_release_and_gaps_go_first(self):
+        with patch.object(publications,"audit",return_value=["Missing public source"]) as audit, \
+                patch.object(framing.agents,"assigned_call",side_effect=self.reply) as call:
+            def gate():
+                return manuscript_review.gate(self.root,self.root,None,"CMP","codex-only",references={})
+            self.assertEqual(gate(),["Missing public source"])
+            call.assert_not_called()
+            audit.return_value=[]
+            self.assertIn("discussion",gate()[0])
+            self.assertEqual(read(self.root/"coverage.json")["status"],"REVISE")
+            self.assertTrue(all(c.args[0]=="astra" for c in call.call_args_list))
+
+    def test_suggestions_do_not_approve_or_change_source(self):
+        with patch.object(framing.agents,"assigned_call",side_effect=self.reply):
+            result = framing.assess(self.root,TEX,"Quantum","mixed",self.audit,drafts=framing.passages(TEX))
+        self.assertEqual(set(result),{"introduction","discussion"})
+        self.assertFalse((self.root/"literature-framing.json").exists())
+        self.assertEqual((self.root/"paper/main.tex").read_text(),TEX)
+
+    def test_section_boundaries(self):
+        nature = (r"\normalsize"+OPEN+r"\section*{Results}Observations."
+                  r"\section*{Discussion}"+CLOSE+r"\section*{Methods}Other text.")
+        integrated = TEX.replace(r"\section{Discussion}","")
+        self.assertEqual(framing.passages(nature),framing.passages(TEX))
+        self.assertTrue(framing.passages(integrated)["discussion"].endswith(CLOSE))
+        row = dict(quote=OPEN,keys=["prior"],assessment="Reason",task="")
+        with patch.object(framing.agents,"assigned_call",return_value=row):
+            with self.assertRaises(Stop):
+                framing.gate(self.root,self.root,TEX,"CMP","mixed")

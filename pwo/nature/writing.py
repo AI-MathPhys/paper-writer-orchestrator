@@ -181,6 +181,11 @@ def build(session, packet, data, folder):
 
     def passage(key, focus, body):
         base = dict(context, kind=key, focus=focus, allocation=lengths.nature_unit(budget, key, outline))
+        if key in ("introduction","discussion"):
+            from ..framing import LENSES
+            base["literature_focus"] = LENSES[key]
+            if key == "discussion":
+                base["opening"] = body["introduction"]
         task = dict(base, body=body)
         for attempt in range(3):
             reply = coauthor(session, "write", task, lead="astra" if key in ("abstract","discussion") else "neon")

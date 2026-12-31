@@ -91,7 +91,10 @@ def identify(ref, front):
     def matches(token):
         return any(token == w or (len(token)>=5 and SequenceMatcher(None,token,w).ratio() >= .80)
                    for w in words)
-    check(title and sum(map(matches,title)) >= .8*len(title) and any(map(matches,surnames)),
+    # PDF text extraction can join a superscript affiliation number to a short surname.
+    byline = {re.sub(r"(?<=[a-z])\d{1,2}$", "", w) for w in words}
+    check(title and sum(map(matches,title)) >= .8*len(title)
+          and any(name in byline or matches(name) for name in surnames),
           "Title or author not matched on opening pages")
 
 
