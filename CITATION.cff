@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it and identify the exact Git revision or version."
+type: software
+title: "Paper Writer Orchestrator: Evidence-first research workflows for AI-assisted scientific writing, verification and review"
+authors:
+  - family-names: "Pélissier"
+    given-names: "Aurélien"
+version: "0.21.0"
+license: MIT
+repository-code: "https://github.com/AI-MathPhys/paper-writer-orchestrator"
+url: "https://github.com/AI-MathPhys/paper-writer-orchestrator"

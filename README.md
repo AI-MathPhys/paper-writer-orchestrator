@@ -198,6 +198,12 @@ The ordinary offline workflow executes no model-generated research code. Registe
 | Verification and disclosure | [Lean resources](docs/lean-resources.md) · [Publication statements](docs/publication-statements.md) · [Research and review scope](skills/paper-scope.md) |
 | Examples and tests | [ML teaching example](examples/commuting/project.json) · [Quantum-stopping example](examples/quantum-stopping/README.md) · [Tests](tests/test_orchestrator.py) |
 
+## License and citation
+
+The original project software and documentation are released under the [MIT License](LICENSE). Third-party materials, including the bundled conference style file and attributed example data, retain their respective rights and terms; see [third-party notices](THIRD_PARTY_NOTICES.md).
+
+If you use Paper Writer Orchestrator in research, please cite the software and record the exact Git revision or release used. The [citation metadata](CITATION.cff) is provided for reference managers. Cite the underlying datasets, scientific articles and other software separately when applicable.
+
 ## Tests and contributions
 
 ```sh
