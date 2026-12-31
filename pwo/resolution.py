@@ -167,6 +167,11 @@ def investigate(folder, data, decision, obstacle, extra, previous=None):
         if stale >= 2:
             return result
         request["previous"] = result
+        if proposal["open"]:
+            request["scope_check"] = (
+                "Revisit each open item. Keep unresolved defects in the requested result in open. "
+                "Describe optional extensions expressly outside the objection in limits. "
+                "Never weaken a required claim merely to clear an objection.")
 
 
 def batch(folder, data, decision, extra, previous=None):
@@ -187,6 +192,11 @@ DECIDE = """Repeat consolidation with the full inventory, manuscript and new wor
 Check whether EACH obligation has actually been met. Test the corrected arguments against
 their assumptions, including any contrary evidence. Preserve the central theorem and useful
 secondary results. Keep high-value extensions in a coherent supplement without a word limit.
+Reconsider every COMPANION and EXCLUDE placement against the repaired thesis. Restore
+supporting lemmas, sharp examples, negative controls and boundary cases that materially
+strengthen the argument. Neither proof length nor the main page budget justifies exclusion
+from the supplement. Preserve distinct follow-up questions separately. For every restored
+item name its role in the story and place it in the dependency order.
 Do not erase adverse evidence or treat a companion paper as a failed result. Keep proof
 obligations distinct from editorial work that can safely wait until drafting. Only request
 further repair for a specific unresolved scientific gap. A complete analytic proof does not
@@ -196,6 +206,8 @@ Return JSON with thesis (string), connections (string), recommendation (string),
 obligation ID, each value ["CLOSED" or "OPEN", "specific reason or actionable correction"]),
 changes (object keyed only by finding IDs whose placement or reason should change, each
 value ["MAIN" or "SUPPLEMENT" or "COMPANION" or "EXCLUDE", "specific scientific reason"]),
+reconsidered (array listing every initially COMPANION or EXCLUDE finding ID you reassessed,
+including any restored in changes, empty if there were none),
 blockers (array of strings, only NEW concrete scientific obstacles, empty if none).
 All unmodified allocations persist. Do not repeat unresolved checks in blockers."""
 
@@ -243,8 +255,13 @@ def _reassess(folder, data, original, issues, history):
             elif isinstance(row,dict) and "finding" in row:
                 evidence[k]["evidence"]={a:row[a] for a in ("name","finding","outcome","limitation","metrics")
                                         if a in row}
+    parked = {k for k,(where,_) in baseline["placements"].items() if where in ("COMPANION","EXCLUDE")}
+    payload["required_reconsideration"] = sorted(parked)
     def valid(row):
         _conclusion(row, issues, data["items"])
+        reviewed = row.get("reconsidered", [])
+        check(strings(reviewed) and len(reviewed)==len(parked) and set(reviewed)==parked,
+              "Invalid reconciliation coverage of companion or excluded findings")
     def vote(model):
         print("[reconsolidation] independent",model,flush=True)
         return _call(folder/(model+".json"),model,DECIDE,payload,valid)

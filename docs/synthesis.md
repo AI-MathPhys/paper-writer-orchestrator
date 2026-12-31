@@ -43,7 +43,7 @@ NEEDS_RECONCILIATION initiates work inside the same live run. Repeating the live
 
 1. Each objection gets a separate Astra xhigh investigation using the retained claims, cited records, available checks and supporting material. Up to four independent issues run at once.
 2. Opus xhigh audits each proposal. Corrections return to the investigator. Exact inputs and completed responses are cached, including across later inventories with unrelated changes.
-3. The milestone panel reviews the revised science and full inventory again. Each reviewer must disposition every objection. Unchanged allocations persist. New objections trigger another wave. Failed audits cannot be overruled by votes.
+3. The milestone panel reviews the revised science and full inventory again. Each reviewer must address every objection and explicitly revisit every companion or excluded finding. Supporting proofs and informative negative results can return to the supplement regardless of length. New objections trigger another wave. Failed audits cannot be overruled by votes.
 4. The controller checks for changed evidence before issuing writing orders. A changed inventory triggers a refresh in the same run. Each repair and ballot is preserved under the inventory's resolution directory.
 
 Additional source material may be supplied in PROJECT/synthesis-sources.json. Use a JSON object with a descriptive name per attachment. Each value has a text string and a sources array of inventory source names such as theory/price_bound. Use an empty array for material relevant to all issues. These are scientific inputs sent to the configured reviewers. Include only material authorized for review.

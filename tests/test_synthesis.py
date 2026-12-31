@@ -151,6 +151,35 @@ class Synthesis(TestCase):
             with self.assertRaisesRegex(Stop,"Changed reconciliation evidence"):
                 syn.writing_plan(self.root)
 
+    def test_reopen_parked_result_and_follow_new_objection(self):
+        self.theory["proposal"]["argument"]="supporting lemma"
+        investigations = []
+        def send(model,prompt):
+            if "Resolve the assigned objection" in prompt:
+                investigations.append(model)
+                if len(investigations)==2:
+                    self.assertIn("Check boundary",prompt)
+                    self.assertIn("first proof",prompt)
+                return dict(claim="Claim",resolution="first proof" if len(investigations)==1 else "boundary",
+                            limits="Finite",sources=["F003"],open=[])
+            if "Independently check the objection" in prompt:
+                return dict(status="PASS",analysis="Verified",corrections=[],progress=True)
+            if "Repeat consolidation" in prompt:
+                first = len(investigations)==1
+                return dict(vote(self.keys,blockers=["Check boundary"] if first else []),
+                            checks={"B01":["CLOSED","Checked"]},
+                            reconsidered=["F003"] if first else [],
+                            changes={"F003":["SUPPLEMENT","Supports main proof"]} if first else {})
+            initial = vote(self.keys,where="MAIN",blockers=["Check F003"])
+            initial["placements"]["F003"]=["COMPANION","Different question"]
+            return initial
+        with patch.object(syn.strategy,"snapshot",return_value=self.packet), \
+             patch.object(syn,"_send",side_effect=send):
+            folder=syn.run(self.root,live=True)
+            self.assertEqual(2,len(investigations))
+            self.assertEqual("SUPPLEMENT",read(folder/"writing/F003.json")["destination"])
+            self.assertEqual(2,len(syn.writing_plan(self.root)["resolutions"]))
+
     def test_refresh_during_synthesis(self):
         import copy
         self.theory["proposal"]["argument"]="short"
