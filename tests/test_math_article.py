@@ -137,6 +137,7 @@ class Article(unittest.TestCase):
             tex, _ = render.article(article, self.graph, self.refs)
             self.assertEqual(tex.count(r"\section*{AI use statement}"), 1)
             self.assertEqual(tex.count(policy.AI_USE), 1)
+            self.assertIn(r"\url{https://github.com/AI-MathPhys/paper-writer-orchestrator}",tex)
             self.assertNotIn("availability", tex.lower())
             self.assertNotIn("Old note.", tex)
             self.assertNotIn("example.org/source", tex)

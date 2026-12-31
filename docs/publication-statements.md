@@ -4,6 +4,18 @@ The renderer owns these passages. Writers and scientific reviewers work on the e
 
 All three tracks print full web addresses with `\url{...}`. The Grand Tensor AI record lists the orchestrator repository, review report, verification records and reproducibility materials so readers can recover the addresses from a printed copy. Correspondence uses a visible `mailto:` address. Internal citations and cross-references keep their usual numbering.
 
+## Paper and review links
+
+Every track prints [the orchestrator's GitHub URL](https://github.com/AI-MathPhys/paper-writer-orchestrator) in the AI statement or research record. Keep software revisions in the provenance file. Give each paper its own public destination when initializing it or starting a new cycle.
+
+~~~sh
+python -m pwo run local/paper --paper-folder-url https://github.com/ORG/REPO/tree/main/papers/PAPER
+~~~
+
+Set `publication.paper_folder_url` to the GitHub tree containing the published folder. The renderer links to `review/report.md` and `verification/README.md` at the same ref. For a PDF report, a different layout or another host, use `--report-url` and `--verification-url` or the corresponding `publication.report_url` and `publication.verification_url` fields. Explicit links take precedence. All three options persist per workspace.
+
+Check both targets before releasing the PDF. Drafts without public destinations cannot link to unpublished records. AI-only drafts with no confirmed manuscript review withhold the report link. For an author-reviewed paper, configure links only for records that exist. The code URL alone does not identify the review folder.
+
 ## Choose the review route
 
 Choose `--publication-mode ai-only` for a fully AI-written Grand Tensor manuscript whose current version has had no human manuscript review or independent human verification of the conclusions. Choose `--publication-mode human-reviewed` when a human will review and take responsibility for the manuscript. Research questions, source material, authorship, manuscript review and formal proof coverage are separate facts. Preserve the actual authors of prior or imported manuscripts.
@@ -64,7 +76,7 @@ Treat model IDs as evidence of the configured calls in this workflow. Missing hi
 
 Add a `publication` object to the paper's `project.json`. All fields are optional. Use the paper's own public HTTPS URLs. A missing URL prints `[XXX - will tell you later]`. The renderer never guesses a public URL from a local path or from the orchestrator repository. It accepts plain text and checks the format of links without fetching them.
 
-For ML, only the code URL is needed to replace the placeholder.
+For ML, the code URL replaces the page-one placeholder independently of the review links.
 
 ```json
 {

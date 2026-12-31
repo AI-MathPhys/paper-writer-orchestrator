@@ -22,6 +22,7 @@ class Statements(unittest.TestCase):
         self.assertNotIn("Lean", fields["CODE"])
         self.assertNotIn("MIT", fields["CODE"])
         self.assertIn(policy.AI_USE, fields["AI"])
+        self.assertIn(r"\url{https://github.com/AI-MathPhys/paper-writer-orchestrator}", fields["AI"])
         meta = dict(data_url="https://doi.org/10.0000/example", code_url="https://example.org/repo",
                     code_licence="an MIT licence", data_details="Some records require permission.",
                     lean_verified=True)

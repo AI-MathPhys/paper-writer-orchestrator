@@ -202,7 +202,7 @@ def main():
     else:
         args.live = True
         provenance.configure(opts["root"], args)
-        for key in ("publication_mode", "manuscript_id", "manuscript_version"):
+        for key in provenance.PUBLICATION_ARGS:
             opts.pop(key)
         print(supervise(**opts))
 

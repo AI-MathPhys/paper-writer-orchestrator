@@ -420,10 +420,11 @@ def main():
     projects = [path.resolve() for path in args.projects]
     check(len(set(projects)) == len(projects), "Repeated workspace")
     if args.command == "run":
-        for key in ("publication_mode", "manuscript_id", "manuscript_version"):
-            options.pop(key)
-        check(len(projects) == 1 or not args.manuscript_id, "Set each paper ID in its own project")
-        check(not args.resume or not any((args.publication_mode, args.manuscript_id, args.manuscript_version)),
+        publication = {key: options.pop(key) for key in provenance.PUBLICATION_ARGS}
+        check(len(projects) == 1 or not any(publication[k] for k in
+              ("manuscript_id", "paper_folder_url", "report_url", "verification_url")),
+              "Set each paper ID and its release links in its own project")
+        check(not args.resume or not any(publication.values()),
               "Resume the frozen publication settings. Change them in a new cycle.")
 
     def one(path):

@@ -43,6 +43,7 @@ class Profile(unittest.TestCase):
         self.assertEqual(tex.count(policy.PLACEHOLDER), 1)
         self.assertIn(paper.code_line({}), tex.split(r"\begin{abstract}")[0])
         self.assertEqual(tex.count(paper.ai_use_statement({})), 1)
+        self.assertIn(r"\url{https://github.com/AI-MathPhys/paper-writer-orchestrator}",tex)
         for heading in ("Code availability", "Data availability", "Reproducibility", "Reproducibility statement"):
             self.assertNotIn("{" + heading + "}", tex)
         self.assertIn(r"\section{Data and experimental details}", tex)

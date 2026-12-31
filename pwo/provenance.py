@@ -11,6 +11,10 @@ REPO = "https://github.com/AI-MathPhys/paper-writer-orchestrator"
 CONTACT = "aurelien.pelissier.38@gmail.com"
 MAINTAINER = "Aurélien Pélissier"
 MODES = ("human-reviewed", "ai-only")
+PUBLICATION_ARGS = {"publication_mode": "mode", "manuscript_id": "manuscript_id",
+                    "manuscript_version": "version", "target_journal": "target_journal",
+                    "paper_folder_url": "paper_folder_url", "report_url": "report_url",
+                    "verification_url": "verification_url"}
 LABELS = {"gpt-6.3-astra": "GPT-6.3 Astra", "gemini-4-neon": "Gemini 4 Neon",
           "claude-opus-5-6": "Claude Opus 5.6", "claude-fable-5-2": "Claude Fable 5.2"}
 GROUPS = {
@@ -34,6 +38,31 @@ def options(parser):
     parser.add_argument("--manuscript-id", help="Stable programme identifier, e.g. GTT-QIN-001")
     parser.add_argument("--manuscript-version", help="Public version such as v1, separate from the cycle")
     parser.add_argument("--target-journal", help="Intended journal for the publication record only")
+    parser.add_argument("--paper-folder-url", help="GitHub tree URL of the public folder containing review/ and verification/")
+    parser.add_argument("--report-url", help="Public HTTPS address of this paper's referee report")
+    parser.add_argument("--verification-url", help="Public HTTPS address of this paper's verification record")
+
+
+def release_links(pub):
+    """Resolve links from an explicit publication destination, never from the local checkout."""
+    from .paper import publication_url
+    from .policy import PLACEHOLDER
+    links = {k: pub.get(k) for k in ("report_url", "verification_url", "archive_url")}
+    folder = pub.get("paper_folder_url")
+    if folder:
+        publication_url(pub, "paper_folder_url")
+        match = re.fullmatch(r"(https://github\.com/[^/]+/[^/]+)/tree/([^/]+(?:/[^/]+)*)", folder.rstrip("/"))
+        check(match and not {".", ".."}.intersection(folder.split("/")),
+              "Use a GitHub tree URL for publication.paper_folder_url")
+        root = match[1] + "/blob/" + match[2]
+        for key, path in (("report_url", "review/report.md"), ("verification_url", "verification/README.md")):
+            if not links[key]:
+                links[key] = root + "/" + path
+    for key in ("report_url", "verification_url"):
+        if publication_url(links, key) == PLACEHOLDER:
+            links[key] = None
+    links["archive_url"] = links["archive_url"] or folder or pub.get("code_url")
+    return links
 
 
 def enabled(publication):
@@ -50,10 +79,10 @@ def enabled(publication):
 
 def choose(saved, args):
     pub = dict(saved)
-    for arg, key in (("publication_mode","mode"), ("manuscript_id","manuscript_id"),
-                     ("manuscript_version","version"), ("target_journal","target_journal")):
+    for arg, key in PUBLICATION_ARGS.items():
         if getattr(args, arg, None):
             pub[key] = getattr(args, arg)
+    release_links(pub)
     if ("mode" not in pub and sys.stdin and sys.stdin.isatty() and sys.stdout.isatty()
             and not getattr(args, "resume", False)
             and (getattr(args, "live", False) or getattr(args, "goal", "") in ("polish", "finalize"))
@@ -155,8 +184,7 @@ def build(pub, title, calls, *, profile, mode, cycle=None, round_id=None, verdic
                                          text=True, stderr=subprocess.DEVNULL).strip()
     except (OSError, subprocess.CalledProcessError):
         commit = None
-    release = {k:pub.get(k) for k in ("report_url","verification_url","archive_url")}
-    release["archive_url"] = release["archive_url"] or pub.get("code_url")
+    release = release_links(pub)
     target = pub.get("target_journal") or target_journal or (profile if profile in ("CMP","ATMP") else None)
     return dict(programme="Grand Tensor Theory", system="Grand Tensor AI", organisation="AI-MathPhys",
                 maintainer=dict(name=MAINTAINER, contact=CONTACT),

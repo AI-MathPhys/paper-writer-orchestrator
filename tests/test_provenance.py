@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from pwo import __main__ as cli, demo, mathphys, paper, policy, provenance as p
+from pwo import __main__ as cli, agents, demo, mathphys, paper, policy, provenance as p, team
 from pwo.common import Stop, digest, read, write
 from pwo.mathphys import engine, example, render
 
@@ -125,6 +125,40 @@ class Disclosure(unittest.TestCase):
         with self.assertRaises(Stop):
             p.disclosure(record)
 
+    def test_paper_folder_links_across_tracks_and_explicit_overrides(self):
+        folder = "https://github.com/example/programme/tree/main/papers/one"
+        root = folder.replace("/tree/", "/blob/")
+        pub = dict(self.pub, paper_folder_url=folder+"/")
+        calls = [p.contribution("audit","astra",dict(article=True,lens="rigor"),"a")]
+        for profile in ("CMP", "ATMP", "machine-learning", "nature-portfolio"):
+            record = p.build(pub, "Title", calls, profile=profile, mode="mixed", reports={"rigor":{}})
+            tex = paper.ai_use_statement(pub, record)
+            for key, path in (("report_url","review/report.md"), ("verification_url","verification/README.md")):
+                self.assertEqual(record["release"][key], root+"/"+path)
+                self.assertIn(r"\url{" + root+"/"+path+"}", tex)
+            self.assertIn(r"Paper Writer Orchestrator & \url{" + p.REPO + "}", tex)
+        draft = p.build(pub, "Title", [], profile="CMP", mode="example")
+        self.assertNotIn("/review/report.md",p.disclosure(draft))
+        override = dict(pub, mode="human-reviewed", report_url="https://example.org/report.pdf")
+        tex = paper.ai_use_statement(override)
+        for url in (p.REPO, override["report_url"], root+"/verification/README.md"):
+            self.assertIn(r"\url{"+url+"}", tex)
+        self.assertNotIn("/review/report.md", tex)
+        self.assertNotIn("Grand Tensor AI", tex)
+        for bad in (folder+"/../other", folder+"?token=private", folder.replace("tree","blob"),
+                    folder.replace("github.com","github.com.example.org")):
+            with self.assertRaises(Stop):
+                p.release_links(dict(pub,paper_folder_url=bad))
+
+    def test_release_link_flags_persist_per_project(self):
+        folder = "https://github.com/example/paper/tree/main"
+        self.cli("init", self.root, "--paper-folder-url", folder, "--report-url",
+                 "https://example.org/report.pdf", "--verification-url", "https://example.org/checks")
+        pub = read(self.root/"project.json")["publication"]
+        self.assertEqual(pub["paper_folder_url"],folder)
+        self.assertEqual(pub["report_url"],"https://example.org/report.pdf")
+        self.assertEqual(pub["verification_url"],"https://example.org/checks")
+
     @unittest.skipUnless(os.getenv("PWO_TEX_TEST"), "Requires TeX and Poppler")
     def test_full_urls_survive_table_wrapping_in_pdf(self):
         base = "https://example.org/grand_tensor_theory/GTT-001/releases/v2/"
@@ -138,8 +172,10 @@ class Disclosure(unittest.TestCase):
         render.compile_paper(self.root, article, {}, {})
         self.assertFalse(read(self.root/"layout.json")["overfull"])
         pdf = subprocess.check_output(["pdftotext","-raw",str(self.root/"main.pdf"),"-"],encoding="utf8")
+        annotations = subprocess.check_output(["pdfinfo","-url",str(self.root/"main.pdf")], encoding="utf8")
         for url in (p.REPO, "mailto:"+p.CONTACT, pub["report_url"], pub["verification_url"], pub["archive_url"]):
             self.assertIn(url, "".join(pdf.split()))
+            self.assertIn(url, annotations)
 
     def test_codex_only_and_cached_results(self):
         cfg = dict(venue="CMP",publication=self.pub)
@@ -169,8 +205,12 @@ class Disclosure(unittest.TestCase):
     def test_reviewed_record_matches_selected_cycle(self):
         self.cli("init",self.root,"--profile","mathematical-physics","--venue","CMP",
                  "--idea","Which quantities are invariant?", "--formalization","off",
-                 "--publication-mode","ai-only","--manuscript-id","GTT-007","--manuscript-version","v2")
+                 "--publication-mode","ai-only","--manuscript-id","GTT-007","--manuscript-version","v2",
+                 "--paper-folder-url","https://github.com/example/paper/tree/main")
         def reply(model,prompt,cwd,retry):
+            if prompt.startswith("Frozen consolidation"):
+                return {key:dict(action="PASS" if "Independent expansion" in prompt else "HOLD",
+                                 reason="Fixture only.") for key in json.loads(prompt.splitlines()[-1])["candidates"]}
             if prompt.startswith(("Independent retrospective","Reconcile the independent retrospective")):
                 return dict(brief="Retain the invariant.",
                             reviews={k:dict(finding="pair",placement="retained",reason="Same invariant.")
@@ -185,11 +225,16 @@ class Disclosure(unittest.TestCase):
         self.assertEqual(record["orchestrator"]["cycle"],"0002")
         self.assertEqual(record["orchestrator"]["verdict"],result["verdict"])
         self.assertEqual(record["manuscript"]["version"],"v2")
-        self.assertEqual(len(record["models"]),3)
+        self.assertEqual({row["configured_id"] for row in record["models"]},
+                         {agents.MODELS[model][1] for model in team.MILESTONE_PANEL})
         self.assertTrue(record["review"]["manuscript_review"])
         self.assertTrue(any(c["reused"] and c["role"]=="synthesis" for c in record["contributions"]))
         self.assertEqual(record["release"]["sha256"]["paper/main.pdf"],digest(out/"paper/main.pdf"))
         self.assertEqual(len(record["review"]["automated"]),4)
         self.assertIn("GTT-007",(out/"paper/main.tex").read_text(encoding="utf8"))
+        annotations = subprocess.check_output(["pdfinfo","-url",str(out/"paper/main.pdf")], encoding="utf8")
+        for filename in ("review/report.md", "verification/README.md"):
+            self.assertTrue((out/filename).is_file())
+            self.assertIn("https://github.com/example/paper/blob/main/"+filename, annotations)
         self.assertFalse(read(out/"paper/layout.json")["overfull"])
         cli.verify(self.root, None)
