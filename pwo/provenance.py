@@ -33,6 +33,7 @@ def options(parser):
                         help="Intended human review or Grand Tensor AI with no human manuscript review")
     parser.add_argument("--manuscript-id", help="Stable programme identifier, e.g. GTT-QIN-001")
     parser.add_argument("--manuscript-version", help="Public version such as v1, separate from the cycle")
+    parser.add_argument("--target-journal", help="Intended journal for the publication record only")
 
 
 def enabled(publication):
@@ -50,7 +51,7 @@ def enabled(publication):
 def choose(saved, args):
     pub = dict(saved)
     for arg, key in (("publication_mode","mode"), ("manuscript_id","manuscript_id"),
-                     ("manuscript_version","version")):
+                     ("manuscript_version","version"), ("target_journal","target_journal")):
         if getattr(args, arg, None):
             pub[key] = getattr(args, arg)
     if ("mode" not in pub and sys.stdin and sys.stdin.isatty() and sys.stdout.isatty()
@@ -139,7 +140,7 @@ def lean_record(path):
 
 
 def build(pub, title, calls, *, profile, mode, cycle=None, round_id=None, verdict=None,
-          reports=None, coverage=None, source=None, tasks=(), imported=False, diagnostics=()):
+          reports=None, coverage=None, source=None, tasks=(), imported=False, diagnostics=(), target_journal=None):
     """Summarize only this run. Scripted fixtures never credit live providers."""
     check(enabled(pub), "Select AI-only publication first")
     example = mode in ("example", "fixture")
@@ -156,9 +157,11 @@ def build(pub, title, calls, *, profile, mode, cycle=None, round_id=None, verdic
         commit = None
     release = {k:pub.get(k) for k in ("report_url","verification_url","archive_url")}
     release["archive_url"] = release["archive_url"] or pub.get("code_url")
+    target = pub.get("target_journal") or target_journal or (profile if profile in ("CMP","ATMP") else None)
     return dict(programme="Grand Tensor Theory", system="Grand Tensor AI", organisation="AI-MathPhys",
                 maintainer=dict(name=MAINTAINER, contact=CONTACT),
                 manuscript=dict(id=pub.get("manuscript_id"), version=pub.get("version"), title=title, human_authors=[],
+                                target_journal=target,
                                 status="illustration" if example else "provisional", imported=imported,
                                 prior_contributions=pub.get("prior_contributions", "")),
                 orchestrator=dict(repository=REPO, commit=commit, profile=profile, mode=mode,
@@ -229,6 +232,8 @@ def disclosure(record):
                "maintainer, " + MAINTAINER + ", at " + email_url(CONTACT) + ".")
     rows = [("Research programme", "Grand Tensor Theory"), ("Manuscript identifier", article["id"] or "Unassigned"),
             ("Manuscript version", article["version"] or "Draft")]
+    if article.get("target_journal"):
+        rows.append(("Target journal", r"\emph{" + publication_text(article, "target_journal", "") + "}"))
     grouped = defaultdict(lambda: defaultdict(set))
     for c in record["contributions"]:
         grouped[c["component"]][c["model"]].add(c["duty"])

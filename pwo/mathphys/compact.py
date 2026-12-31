@@ -299,6 +299,7 @@ def draft(session,snap,last,decision,directory,context):
         issues=list(dict.fromkeys([*unresolved,*edits,*(t for r in reports.values() for t in r["tasks"])]))
         if auto:
             record=provenance.build(pub,article["title"],session.contributions,profile=session.cfg["venue"],
+                target_journal=decision["recommended"],
                 mode=session.mode,cycle="C"+last["cycle"],round_id=attempt,reports=reports,tasks=issues,
                 coverage=provenance.lean_record(folder/"lean/coverage.json"),source=out/"article.json")
             render.compile_paper(out/"paper",dict(article,publication=pub,provenance=record,

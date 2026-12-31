@@ -262,6 +262,7 @@ def run(root, command="run", **opts):
                         out = folder/"manuscript"
                         reports = {"Scientific audit": final}
                         record = provenance.build(pub, article["title"], session.contributions,
+                            target_journal=target,
                             profile=PROFILE, mode=session.mode, cycle=code, round_id=idx,
                             reports=reports, tasks=tasks, source=out/"article.json",
                             diagnostics=[f"Pilot {j}" for j,h in enumerate(history,1) if "diagnostic" in h])

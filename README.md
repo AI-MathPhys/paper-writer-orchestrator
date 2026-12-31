@@ -149,6 +149,7 @@ python -m pwo feedback local/example --section abstract
 | [`research-archive/`](docs/research-archive.md) | Private scientific history across all tracks, including earlier claims, failures, experiment records and scope decisions. |
 | [Potential companion papers](docs/companions.md) | Test a possible connection early and preserve independent questions without expanding the main paper. |
 | [Manuscript coverage](docs/retrospective.md#after-the-final-render) | Check omitted results, proposed companion papers and actual manuscript passages before release. |
+| [Journal referee reports](docs/referees.md) | Collect three independent recommendations for the same manuscript and target journal. |
 | `cycles/0001/snapshot/` | Frozen candidate paper, figures, bibliography, input data and bindings. |
 | `cycles/0001/gates.json` | Snapshot hashes and typesetting checks. |
 | `cycles/0001/reviews/` | Scientific review reports and attempted falsifications. |
