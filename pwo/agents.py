@@ -76,7 +76,7 @@ class ProofSizeError(Stop):
 
 def manuscript_tone(role):
     """Shared by both runners. Leave research ideation and blind reading independent."""
-    if role in {"outline", "writer", "polish", "section", "layout-writer",
+    if role in {"outline", "writer", "polish", "section", "layout-writer", "layout", "alignment",
                 "figure-director", "figure-maker", "figure-reviewer",
                 "abstract", "introduction", "mathematics", "conclusion", "appendix",
                 "write", "review", "balance", "director", "figure", "figure-review",

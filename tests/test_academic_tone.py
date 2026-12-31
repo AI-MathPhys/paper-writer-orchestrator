@@ -4,7 +4,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from pwo import agents, demo, editorial, figures, nature
+from pwo import agents, demo, editorial, figures, manuscript_review, nature, tone
+from pwo.common import read, write
 from pwo.mathphys import engine, example
 from pwo.nature import example as ring
 
@@ -34,7 +35,7 @@ class AcademicTone(unittest.TestCase):
                     page.write_bytes(b"image")
                     kwargs["images"] = (page,)
                 agents.ask(role, self.root, dict(guide=guide), model, **kwargs)
-                self.assertIn("rhetorical questions", invoke.call_args.args[1], role)
+                self.assertIn("do not use rhetorical questions anywhere", invoke.call_args.args[1], role)
             folder = self.root/"cycles/0001"
             reports = editorial.review_all(folder, "live", "astra", False, False, items={"discussion":item})
             prompt = invoke.call_args.args[1]
@@ -54,7 +55,8 @@ class AcademicTone(unittest.TestCase):
                     model = "astra-max" if role == "display-maker" else None
                     session.ask(role, dict(kind="introduction", imported=role=="review"), model=model)
                     prompt = invoke.call_args.args[1]
-                    self.assertIn("rhetorical questions", prompt, (venue,role))
+                    self.assertIn("do not use rhetorical questions anywhere", prompt, (venue,role))
+                    self.assertIn("graphical abstract, panel titles", prompt)
                     if role in ("review", "figure-review", "display-reviewer"):
                         self.assertIn("REVISE", prompt)
                         self.assertIn("declarative replacement", prompt)
@@ -69,3 +71,57 @@ class AcademicTone(unittest.TestCase):
         self.assertNotIn("?", figures.scripted("figure-director", {})["supplement_lead"])
         self.assertNotIn("?", str(example.answer("introduction", {})))
         self.assertNotIn("?", str(ring.PASSAGES))
+
+    def test_frozen_manuscript_even_without_research_history(self):
+        sample = "How much radiation must the observer retain, and for how long?"
+        tex = r"""\title{How much memory is needed?}
+\begin{document}
+\begin{abstract}""" + sample + r"""\end{abstract}
+\section{Introduction}
+We bound the cost. Can the register shrink? And must it persist?
+\begin{proof}Why does this suffice?\end{proof}
+\node[font=\small] (v1) at (1,1) {What survives?};
+\caption{Does memory decay?}
+Time & Which observer wins? \\
+\begin{thebibliography}{1}\bibitem{a} Does it work?\end{thebibliography}
+\appendix
+\subsection{When is equality attained?}
+\end{document}"""
+        write(self.root/"paper/main.tex", tex)
+        with patch.object(agents, "invoke", side_effect=AssertionError):
+            for track in ("machine-learning", "CMP", "ATMP", "nature-portfolio"):
+                tasks = manuscript_review.gate(self.root,self.root,None,track,"live")
+                self.assertEqual(len(tasks), 9, tasks)
+                self.assertIn("main.tex line 3", tasks[1])
+                self.assertIn(sample, tasks[1])
+                self.assertEqual(read(self.root/"coverage.json")["tone"],tasks)
+                self.assertEqual(read(self.root/"coverage.json")["status"], "REVISE")
+        self.assertEqual((self.root/"paper/main.tex").read_text(encoding="utf8"), tex)
+
+    def test_final_figure_text_excludes_planning_and_old_attempts(self):
+        write(self.root/"visuals/opening.json",dict(panels=[dict(title="Why wait?",note="Who wins?")]))
+        write(self.root/"visuals/figure-1.json",dict(panels=[dict(rows=[dict(label="Is it robust?")])]))
+        write(self.root/"visuals/plan.json",dict(question="Does noise matter?"))
+        write(self.root/"paper/figure-2/scene.json",dict(panels=dict(a=dict(title="What changes?"))))
+        write(self.root/"paper/figure-2/history/scene.json",dict(title="Who wins?"))
+        edits = tone.revisions(self.root,"The error decreases.")
+        self.assertEqual(len(edits),4)
+        self.assertIn("opening.json", edits[0])
+        self.assertIn("figure-1.json", edits[2])
+        self.assertIn("figure-2/scene.json", edits[3])
+
+    def test_literal_material_is_preserved(self):
+        tex = r"""\title{Retention times}
+\begin{document}
+We study how much radiation the observer must retain and for how long.
+It remains unknown whether the bound is sharp. % What is next?
+\begin{quote}What is the response?\end{quote}
+“How long did you wait?” \texttt{Can you finish?} \verb|What next?|
+\url{https://example.org/?task=1} \(\text{What?}\) $x\stackrel{?}{=}y$
+\begin{align}a &\overset{?}{=} b\end{align}
+\iffalse How long does the effect persist? \fi
+\begin{thebibliography}{1}\bibitem{a} Is this a result?\end{thebibliography}
+\end{document}"""
+        self.assertEqual(tone.revisions(self.root, tex), [])
+        self.assertEqual(list(tone.questions("Answer unknown (?) and label ?.")), [])
+        self.assertEqual(list(tone.questions(r"\noindent Why?")), [(1, "Why?")])

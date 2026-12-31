@@ -5,7 +5,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import agents, retrospective
+from . import agents, retrospective, tone
 from .common import Stop, check, nonempty, read, write
 from .formal import fingerprint
 
@@ -196,6 +196,12 @@ def gate(root, output, handoff, track, mode, scope=None):
     path = output/"paper/main.tex"
     tex = path.read_bytes().decode()
     result = review(root/"work/manuscript-review",tex,inventory(record,scope),track,mode)
+    edits = tone.revisions(output, tex)
+    if edits:
+        result["tone"] = edits
+        result["tasks"].extend(edits)
+        if result["status"] != "EXAMPLE":
+            result["status"] = "REVISE"
     check(path.read_bytes()==tex.encode(), "Manuscript changed during review")
     write(output/"coverage.json",result)
     return result["tasks"]

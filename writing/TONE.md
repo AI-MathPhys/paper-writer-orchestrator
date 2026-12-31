@@ -1,6 +1,10 @@
 # Academic tone in manuscript text
 
-Use direct, declarative academic prose. Avoid rhetorical questions in the title, headings, abstract, main text, proofs, outlook, supplement, figure panels and captions. Do not address the reader with a question, stage a question and answer, or announce that a question “naturally arises”. State the observation, unresolved issue or inference that motivates the next step.
+During consolidation, do not use rhetorical questions anywhere in the manuscript. Apply this rule to inherited passages and new writing alike. Check the title, headings, abstract, introduction, transitions, results, proofs, methods, discussion, outlook, footnotes, appendices and supplementary material. Check every display, including the graphical abstract, panel titles, annotations, axes, legends, table headings and cells, and captions. Use concise descriptive labels inside figures.
+
+Use direct, declarative academic prose. Do not address the reader with a question, stage a question and answer, or announce that a question “naturally arises”. State the observation, unresolved issue or inference that motivates the next step. Rewrite the sentence, preserving its scientific meaning. Simply deleting the question mark is insufficient.
+
+For example, introduce a memory requirement with “We study how much radiation the observer must retain and for how long.” A suitable panel title is “Retention time and memory requirements”.
 
 To introduce a test, write “The bound holds for independent samples. We examine whether it also holds for temporally dependent observations.” If the issue remains unresolved, write “It remains unknown whether the bound holds under temporal dependence.” Never turn an open problem into a finding.
 

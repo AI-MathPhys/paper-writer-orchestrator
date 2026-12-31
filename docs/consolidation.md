@@ -2,6 +2,12 @@
 
 An exploratory test can show why a question matters. Consolidation asks whether the answer survives the same conditions across tasks. It starts before the team drafts sections or polishes figures.
 
+## Manuscript language across tracks
+
+The [academic tone rule](../writing/TONE.md) applies to machine learning, mathematical physics and Nature Portfolio papers. Keep questions in research plans and reviewer prompts. During consolidation, express each purpose, limitation or open problem in declarative prose. Apply the same rule to imported passages, proofs, supplementary material and every label, heading and caption in the artwork.
+
+Writers and visual reviewers check the wording in context. The final manuscript check also flags common direct questions in the assembled LaTeX and generated figure text for editorial revision. Preserve literal source material and mathematical notation. A wording correction alone requires no new research.
+
 ## Choosing the next state
 
 A normal mixed-model `run` starts consolidation on the first ADVANCE from exploration. If the project has a `consolidation` section, NEEDS_EVIDENCE can also start the study. This lets the team collect missing evidence while the contribution is still provisional. An active exploration round continues as usual. For a deliberate study of a saved question, run `consolidate` after `explore`. Neither standalone command writes the paper.

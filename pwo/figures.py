@@ -72,7 +72,7 @@ def placement(plan, candidates, findings):
     lead = plan.get("supplement_lead", "")
     if extra:
         check(nonempty(lead) and not re.search(r"[\d{}\[\]]", lead),
-              "Introduce the supplementary comparisons with a short self-contained scientific question")
+              "Introduce the supplementary comparisons with a short declarative statement of purpose")
     groups = plan.get("supplement_groups", [])
     check(isinstance(groups, list) and (len(extra) <= 2 or len(groups) >= 2),
           "Group longer supplements by scientific question and connect the comparisons")

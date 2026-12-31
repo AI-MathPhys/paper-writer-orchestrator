@@ -372,7 +372,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                     visuals = figures.produce(snapshot / "visuals", draft, metrics, intent, live, retry,
                                               {k: v for k, v in edits.items()
                                                if k == "opening" or k.startswith(("figure", "table", "supplement-flow"))
-                                               or k in ("length", "layout")}, tables=displays)
+                                               or k in ("length", "layout", "tone")}, tables=displays)
                     draft = figures.attach(draft, visuals)
                 assets = figures.RenderSet(snapshot, displays, visuals, metrics, retry)
                 pdf_dir = snapshot / "paper"
@@ -491,9 +491,17 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
             if alignment["edits"]:
                 changes["alignment"] = alignment["edits"]
             if (snapshot/"coverage.json").is_file():
-                revisions = read(snapshot/"coverage.json")["tasks"]
+                coverage = read(snapshot/"coverage.json")
+                wording = coverage.get("tone", [])
+                revisions = [task for task in coverage["tasks"] if task not in wording]
                 if revisions:
                     changes["coverage"] = revisions
+            else:
+                # Review-only imports skip the retrospective panel.
+                from . import tone
+                wording = tone.revisions(snapshot, (snapshot/"paper/main.tex").read_text(encoding="utf8"))
+            if wording:
+                changes["tone"] = wording
             check(hashes == manifest(snapshot), "Candidate changed during review")
             decision = decide(reviews, proposal, previous, hashes, cycle, mode, best, refresh, changes,
                               prospect=prospect)
