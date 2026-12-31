@@ -337,7 +337,10 @@ Path(sys.argv[2]).write_text(json.dumps(dict(metrics=dict(gain=2), details=dict(
             return demo.reply(role)
 
         with patch("pwo.agents.auth"), patch("pwo.agents.ask", side_effect=ask), \
-                patch("pwo.paper.compile_pdf", return_value=[]):
+                patch("pwo.retrospective.call", side_effect=lambda directory, model, prompt, keys, chair=False:
+                      dict(brief="Keep the original question.", reviews={
+                          k: dict(finding="comparison", placement="retained", reason="Registered test.")
+                          for k in keys})), patch("pwo.paper.compile_pdf", return_value=[]):
             decision = run(project, live=True, codex_only=True, full=True)
             self.assertIn("alignment", decision["editorial"])
             self.assertLess(observed.index("storyline"), observed.index("outline"))

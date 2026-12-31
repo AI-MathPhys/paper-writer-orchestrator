@@ -233,6 +233,12 @@ def run(root, command="run", **opts):
             if command=="applications":
                 tasks.append("Find an application that can test the central claim in a new setting.")
             if not tasks:
+                if command not in ("explore","iterate","applications"):
+                    from .. import retrospective
+                    context["retrospective"] = retrospective.gate(
+                        root, dict(track=PROFILE, target=target, justification=decision["justification"],
+                                   scope=config.get("brief","")), session.mode,
+                        opts.get("allow_agy"), snapshot=snap, save_to=folder)
                 tasks = audit(session,context,folder)["tasks"]
             if not tasks and command in ("consolidate","explore","iterate"):
                 verdict = "CONSOLIDATED" if command=="consolidate" else "SCREENED"

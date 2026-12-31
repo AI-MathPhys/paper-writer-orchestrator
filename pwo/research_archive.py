@@ -16,7 +16,7 @@ SCIENCE = set("""
 graph.json selected-graph.json branches.json synthesis.json challenge.json agenda.json
 incoming-agenda.json core-review.json opportunity.json follow-ups.json editor-test.json
 referees.json source-reviews.json research.json selection.json evidence-audit.json
-final-audit.json protocol.json plan.json proposal.json observations.json failure.json
+final-audit.json protocol.json plan.json proposal.json observations.json failure.json retrospective.json
 diagnostics.json results.json summary.json metrics.json scope.json exploration.json
 benchmark-protocol.json proof-ledger.json coverage.json storyline.json records.json
 """.split())
@@ -74,8 +74,12 @@ def candidates(root):
             path = cycle/name
             if path.is_file() and path.resolve() == path:
                 yield path
-    for area in ("exploration", "research", "consolidation", "work/consolidation"):
+    for area in ("exploration", "research", "consolidation", "work/consolidation", "work/retrospective"):
         for path in paths(root/area):
+            if area == "work/retrospective":
+                if path.name in ("retrospective.json", "retrospective.md"):
+                    yield path
+                continue
             if area == "work/consolidation":
                 if path.name in {"graph.json", "selection.json", "response.json", "referees.json"}:
                     yield path

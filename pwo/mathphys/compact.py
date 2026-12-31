@@ -147,7 +147,7 @@ def assess(session, snap, last, prior, draft_now=False, context=None):
              for k,c in graph.items()}
     first = session.root/"cycles/0001/snapshot/intake.json"
     same = first.is_file() and read(first.parent/"decision.json")["signature"]==last["signature"]
-    task = dict(index=index, original=read(first if same else snap/"intake.json")["question"],
+    task = dict(index=index, retrospective=last.get("retrospective"), original=read(first if same else snap/"intake.json")["question"],
                 target=session.cfg["venue"], selection=synth["selection"], objections=last["tasks"],
                 challenge=synth.get("challenge"), previous=prior[-3:], draft_now=draft_now,
                 inherited=(context or {}).get("attribution",""))
@@ -247,6 +247,8 @@ def draft(session,snap,last,decision,directory,context):
     check(set(raw)==selected and selected, "Empty or unknown core")
     packet.update(attribution=context.get("attribution",""), scope=decision["thesis"],challenges=last["tasks"],
                   audience=decision["audience"], recommended_journal=decision["recommended"])
+    if last.get("retrospective"):
+        packet["retrospective"] = last["retrospective"]
     if decision.get("blocker"):
         packet["editor_objection"]=decision["blocker"]
     pub=session.cfg.get("publication",{})
@@ -337,6 +339,13 @@ def run(root,settings,*,draft_now=False,context=None,fit_only=False):
         check(cfg.get("profile")==engine.PROFILE and not cfg.get("example"),"Expected a live CMP or ATMP project")
         check(last["mode"]==("codex-only" if settings["codex_only"] else "mixed"),"Preserve the provider profile")
         area=root/"work/consolidation"
+        if not fit_only:
+            from .. import retrospective
+            plan = retrospective.gate(root, dict(track=engine.PROFILE, thesis=last["synthesis"]["thesis"],
+                current=[c["id"] for c in last["synthesis"]["claims"]]),
+                "codex-only" if settings["codex_only"] else "mixed", settings.get("allow_agy"))
+            last = dict(last, retrospective=plan)
+            context = dict(context, retrospective=plan)
         directory=area/number
         key=fingerprint([last["signature"],settings["codex_only"],context,draft_now,fit_only])
         directory=directory/key[:16]

@@ -109,6 +109,7 @@ def _protocol(root, cfg, mode, screened, folder, code, retry):
         return fixed, dict(status="READY", files={}, rationale=settings.get("scope","Registered comparison"),
                            reproduction=settings["reproduction"])
     packet = dict(stage="consolidation", brief=cfg["brief"], limitations=cfg.get("limitations",[]),
+                  retrospective=screened.get("retrospective"),
                   story=screened["synthesis"], headline=screened["results"],
                   applications=applications.directions(screened["applications"]) if screened.get("applications") else {},
                   protocol=fixed, scope=settings.get("scope", ""))

@@ -171,6 +171,10 @@ class Disclosure(unittest.TestCase):
                  "--idea","Which quantities are invariant?", "--formalization","off",
                  "--publication-mode","ai-only","--manuscript-id","GTT-007","--manuscript-version","v2")
         def reply(model,prompt,cwd,retry):
+            if prompt.startswith(("Independent retrospective","Reconcile the independent retrospective")):
+                return dict(brief="Retain the invariant.",
+                            reviews={k:dict(finding="pair",placement="retained",reason="Same invariant.")
+                                     for k in json.loads(prompt.splitlines()[-1])["sources"]})
             role = prompt.split("\nYour role is ")[1].splitlines()[0]
             return example.answer(role,json.loads(prompt.splitlines()[-1]))
         with patch("pwo.agents.auth"), patch("pwo.agents.invoke",side_effect=reply):

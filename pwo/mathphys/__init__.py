@@ -203,9 +203,14 @@ def run(root, command="run", **opts):
                 history = (history + [dict(thesis=last["thesis"], selection=last["selection"],
                                            deferred=last["deferred"], next=last["next"])])[-24:]
             scope = None
+            if last["ready"] and (opts.get("supervised") or command in ("run","consolidate")):
+                from .. import retrospective
+                packet["retrospective"] = retrospective.gate(
+                    root, dict(track=engine.PROFILE, thesis=last["thesis"], current=list(claims)),
+                    session.mode, opts.get("allow_agy"), snapshot=snap, save_to=rnd)
             if opts.get("supervised") and last["ready"]:
                 candidate=dict(cycle=code,signature=stamp,synthesis=last,agenda=plan,
-                               tasks=feedback,verdict="CONSOLIDATE")
+                               tasks=feedback,verdict="CONSOLIDATE",retrospective=packet["retrospective"])
                 scope=compact.manuscript_scope(session,snap,candidate,prior)
                 claims=compact.closure(claims,scope["roots"])
                 check(list(claims)==scope["selected"],"Changed manuscript dependencies")

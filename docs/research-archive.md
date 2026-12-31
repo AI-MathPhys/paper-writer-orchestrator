@@ -17,6 +17,8 @@ The second command checks archived records against the archive inventory. It als
 
 ## Review before consolidation
 
+The [mandatory retrospective](retrospective.md) runs before a new consolidation or draft. It records independent assessments, including older results absent from the latest graph, then passes the reconciled plan to the scientific and writing stages.
+
 1. Open `INDEX.md` for saved records and `CLAIMS.md` for historical mathematical arguments where available. The latter groups labels missing from the latest cycle first. Trace the statements, assumptions, counterexamples and corrections. A label can change meaning or disappear in a rename.
 2. Compare earlier results with the paper's central claim. Identify omissions that change the interpretation, the strength of the evidence or what a reader could measure. Document the decision for each significant omission in `scope.md`. Record the reviewed manuscript version.
 3. Separate proposals, failed attempts, completed experiments and later replays. Keep relevant protocols, code, seeds, data locations, environments, outputs and limitations. Link to privately stored material when copying is inappropriate. Verify any recovered proof or experiment before promoting it into the paper.

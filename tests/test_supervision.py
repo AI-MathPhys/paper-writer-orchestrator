@@ -43,6 +43,10 @@ class Supervision(unittest.TestCase):
 
     def invoke(self,model,prompt,cwd,retry):
         task = json.loads(prompt.splitlines()[-1])
+        if prompt.startswith(("Independent retrospective","Reconcile the independent retrospective")):
+            return dict(brief="Preserve the invariant.",
+                        reviews={k:dict(finding="pair",placement="retained",reason="Same invariant.")
+                                 for k in task["sources"]})
         role = prompt.split("\nYour role is ")[1].splitlines()[0]
         if role=="scope-editor":
             self.editors.append(task)

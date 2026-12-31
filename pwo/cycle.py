@@ -128,6 +128,14 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 config.update(background.context(root,index,True,
                               {k:v.get("excerpt","") for k,v in packet["artifacts"].items()}))
         screened = None
+        from . import retrospective
+        retrospect = None
+
+        def review_history():
+            return retrospective.gate(root, dict(track="machine-learning", brief=config["brief"],
+                scope=(screened or {}).get("synthesis", {})),
+                {"fixture":"example", "live":"mixed", "codex-only":"codex-only"}[mode], allow_agy)
+
         confirmation = None
         reopened = None
         if live and previous and not resume:
@@ -201,6 +209,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
             if mode == "codex-only":
                 return screened
             if not confirmation or active["question"] != screened["synthesis"]["question"]:
+                screened = dict(screened, retrospective=review_history())
                 return consolidation.study(root, config, mode, screened, execute=experiments,
                                            limit=batch_size, retry=retry)
             check(active["verdict"] == "REASSESS", "Failed confirmation requires renewed exploration")
@@ -240,7 +249,11 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
             refs = read(snapshot / "evidence/references.json")
             proofs = read(snapshot / "paper/obligations.json")
         else:
+            if not review_only:
+                retrospect = review_history()
             snapshot.mkdir(parents=True)
+            if retrospect:
+                write(snapshot/"retrospective.json", retrospect)
             write(folder / "run.json", {"mode": mode, "routes": routes if live else {},
                                          "confirmation": active["study"] if confirmation else None,
                                          "models": agents.MODELS if live else {},
@@ -249,6 +262,8 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
         try:
             def ask(role, context=None):
                 print(f"[{root.name}/{cycle}] {role}", flush=True)
+                if retrospect and context is not None and role in ("storyline","math","outline","writer",*agents.PANEL):
+                    context["retrospective"] = retrospect
                 if scope and role in ("storyline","math","outline","writer") and context is not None:
                     context["research_synthesis"] = (scope if role in ("math","writer") else
                                                       {k:v for k,v in scope.items() if k!="retained"})

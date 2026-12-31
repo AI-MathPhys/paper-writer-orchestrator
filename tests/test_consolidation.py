@@ -97,6 +97,12 @@ class Study(unittest.TestCase):
         self.code = "READY"
         self.proposals = {}
         self.received = []
+        panel = patch("pwo.retrospective.call", side_effect=lambda directory, model, prompt, keys, chair=False:
+                      dict(brief="Preserve the registered comparison.", reviews={
+                          k: dict(finding="comparison", placement="retained", reason="Registered test.")
+                          for k in keys}))
+        panel.start()
+        self.addCleanup(panel.stop)
         for name in ("pwo.agents.auth", "pwo.agents.preflight"):
             mock = patch(name)
             mock.start()
