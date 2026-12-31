@@ -50,8 +50,10 @@ def labels(value):
 
 def revisions(output, tex):
     def task(where, passage):
-        return (f"Editorial revision in {where}. Replace the rhetorical question “{passage}” "
-                "with a declarative statement or descriptive label. Preserve uncertainty and scope.")
+        return (f"Editorial revision in {where}. Read “{passage}” in context. "
+                "Preserve its role in the argument. Keep a gap or open problem distinct from "
+                "an aim or finding. Use declarative prose or a descriptive label, or remove "
+                "a redundant lead-in. Preserve uncertainty and scope.")
 
     # Keep the title before \begin{document} and the supplement after the bibliography.
     source = ASSET.sub(lambda m: "#" + "\n#" * m[0].count("\n"), tex).split(r"\end{document}", 1)[0]

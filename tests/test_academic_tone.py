@@ -36,6 +36,7 @@ class AcademicTone(unittest.TestCase):
                     kwargs["images"] = (page,)
                 agents.ask(role, self.root, dict(guide=guide), model, **kwargs)
                 self.assertIn("do not use rhetorical questions anywhere", invoke.call_args.args[1], role)
+                self.assertIn("Preserve the role of the passage", invoke.call_args.args[1], role)
             folder = self.root/"cycles/0001"
             reports = editorial.review_all(folder, "live", "astra", False, False, items={"discussion":item})
             prompt = invoke.call_args.args[1]
@@ -57,6 +58,8 @@ class AcademicTone(unittest.TestCase):
                     prompt = invoke.call_args.args[1]
                     self.assertIn("do not use rhetorical questions anywhere", prompt, (venue,role))
                     self.assertIn("graphical abstract, panel titles", prompt)
+                    self.assertIn("Preserve the role of the passage", prompt)
+                    self.assertIn("requires support from the literature", prompt)
                     if role in ("review", "figure-review", "display-reviewer"):
                         self.assertIn("REVISE", prompt)
                         self.assertIn("declarative replacement", prompt)
@@ -94,6 +97,8 @@ Time & Which observer wins? \\
                 self.assertEqual(len(tasks), 9, tasks)
                 self.assertIn("main.tex line 3", tasks[1])
                 self.assertIn(sample, tasks[1])
+                self.assertIn("gap or open problem", tasks[1])
+                self.assertIn("remove a redundant lead-in", tasks[1])
                 self.assertEqual(read(self.root/"coverage.json")["tone"],tasks)
                 self.assertEqual(read(self.root/"coverage.json")["status"], "REVISE")
         self.assertEqual((self.root/"paper/main.tex").read_text(encoding="utf8"), tex)
@@ -113,7 +118,7 @@ Time & Which observer wins? \\
     def test_literal_material_is_preserved(self):
         tex = r"""\title{Retention times}
 \begin{document}
-We study how much radiation the observer must retain and for how long.
+The peak memory bound leaves open how long the detector must retain that memory.
 It remains unknown whether the bound is sharp. % What is next?
 \begin{quote}What is the response?\end{quote}
 “How long did you wait?” \texttt{Can you finish?} \verb|What next?|

@@ -4,10 +4,13 @@ During consolidation, do not use rhetorical questions anywhere in the manuscript
 
 Use direct, declarative academic prose. Do not address the reader with a question, stage a question and answer, or announce that a question “naturally arises”. State the observation, unresolved issue or inference that motivates the next step. Rewrite the sentence, preserving its scientific meaning. Simply deleting the question mark is insufficient.
 
-For example, introduce a memory requirement with “We study how much radiation the observer must retain and for how long.” A suitable panel title is “Retention time and memory requirements”.
+Read the surrounding argument first. Preserve the role of the passage. Avoid defaulting to “We study whether…” or “It remains unknown…”. Rewrite the transition as a whole if needed. If the next sentence already makes the point, remove the redundant lead-in.
 
-To introduce a test, write “The bound holds for independent samples. We examine whether it also holds for temporally dependent observations.” If the issue remains unresolved, write “It remains unknown whether the bound holds under temporal dependence.” Never turn an open problem into a finding.
+- For a gap, connect what is established to what it leaves unresolved and explain why the distinction matters. For example, “The bound specifies the detector’s peak memory requirement. It leaves open whether the detector can release that memory immediately after the peak.”
+- For an open problem, specify its scope. A gap in one argument supports a statement about that argument. A claim that the problem remains open across the field requires support from the literature. Distinguish a gap the paper goes on to close from one that remains after its results.
+- For a motivation or transition, name the obstacle that makes the next step necessary. For a study objective, state the specific aim. For a result, state the supported conclusion with its conditions. Never turn an open problem into a finding.
+- In a figure, name the comparison or quantity the reader can see. For example, “Peak memory and retention time” suits a panel that shows both quantities.
 
 Questions in planning fields and reviewer prompts guide analysis. Keep them out of the manuscript. Preserve verbatim quotations, cited titles, questionnaire items, experimental prompts and mathematical notation. Judge the function of the wording in context. A question mark alone is insufficient evidence.
 
-When reviewing manuscript language, flag rhetorical questions as required editorial corrections. Identify the exact passage and supply a declarative replacement that preserves the evidence, scope, qualifications and notation. Use REVISE and include the correction in the edits when the review format allows it. Keep the scientific assessment separate.
+When reviewing manuscript language, flag rhetorical questions as required editorial corrections. Identify the exact passage and its purpose. Supply a declarative replacement or a precise deletion that preserves the argument, evidence, scope, qualifications and notation. Check that the revision still explains why the next sentence follows. Use REVISE and include the correction in the edits when the review format allows it. Keep the scientific assessment separate.
