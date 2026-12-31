@@ -10,6 +10,16 @@ The project is developed within [AI-MathPhys](https://github.com/AI-MathPhys), a
 
 **[Quick start](#quick-start-no-model-account-required) · [Publication profiles](#supported-publication-profiles) · [Workflow](#how-it-works) · [Verification](#evidence-and-verification) · [Documentation](#documentation)**
 
+## Inspect a verified offline example
+
+The [release-check demonstration](examples/release-check/) includes an actual [rendered PDF](examples/release-check/artifacts/paper.pdf), [evidence ledger](examples/release-check/artifacts/ledger.jsonl), [verification report](examples/release-check/artifacts/verification.json) and [reproduction script](examples/release-check/reproduce.py). The original snapshot passed verification; an unregistered numerical claim and a modified copy of the frozen manuscript were independently checked and rejected. The scripted scientific review retained a blocker and returned `PIVOT_TO_RESEARCH`, demonstrating that compiling a paper does not itself establish its scientific claims. This is a publicly attributed teaching fixture, with no live model calls or claim of independent scientific validation.
+
+```sh
+python examples/release-check/reproduce.py local/public-demo-output
+```
+
+Run this after installing the offline prerequisites below. The output directory must not already exist.
+
 ## Quick start (no model account required)
 
 The repository includes a small, scripted teaching example using publicly attributed measurements. It exercises the actual local evidence extraction, manuscript rendering, Git snapshot and verification machinery without sending anything to an AI provider.
