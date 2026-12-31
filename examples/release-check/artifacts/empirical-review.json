@@ -1,0 +1,26 @@
+{
+  "verdict": "REJECT",
+  "score": 6,
+  "claims": [
+    {
+      "claim": "Lower mean evaluations",
+      "evidence": "benchmark.csv"
+    }
+  ],
+  "challenges": [
+    "Check selection effects",
+    "Check matched completion"
+  ],
+  "blockers": [
+    "Test whether relocating the strongest terminal changes the savings.",
+    "Inspect rendered pages alongside the source."
+  ],
+  "citations": {
+    "dag": {
+      "status": "supported",
+      "location": "source.md, abstract"
+    }
+  },
+  "proofs": {},
+  "visual": "Fixture only. No human or model inspected the page."
+}

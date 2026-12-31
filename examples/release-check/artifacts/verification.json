@@ -1,0 +1,38 @@
+{
+  "source_code_commit": "643c23fb2bd954972e11f58fffc29d3f26586b63",
+  "source_data": "https://github.com/AI-MathPhys/dag-cert/blob/4ad9933337e2e5cfbd36c0c409bff8edc76a751b/results/bayesian_ucd_v1/v16_growing_scaling/v16_growing_scaling_summary.csv#L22-L25",
+  "run_type": "offline scripted teaching fixture; no live model calls",
+  "run_result": "PIVOT_TO_RESEARCH fixture",
+  "snapshot_verification": {
+    "exit_code": 0,
+    "result": "fixture cycle-0001-rc1 verified"
+  },
+  "unsupported_claim": {
+    "injected": "The asserted gain was {{not_registered}}.",
+    "result": "rejected",
+    "message": "Unbound metric not_registered"
+  },
+  "tamper_check": {
+    "change": "appended a comment to a copied frozen main.tex",
+    "exit_code": 1,
+    "result": "rejected",
+    "message": "Hash comparison failed"
+  },
+  "environment": {
+    "python": "3.12.16",
+    "matplotlib": "3.10.8",
+    "pdflatex": "pdfTeX 3.141592653-2.6-1.40.26 (TeX Live 2025/dev/Debian)",
+    "poppler": "pdftoppm version 26.05.0"
+  },
+  "artifact_sha256": {
+    "bindings.json": "861a1f496dab9fdd565d66294b3f50b3588a56e6d39d22e4b09b2fee60aaccbf",
+    "decision.md": "b885ec8c5cb905a281e72c9f65cc3347200d5090670eab2a6eab96865ccd71a8",
+    "empirical-review.json": "9a81e477a7da3657c88c6b5d99efbde9d8e1b7b5f25d79489496f77291b4ed3d",
+    "gates.json": "ad2a00e06283d674aeffa9dddf972e696fbd0119cbf1772fbb13e403eaff53d4",
+    "layout.json": "9d634b416714119c2ae3e40e210b00b26af3d1453ba97aaf2015f26703deddc0",
+    "ledger.jsonl": "a6931665200c4cf940bddecea834d1a2a6d41c506beef1e142af2297d99ece14",
+    "metrics.json": "9d8a65ea91579cab3f271ce56dd2dfe1a72e42224e966a84b8a2a9e047f2cd33",
+    "paper.pdf": "467669b53dbfd4c1b11877483dceed05748d4df73ff2d717c23d124949547776",
+    "project.json": "eed34d7112f45440df53ca1ea7b3fd1810156d5bac8aac981dcb31e8426680e2"
+  }
+}

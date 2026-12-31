@@ -1,0 +1,50 @@
+[
+  {
+    "location": "main 1 paragraph 3",
+    "metric": null,
+    "citation": "dag",
+    "display": null
+  },
+  {
+    "location": "main 3 paragraph 1",
+    "metric": null,
+    "citation": "dag",
+    "display": null
+  },
+  {
+    "location": "main 3.1 paragraph 1",
+    "metric": null,
+    "citation": null,
+    "display": "table-1"
+  },
+  {
+    "location": "main 3.1 paragraph 2",
+    "metric": "joint",
+    "citation": null,
+    "display": null
+  },
+  {
+    "location": "main 3.1 paragraph 2",
+    "metric": "leaf",
+    "citation": null,
+    "display": null
+  },
+  {
+    "location": "main 3.1 paragraph 3",
+    "metric": null,
+    "citation": null,
+    "display": "figure-1"
+  },
+  {
+    "location": "appendix 1 paragraph 1",
+    "metric": null,
+    "citation": "dag",
+    "display": null
+  },
+  {
+    "location": "appendix 3 paragraph 1",
+    "metric": null,
+    "citation": "dag",
+    "display": null
+  }
+]
