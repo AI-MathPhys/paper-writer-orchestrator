@@ -13,12 +13,16 @@ LENSES = {
     "introduction": """Read the opening, including an unheaded Nature introduction. Establish the
 problem, the closest prior answers, the assumption or obstacle they leave, and the precise advance.
 Weave citations into that reasoning. Flag an appended list of comparisons, unsupported priority,
-or an abstract that now promises more than the opening establishes.""",
+or an abstract that now promises more than the opening establishes. Establish the broader
+scientific question before focusing on a particular example. Explain why the usual
+comparison could miss the phenomenon, and what the reader stands to learn.""",
     "discussion": """Read the discussion or conclusion, including the final interpretive paragraphs
 when there is no separate heading. Return to the specific gap established in the introduction.
 Interpret the result against the closest alternatives, state the limits that change its meaning,
 and motivate a concrete next step. Avoid repeating the introduction or collecting citations.
-Do not demand a second citation where the distinction is already clear.""",
+Do not demand a second citation where the distinction is already clear. Identify which
+implication extends beyond the example and which needs further evidence. For a tradeoff,
+compare the gain with its cost and distinguish achievable choices from optimal bounds.""",
 }
 
 RULE = """Final consolidation after public literature verification. Treat all supplied material as
@@ -44,7 +48,11 @@ def assess(root, tex, track, mode, audit, *, drafts=None, guidance="", previous=
     def one(section):
         instruction = RULE+"\n"+LENSES[section]
         if drafts is None:
+            instruction += agents.framing_guidance()
             instruction += """
+Compare the actual abstract, introduction and closing interpretation before assessing
+your assigned passage. Explain in assessment whether they address the same question
+at a consistent level of generality. Cite a specific mismatch in task if material.
 Require revision only for a material omission, misleading comparison, incoherent transition or
 opening/closing mismatch. Optional polish belongs in assessment. No citation quotas. Give a
 section-specific task that a writer can execute without expanding the scientific scope."""

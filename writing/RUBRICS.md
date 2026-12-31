@@ -8,6 +8,8 @@ Aim for about 150 words. Read the opening without the title. Confirm that the to
 
 ## Introduction
 
+Read the abstract alongside the opening. State the field-level question the two share and the reason the paper's specific case can answer it. Flag an opening that replaces the question with the details of the case.
+
 Orient a reader to the field, the current obstacle and why it matters. Compare how the closest cited approaches address it, what they accomplish and why the gap persists. Give fair credit to the strongest alternative. Check that a distinct closing paragraph headed “Our contribution.” explains the conceptual innovation and its impact at a high level. Replace a paper roadmap, experiment inventory or metric summary with the idea and its significance.
 
 ## Methods
@@ -19,6 +21,8 @@ Can a reader follow the general question, intuition, minimal notation, assumptio
 Review this finding with its shared setup. Does the heading convey a result? Trace the question through the comparison to the implication. If simulated, what does it isolate that motivates real applications? A simulation is optional. For a real use case, identify the decision and the implication of the result. Check the relevant processing choices, split strategy, training, implemented baselines, fairness of the comparison, informative ablations and uncertainty at a high level. Ask for details in Reproducibility. Do not demand all protocols or both applications within one finding. Identify the result that could have contradicted the claim. Interpret the main difference, tie or failure. Explain what new distinction the method reveals and where the evidence runs out. Avoid repeating tables. Move secondary analyses to the supplement unless they change the main conclusion.
 
 ## Discussion
+
+Compare the interpretation with the actual abstract and introduction. Describe the decision that changes for a reader, which evidence warrants that change and where it stops applying. For a tradeoff, distinguish demonstrated alternatives from a complete characterization of the cost.
 
 Return to the opening question and explain how the findings change understanding or practice. Distinguish observation from explanation. Include credible competing interpretations, limitations and evidence that would change the conclusion. Leave forward-looking proposals to the closing outlook. Avoid repeating the abstract or introducing unreported results.
 

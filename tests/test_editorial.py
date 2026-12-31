@@ -63,6 +63,8 @@ class Sections(unittest.TestCase):
         self.assertIn("references", items["related-work"]["task"])
         self.assertEqual(items["discussion"]["task"]["references"],items["introduction"]["task"]["references"])
         self.assertEqual(items["discussion"]["task"]["opening"],self.draft["sections"][0])
+        for section in ("introduction", "discussion"):
+            self.assertEqual(items[section]["task"]["abstract"], self.draft["abstract"])
         self.assertEqual(items["finding-2"]["task"]["content"]["displays"], [])
 
     def test_chair_can_drop_derived_indexes_but_preserves_raw_data_and_reviews(self):

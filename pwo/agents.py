@@ -82,6 +82,10 @@ def abstract_guidance():
     return "\n" + (SKILLS.parent / "writing/ABSTRACT.md").read_text(encoding="utf8")
 
 
+def framing_guidance():
+    return "\n" + (SKILLS.parent / "writing/FRAMING.md").read_text(encoding="utf8")
+
+
 def manuscript_tone(role):
     """Shared by both runners. Leave research ideation and blind reading independent."""
     if role in {"outline", "writer", "polish", "section", "layout-writer", "layout", "alignment",
@@ -90,6 +94,9 @@ def manuscript_tone(role):
                 "write", "review", "balance", "director", "figure", "figure-review",
                 "display-director", "display-maker", "display-reviewer"}:
         tone = "\n" + (SKILLS.parent / "writing/TONE.md").read_text(encoding="utf8")
+        if role in {"outline", "writer", "write", "polish", "layout-writer", "alignment",
+                    "abstract", "introduction", "conclusion", "review"}:
+            tone += framing_guidance()
         if role in {"abstract", "writer", "write", "polish", "layout-writer"}:
             tone += "\nOnly when working on the abstract:" + abstract_guidance()
         if role in {"outline", "appendix", "writer", "write", "polish", "layout-writer", "review", "alignment"}:

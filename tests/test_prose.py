@@ -62,6 +62,26 @@ class Prose(unittest.TestCase):
             with self.assertRaises(Stop):
                 prose.propose(self.root,"methods",{},data)
 
+    def test_opening_and_close_follow_final_abstract_across_tracks(self):
+        guide = prose.agents.framing_guidance()
+        for role in ("writer","write","introduction","conclusion","abstract","alignment"):
+            self.assertIn(guide,prose.agents.manuscript_tone(role))
+        for track,template in (
+                ("CMP",r"\begin{abstract}Claim.\end{abstract}\section{Introduction}Gap.\section{Bound}Scope."),
+                ("ATMP",r"\begin{abstract}Claim.\end{abstract}\section{Introduction}Gap.\section{Interpretation and discussion}Scope."),
+                ("nature-portfolio",r"\lettrineabstract{Claim.}\end{minipage}\normalsize Gap.\section*{Results}Data.\section*{Discussion}Scope.\section*{Methods}Setup."),
+                ("machine-learning",r"\begin{abstract}Claim.\end{abstract}\section{Introduction}Gap.\section{Discussion}Scope.")):
+            def respond(model,role,task,prompt,cwd,retry):
+                data=json.loads(prompt.splitlines()[-1])
+                return dict(quote=data["assigned"],assessment="Aligned.",task="")
+            with patch.object(prose.agents,"assigned_call",side_effect=respond) as call:
+                self.assertFalse(prose.review(self.root,self.root,template,track,"mixed"))
+                packets=[json.loads(c.args[3].splitlines()[-1]) for c in call.call_args_list]
+                assigned={p["assigned"]:p["framing_context"] for p in packets if "framing_context" in p}
+                self.assertEqual(len(assigned),2)
+                self.assertTrue(all(ctx["abstract"]=="Claim." for ctx in assigned.values()))
+                self.assertIn("Gap.",next(v for k,v in assigned.items() if "Scope." in k)["opening"])
+
     def test_nature_opening_and_supplement(self):
         tex = (r"\begin{document}\lettrineabstract{Summary}\end{minipage}\normalsize Opening."
                r"\section*{Results}Comparison.\section*{Discussion}Meaning.\section*{Methods}Samples."

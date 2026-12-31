@@ -130,6 +130,13 @@ def review(root, output, tex, track, mode):
     first = next((i for i,(name,block) in enumerate(parts)
                   if name.endswith(". Guide to the appendices") or
                   (appendix and block and block.partition("\n")[0] in appendix)),len(parts))
+    # The abstract is often drafted last. Recheck the actual opening and closing
+    # against it even when those writers only had a thesis at drafting time.
+    main = dict(parts[:first])
+    intro = next((k for k in main if re.fullmatch(r"(?:\d+\. )?introduction",k,re.I)),None)
+    closing = {k for k in main if re.search(r"\b(discussion|conclusions?|outlook|interpretation)\b",k,re.I)}
+    if intro and not closing and first:
+        closing.add(parts[first-1][0])  # integrated discussion in the last mathematical section
     def one(index):
         name, block = parts[index]
         data = dict(track=track,section=name,assigned=block,
@@ -146,6 +153,13 @@ def review(root, output, tex, track, mode):
                             "the ending only repeats one, use task to request a concrete rewrite "
                             "that preserves the scientific qualifications.")
             data["word_count"] = len(block.split())
+        if name == intro or name in closing:
+            instruction += agents.framing_guidance()
+            instruction += ("\nAssess only the assigned section. Compare its question and implications "
+                            "with the supplied framing context. Quote only the assigned passage.")
+            data["framing_context"] = dict(abstract=main.get("abstract",""))
+            if name in closing and intro and intro != name:
+                data["framing_context"]["opening"] = main[intro][:1800]
         if index >= first:
             instruction += agents.appendix_guidance()
             if index == first:

@@ -170,6 +170,7 @@ def targets(snapshot, draft=None):
         if key in ("introduction","discussion"):
             from .framing import LENSES
             task["literature_focus"] = LENSES[key]
+            task["abstract"] = draft["abstract"]
             if key == "discussion":
                 task["opening"] = main[0]
         items[key] = {"task": task, "style": rules["STYLE"],

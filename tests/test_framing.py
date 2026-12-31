@@ -41,6 +41,10 @@ class Framing(unittest.TestCase):
                     self.assertIn("discussion",tasks[0])
             self.assertEqual(call.call_count,8)
             self.assertTrue(all(c.args[0]=="opus" for c in call.call_args_list))
+            for invocation in call.call_args_list:
+                prompt = invocation.args[3]
+                self.assertIn(framing.agents.framing_guidance(), prompt)
+                self.assertIn("consistent level of generality", prompt)
             write(self.path,dict(self.audit,areas={"closest":{"assessment":"Updated source comparison"}}))
             framing.gate(self.root,self.root,TEX,profile,"mixed")
             self.assertEqual(call.call_count,10)

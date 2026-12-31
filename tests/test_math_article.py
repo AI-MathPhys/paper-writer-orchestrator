@@ -58,6 +58,23 @@ class Article(unittest.TestCase):
         with self.assertRaises(Stop):
             writing.validate_unit(dict(kind="abstract", claims=[], paragraphs=[head]))
 
+    def test_integrated_discussion_is_written_against_the_actual_introduction(self):
+        session = engine.Session(self.root, dict(example=True, venue="CMP"), self.root)
+        answer = example.answer
+        def respond(role, task):
+            if role == "outline":
+                return dict(self.plan, conclusion=False)
+            if role == "mathematics" and task["assigned"].get("integrated_discussion"):
+                self.assertIn("velocity", task["completed"]["introduction"][0])
+                self.assertEqual(len(task["completed"]["outcomes"]), 1)
+                self.assertIn("before", task["neighbors"])
+            return answer(role, task)
+        with patch.object(example, "answer", side_effect=respond), \
+                patch.object(render, "compile_paper", return_value=[]):
+            article, _ = writing.build(session, dict(references={}), "Question", self.graph, self.root, [])
+        target = read(self.root/"targets.json")["math-2"]
+        self.assertEqual(target["opening"], article["units"][0]["paragraphs"])
+
     def test_actual_transitions_and_targeted_revision(self):
         config = dict(example=True, venue="CMP",
                       byline=dict(author="Example Author", correspondence="author@example.org"))

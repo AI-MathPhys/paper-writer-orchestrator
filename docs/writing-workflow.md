@@ -24,6 +24,8 @@ Every prose review, including each finding, Outlook and the supplementary narrat
 
 Follow the [appendix writing guide](../writing/APPENDIX.md) on every track. Write the opening once the supporting argument is complete. In structured ML drafts, including older drafts being regenerated, supply this prose as the top-level string `appendix_intro`. The host places the AI statement and references before the new page that opens the appendix.
 
+Use the [shared framing guide](../writing/FRAMING.md) to connect the introduction, abstract and interpretation across tracks. Start with the agreed thesis when the abstract comes last. Once the text is typeset, the section readers check it against the actual abstract. The literature reviewers compare all three passages in context. A change in scope or a missing implication goes back to the relevant section writer.
+
 ## Review order
 
 1. Use the [storyline and reader workflow](story-and-reader.md). State a question and the defensible answer in one sentence each. Choose a central experimental comparison that will make the answer clear in a numbered figure. Reserve space for at least one such figure in addition to the graphical abstract. Record these in the outline alongside an alternative explanation. The director chooses main figures and tables together after reading the draft.

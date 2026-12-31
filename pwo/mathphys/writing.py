@@ -203,7 +203,7 @@ def build(session, packet, thesis, claims, folder, feedback):
                           references=packet["references"])
             if focus:
                 target["literature_focus"] = focus
-                if kind=="conclusion" and full:
+                if (kind=="conclusion" or spec.get("integrated_discussion")) and full:
                     target["opening"] = full["introduction"]
             if spec.get("guide"):
                 target["completed"] = full
@@ -216,18 +216,18 @@ def build(session, packet, thesis, claims, folder, feedback):
             task.update(previous=unit, revision=review)
         targets[key], reports[key] = target, review
         return unit
-    def one(i):
+    def one(i, completed=None):
         neighbors = {side: {field: units[j][field] for field in ("heading", "purpose")}
                      for side, j in [("before", i-1), ("after", i+1)] if 0 <= j < len(units)}
-        return compose(units[i], keys[i], neighbors=neighbors)
+        return compose(units[i], keys[i], full=completed, neighbors=neighbors)
     # Give the discussion writer actual outcomes of the parallel section drafts.
-    drafts = parallel([i for i, u in enumerate(units) if u["kind"] != "conclusion" and not u.get("guide")], one)
     last = len(plan["sections"])
-    if plan["conclusion"]:
-        completed = dict(introduction=drafts[0]["paragraphs"],
-                         outcomes=[dict(heading=drafts[i]["heading"], closing=drafts[i]["paragraphs"][-1])
-                                   for i in range(1, last+1)])
-        drafts[last+1] = compose(units[last+1], "conclusion", completed)
+    closing_index = last + int(plan["conclusion"])
+    drafts = parallel([i for i, u in enumerate(units) if i != closing_index and not u.get("guide")], one)
+    completed = dict(introduction=drafts[0]["paragraphs"],
+                     outcomes=[dict(heading=drafts[i]["heading"], closing=drafts[i]["paragraphs"][-1])
+                               for i in range(1, closing_index)])
+    drafts[closing_index] = one(closing_index, completed)
     if "appendix-guide" in specs:
         i = keys.index("appendix-guide")
         joins = [dict(heading=drafts[j]["heading"], opening=drafts[j]["paragraphs"][0],
@@ -345,7 +345,7 @@ def build(session, packet, thesis, claims, folder, feedback):
     check(all(nonempty(first.get(k)) for k in ("question", "claim", "scope", "consequence", "uncertainty")),
           "Incomplete independent reading")
     write(folder / "reading.json", first)
-    closing = body[last + int(plan["conclusion"])]["paragraphs"]
+    closing = body[closing_index]["paragraphs"]
     targets["alignment"] = dict(opening=opening, reading=first, claims=claims, thesis=thesis,
                                 transitions=transitions(body), discussion=closing if plan["conclusion"] else closing[-2:])
     report = read(measured) if measured.exists() else lengths.math_report(article, claims, {})

@@ -17,6 +17,8 @@ Follow the supplied style and rubrics. Use the storyline to connect the opening 
 
 When confirmation_protocol is supplied, interpret the primary matched comparisons with their uncertainty and relevant failures in the findings. Describe the actual datasets, code, preprocessing, controls, independent units, splits and seed handling in reproducibility. The host appends all benchmark tables automatically. Keep the central story readable. Never describe correlated observations as independent or infer equivalence from a nonsignificant result. The sign test measures directional consistency. Only cite test results when registered.
 
+Follow the shared [framing guide](../../writing/FRAMING.md). Carry the abstract's central question through the introduction and discussion. Explain why the decisive comparison answers it and which conclusions apply beyond the specific example. When a result involves a tradeoff, explain what the reader gains and gives up at each demonstrated choice. Preserve the scope of the evidence in the outlook.
+
 Return an object with "title", "abstract", "sections", "appendix_intro" and "appendix". Write "appendix_intro" last as one paragraph string that recalls the main finding, motivates the supporting material and shows how its arguments connect. The host prints this paragraph under a dedicated heading on the first page of the appendix. Both "sections" and "appendix" are arrays of section objects. Each section has "heading" and "paragraphs" (a nonempty list of strings). Use these exact headings in order.
 
 - sections = Introduction, Methods, Experiments, Discussion
