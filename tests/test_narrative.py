@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -337,6 +338,9 @@ Path(sys.argv[2]).write_text(json.dumps(dict(metrics=dict(gain=2), details=dict(
             return demo.reply(role)
 
         with patch("pwo.agents.auth"), patch("pwo.agents.ask", side_effect=ask), \
+                patch("pwo.agents.invoke", side_effect=lambda model,prompt,cwd,retry: {
+                      k:dict(action="PASS" if "Independent expansion" in prompt else "HOLD",
+                             reason="Fixture only.") for k in json.loads(prompt.splitlines()[-1])["candidates"]}), \
                 patch("pwo.retrospective.call", side_effect=lambda directory, model, prompt, keys, chair=False:
                       dict(brief="Keep the original question.", reviews={
                           k: dict(finding="comparison", placement="retained", reason="Registered test.")

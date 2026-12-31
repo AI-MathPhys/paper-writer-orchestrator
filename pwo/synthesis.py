@@ -356,6 +356,9 @@ def writing_plan(root):
                 resolutions=[{k:row["proposal"] for k,row in wave.items()}
                              for wave in result.get("repairs",[])],
                 retained=retained,
+                dissent={k:{model:vote["placements"][k] for model,vote in result["votes"].items()
+                            if vote["placements"][k][0]!=result["decision"]["placements"][k][0]}
+                         for k in result["differences"]},
                 sources={k:item["source"] for k,item in data["items"].items()})
 
 

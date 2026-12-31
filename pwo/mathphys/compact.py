@@ -305,6 +305,9 @@ def draft(session,snap,last,decision,directory,context):
                                   byline=session.cfg.get("byline",{})),graph,refs)
             provenance.save(out,record,reports)
             write(folder/"contributions.json",session.contributions)
+        from .. import manuscript_review
+        issues.extend(manuscript_review.gate(session.root,out,last["retrospective"],
+                                             session.cfg["venue"],session.mode))
         cited=read(out/"paper/citations.json")
         if not cited:
             issues.append("Cite the relevant verified literature.")
@@ -347,7 +350,7 @@ def run(root,settings,*,draft_now=False,context=None,fit_only=False):
             last = dict(last, retrospective=plan)
             context = dict(context, retrospective=plan)
         directory=area/number
-        key=fingerprint([last["signature"],settings["codex_only"],context,draft_now,fit_only])
+        key=fingerprint(["coverage-v1",last["signature"],settings["codex_only"],context,draft_now,fit_only])
         directory=directory/key[:16]
         session=JournalSession(root,cfg,directory,**settings)
         session.tracker=telemetry.Tracker(root,"C"+number)

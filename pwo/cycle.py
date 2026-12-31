@@ -420,6 +420,9 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                            build=bool(live and lean.get("check")), sync=bool(live and lean.get("sync")),
                            limit=lean.get("limit", 0))
                 narrative.save_opening(snapshot, chart)
+                if not review_only:
+                    from . import manuscript_review
+                    manuscript_review.gate(root, snapshot, retrospect, "machine-learning", mode, scope)
                 count = len(draft["abstract"].split())
                 if not 130 <= count <= 170:
                     warnings.append(f"Abstract has {count} words. Aim for 150.")
@@ -479,6 +482,10 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 changes["risk"] = risk["blockers"]
             if alignment["edits"]:
                 changes["alignment"] = alignment["edits"]
+            if (snapshot/"coverage.json").is_file():
+                revisions = read(snapshot/"coverage.json")["tasks"]
+                if revisions:
+                    changes["coverage"] = revisions
             check(hashes == manifest(snapshot), "Candidate changed during review")
             decision = decide(reviews, proposal, previous, hashes, cycle, mode, best, refresh, changes,
                               prospect=prospect)

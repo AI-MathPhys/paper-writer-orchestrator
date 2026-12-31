@@ -233,7 +233,7 @@ def gate(root, current, mode, allow_agy, *, snapshot=None, save_to=None):
         result = review(directory, units, current, mode=mode, allow_agy=allow_agy)
         check(units == units_for(root, snapshot), "Research changed during retrospective. Repeat the review.")
         handoff = dict(signature=result["signature"], sources=len(units), plans=result["plans"],
-                       reviewed_parts=len(result["sources"]),
+                       reviewed_parts=len(result["sources"]), review_hash=fingerprint(result),
                        recoveries=[dict(source=result["sources"][k], **{f:row[f] for f in ("placement","finding","reason")})
                                    for k,row in result["decisions"].items() if row["placement"] in ("main","supplement")],
                        rule="Apply the reviewed plan only where supported. Verify every recovered argument "

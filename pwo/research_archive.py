@@ -81,7 +81,7 @@ def candidates(root):
                     yield path
                 continue
             if area == "work/consolidation":
-                if path.name in {"graph.json", "selection.json", "response.json", "referees.json"}:
+                if path.name in {"graph.json", "selection.json", "response.json", "referees.json", "coverage.json"}:
                     yield path
                 continue
             if (path.name in SCIENCE | STUDIES or path.suffix == ".lean"

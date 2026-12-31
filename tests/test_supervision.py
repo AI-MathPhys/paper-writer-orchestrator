@@ -43,6 +43,9 @@ class Supervision(unittest.TestCase):
 
     def invoke(self,model,prompt,cwd,retry):
         task = json.loads(prompt.splitlines()[-1])
+        if prompt.startswith("Frozen consolidation"):
+            return {k:dict(action="PASS" if "Independent expansion" in prompt else "HOLD",
+                           reason="Fixture only.") for k in task["candidates"]}
         if prompt.startswith(("Independent retrospective","Reconcile the independent retrospective")):
             return dict(brief="Preserve the invariant.",
                         reviews={k:dict(finding="pair",placement="retained",reason="Same invariant.")
@@ -107,7 +110,7 @@ class Supervision(unittest.TestCase):
         return example.answer(role,task)
 
     def compile(self,folder,article,claims,refs):
-        render.article(article,claims,refs)
+        write(folder/"main.tex",str(render.article(article,claims,refs)))
         write(folder/"layout.json",dict(overfull=[]))
         write(folder/"citations.json",["test"])
         return []
