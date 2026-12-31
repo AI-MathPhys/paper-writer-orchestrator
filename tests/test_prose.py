@@ -13,7 +13,8 @@ class Prose(unittest.TestCase):
     def test_abstract_guidance_for_drafting_and_final_reading(self):
         guidance = prose.agents.abstract_guidance()
         for phrase in ("150 words","scientific topic","unresolved question","concrete implication",
-                       "one continuous argument","one step beyond the finding"):
+                       "one continuous argument","one step beyond the finding",
+                       "what is still unknown","For a tradeoff","details specific to one example"):
             self.assertIn(phrase,guidance)
         for role in ("abstract","writer","write","polish","layout-writer"):
             self.assertIn(guidance,prose.agents.manuscript_tone(role))
@@ -25,6 +26,8 @@ class Prose(unittest.TestCase):
                 prompt = call.call_args.args[3]
                 self.assertIn(guidance,prompt)
                 self.assertIn("forward-looking implication",prompt)
+                self.assertIn("state the gap from the opening alone",prompt)
+                self.assertIn("the example obscures the principle",prompt)
                 self.assertIn("request a concrete rewrite",prompt)
                 self.assertEqual(json.loads(prompt.splitlines()[-1])["word_count"],len(text.split()))
                 self.assertIn("Explain what remains unresolved",issues[0])

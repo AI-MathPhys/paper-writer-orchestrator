@@ -138,10 +138,13 @@ def review(root, output, tex, track, mode):
         instruction = READER + agents.manuscript_tone("section")
         if name == "abstract":
             instruction += agents.abstract_guidance()
-            instruction += ("\nIn the assessment, explain how the central finding resolves the opening "
-                            "difficulty and why it supports the forward-looking implication. If the "
-                            "paragraph lists results or the ending only restates one, use task to "
-                            "request a concrete rewrite of that passage.")
+            instruction += ("\nIn the assessment, state the gap from the opening alone, without "
+                            "borrowing it from the results or introduction. Explain which details "
+                            "are essential to the scope and how the finding supports the "
+                            "forward-looking implication. If the opening leaves the gap implicit, "
+                            "the example obscures the principle, the paragraph lists results or "
+                            "the ending only repeats one, use task to request a concrete rewrite "
+                            "that preserves the scientific qualifications.")
             data["word_count"] = len(block.split())
         if index >= first:
             instruction += agents.appendix_guidance()
