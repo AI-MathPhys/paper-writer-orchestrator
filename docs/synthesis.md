@@ -33,6 +33,29 @@ For findings outside these records, put a JSON object in PROJECT/synthesis-addit
 
 Exported records retain the full materials. Scope reviewers receive the normalized manuscript, full theory proposals, comparison qualifications and study evidence. These views omit redundant review transcripts and some protocol detail. Oversized inputs use provider-specific, verified reading pages. Every record receives a placement in the main article, supplement, a companion paper or an explicit exclusion. Exclusion preserves both the evidence and the scientific reason.
 
+## Scientific unification
+
+Live strategic ML synthesis automatically tests whether a proposed companion contribution belongs in the same paper. A project can also supply `unification.json` to select scientific anchors by stable inventory source name. For example
+
+```json
+{
+  "question": "When does reusing an independently chosen question preserve decision value?",
+  "groups": {
+    "purchase frontier": ["theory/k_answer_refit_frontier"],
+    "classification": ["theory/commitment_split"]
+  },
+  "diagnostic": true
+}
+```
+
+Use disjoint nonempty groups of source names. Without explicit groups the panel compares the main and companion findings. An optional early run with `pwo synthesis PROJECT --live --allow-agy --prepare-unification` uses the project file to begin investigating during reconciliation. It cannot approve a paper. A subsequent or concurrent normal live synthesis uses matching receipts and checks the latest evidence before writing.
+
+Four independent specialists look for a shared mechanism, a mathematical derivation, matched counterexamples and scientific grounds for separation. An empirical specialist designs a distinguishing test. A reader evaluates the proposed argument. Setting `diagnostic` to true authorizes the existing registered-table Python runner to test the mechanism when feasible, with a frozen prediction, a negative control, budget checks and an independent review. The default is design only. Reused data remain exploratory. Diagnostic evidence lives under `research/bridge-tests` to avoid triggering recursive strategy studies.
+
+After reconciliation Astra investigates the strongest connection and Opus audits the argument. The milestone panel then votes independently. Unification requires a majority, a passing audit and a proposal retaining evidence from each group. The first supporting ballot in panel order supplies the merged outline. A separate paper requires a majority with explicit scientific grounds and a completed investigation. Insufficient space never justifies separation. A new actionable question returns to research. A majority finding no actionable test, or two rounds without material progress, leaves drafting blocked. Pre-existing scientific blockers remain binding.
+
+Find the specialist proposals, diagnostic status, independent ballots and full argument under `research/synthesis/bridges`. The main synthesis report summarizes the decision and dissent. Changes to the project brief require another synthesis.
+
 ## Handoff
 
 PROJECT/research/synthesis/latest.json identifies the inventory by hash. Its first 20 characters name the folder under research/synthesis. The folder contains inventory.json, independent receipts under panel, the chair's receipt under reconciliation, review.json, report.md and a writing directory with full per-result orders. Resume reuses validated responses only for matching assignments. Changing the linked manuscript, research or verification records requires a fresh synthesis.

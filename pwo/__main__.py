@@ -99,6 +99,8 @@ def main():
     synthesis.add_argument("--export", type=Path, help="Export all scientific records to an empty folder")
     synthesis.add_argument("--live", action="store_true")
     synthesis.add_argument("--allow-agy", action="store_true")
+    synthesis.add_argument("--prepare-unification", action="store_true",
+                           help="Start the scientific bridge investigations while proof reconciliation runs")
     strategy = commands.add_parser("strategy", help="Review the scientific case for further exploration")
     parallel = commands.add_parser("parallel", help="Resolve proof disputes and test a selected theory in parallel")
     parallel.add_argument("project", type=Path)

@@ -118,6 +118,12 @@ class Parallel(TestCase):
         self.assertIsNone(summary["predicted_null"]["mean_gain"])
 
     def test_trial_freezes_predictions_before_any_score_and_reenters_review(self):
+        self._exercise_diagnostic(bridge=False)
+
+    def test_unification_diagnostic_is_verified_without_recursive_rediscovery(self):
+        self._exercise_diagnostic(bridge=True)
+
+    def _exercise_diagnostic(self, bridge):
         table = self.root/"study-data.json"
         write(table,[[split,g,i] for split in range(2) for g in (0,1) for i in range(4)])
         write(self.root/tr.py.CONFIG,dict(data_sha256=digest(table),brief="task",schema="group,x"))
@@ -149,8 +155,18 @@ class Parallel(TestCase):
         with patch.object(agents,"ask",side_effect=ask),patch.object(review_context,"build",return_value=science), \
                 patch.object(tr.py,"_prepare",side_effect=prepare),patch.object(tr.py.python_guest,"execute",side_effect=score), \
                 patch.object(tr.py.python_guest,"engine",return_value="offline"):
-            self.assertEqual(tr.run(self.root,self.result,self.bet)["phase"],"COMPLETE")
-            self.assertEqual(tr.run(self.root,self.result,self.bet)["phase"],"COMPLETE")
+            state=tr.run(self.root,self.result,self.bet,bridge=bridge)
+            self.assertEqual(state["phase"],"COMPLETE")
+            self.assertEqual(tr.run(self.root,self.result,self.bet,bridge=bridge),state)
+        if bridge:
+            from pwo import unification
+            measured=unification.verify_diagnostic(self.root,state)
+            self.assertEqual(measured["checks"]["contrast"]["predicted_gain"]["safeguards_failed"],1)
+            self.assertFalse(review_context._applications(self.root)[1])
+            write(next(self.root.rglob("predictions.json")),{})
+            with self.assertRaises(Stop):
+                unification.verify_diagnostic(self.root,state)
+            return
         [(key,item)]=review_context._applications(self.root)[1].items()
         self.assertEqual(item["contrast"]["predicted_gain"]["safeguards_failed"],1)
         strategy._branch(self.root/"research/branches",key)

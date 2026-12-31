@@ -176,15 +176,22 @@ def verify(table,item):
     return dict(scope=predictions["scope"],contrast=study["contrast"],diagnostic=freeze["design"]["diagnostic"])
 
 
-def run(root, result, bet, public=False):
+def run(root, result, bet, public=False, *, bridge=False):
     name = "validate_"+exploration._hash([bet["test"], result["charter"], public])[:16]
-    base = branches._local(root/"research/branches",name)
+    # A bridge diagnostic belongs to the synthesis that commissioned it. Avoid
+    # recursively inserting it into the strategy inventory being consolidated.
+    if bridge:
+        check(not public, "Bridge diagnostics use registered data only")
+        name = "b"+exploration._hash([bet, result["charter"]])[:16]
+    base = branches._local(root/("research/bridge-tests" if bridge else "research/branches"),name)
     base.mkdir(parents=True,exist_ok=True)
     if (base/".running").exists():
         return dict(phase="ACTIVE",theory=bet["direction"])
     state = base/"state.json"
     def stage(phase,reason="",source=None,**details):
         row = dict(phase=phase, reason=reason, source=source, theory=bet["direction"], **details)
+        if bridge:
+            row["study"] = name
         write(state,row)
         print(f"[validation] {name} {phase} · {reason[:140]}",flush=True)
         if verification._paused(root) and phase not in ("COMPLETE","INTERRUPTED","PAUSED"):

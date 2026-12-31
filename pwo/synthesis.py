@@ -237,6 +237,11 @@ def render(data, result):
     lines += ["- "+v for v in chair["blockers"]] or ["No additional blockers recorded by the chair."]
     if result.get("stop"):
         lines += ["",result["stop"]]
+    if "unification" in result:
+        bridge = result["unification"]
+        lines += ["", "## Scientific unification", "",bridge["decision"],"",bridge["question"],""]
+        for model, vote in bridge["waves"][-1]["votes"].items():
+            lines += [f"### {model} · {vote['decision']}", "",vote["reason"],"",vote["risk"],""]
     for wave, rows in enumerate(result.get("repairs",[]),1):
         lines += ["",f"## Resolution wave {wave}",""]
         for key, row in rows.items():
@@ -259,7 +264,7 @@ def render(data, result):
 
 def run(root, *, live=False, dest=None):
     from .research_archive import checkpoint
-    from . import resolution
+    from . import resolution, unification
     data = inventory(root, strategy.snapshot(root))
     folder = archive(root, data)
     if not live:
@@ -270,11 +275,15 @@ def run(root, *, live=False, dest=None):
     with research.exclusive(folder.parent):
         while True:
             extra = resolution.sources(root)
+            spec = unification.settings(root)
             result = resolution.seed(root, data) or assess(folder, data)
             if result["decision"]["blockers"]:
                 result = resolution.resolve(folder,data,result,extra)
+            if unification.needed(spec,result["decision"]):
+                print("[synthesis] testing a unified explanation before drafting",flush=True)
+                result = unification.review(root,data,result,spec)
             latest = inventory(root, strategy.snapshot(root))
-            if latest == data and extra == resolution.sources(root):
+            if latest == data and extra == resolution.sources(root) and spec==unification.settings(root):
                 break
             print("[synthesis] evidence advanced, refreshing affected work and panel",flush=True)
             data = latest
@@ -291,7 +300,8 @@ def run(root, *, live=False, dest=None):
                 write(folder/"writing"/(k+".json"), row)
                 orders[k] = exploration._hash(row)
         state = dict(inventory=result["inventory"], review=exploration._hash(result),
-                     status=result["status"], orders=orders, source_hash=exploration._hash(extra))
+                     status=result["status"], orders=orders, source_hash=exploration._hash(extra),
+                     unification_hash=exploration._hash(spec))
         write(folder.parent/"latest.json", state)
     checkpoint(root)
     return folder
@@ -300,10 +310,14 @@ def run(root, *, live=False, dest=None):
 def writing_plan(root):
     """Fail closed before starting a fresh draft. Reviews and prior cycle replay stay available."""
     link = root/"research/synthesis/latest.json"
+    check(not (link.parent/".running").exists(),"Scientific synthesis is still running")
     check(link.is_file(), "Run synthesis --live before drafting a strategic campaign")
     data = inventory(root, strategy.snapshot(root))
     state = read(link)
-    from . import resolution
+    from . import resolution, unification
+    spec = unification.settings(root)
+    check(state.get("unification_hash",exploration._hash({}))==exploration._hash(spec),
+          "Changed unification brief. Repeat synthesis before drafting")
     check(state.get("source_hash")==exploration._hash(resolution.sources(root)),
           "Changed reconciliation evidence. Repeat synthesis before drafting")
     check(state["inventory"]==exploration._hash(data), "Changed evidence. Repeat synthesis before drafting")
@@ -315,6 +329,16 @@ def writing_plan(root):
     validate(result["decision"], data["items"])
     check(not result["decision"]["blockers"] and result["status"]=="READY_FOR_DRAFT",
           "Resolve scientific blockers in "+str(folder/"report.md"))
+    bridge = result.get("unification")
+    if bridge or unification.needed(spec,result["decision"]):
+        check(bridge and bridge["decision"] in ("UNIFY","SPLIT")
+              and unification.verdict(bridge["waves"][-1])[0]==bridge["decision"],
+              "Run scientific unification before drafting")
+        if bridge["experiment"]["phase"]=="COMPLETE":
+            phase = {k:v for k,v in bridge["experiment"].items()
+                     if k not in ("summary","checks","study_record")}
+            check(bridge["experiment"]==unification.verify_diagnostic(root,phase),
+                  "Changed unification experiment")
     expected = {k for k,v in result["decision"]["placements"].items() if v[0] in ("MAIN","SUPPLEMENT")}
     check(set(state["orders"]) == expected, "Missing writing order")
     retained = {}
@@ -327,6 +351,8 @@ def writing_plan(root):
               and row["source"]==source["source"], "Changed writing order")
         retained[key] = card(source)
     return dict(inventory=result["inventory"], plan=result["decision"], instructions=GUIDE,
+                unification=(dict(decision=bridge["decision"],experiment=bridge["experiment"],
+                                  final_review=bridge["waves"][-1]) if bridge else None),
                 resolutions=[{k:row["proposal"] for k,row in wave.items()}
                              for wave in result.get("repairs",[])],
                 retained=retained,
@@ -334,6 +360,17 @@ def writing_plan(root):
 
 
 def command(args):
+    if getattr(args,"prepare_unification",False):
+        from . import unification
+        root = args.project.resolve()
+        spec = unification.settings(root)
+        check(spec and args.live, "Supply unification.json and --live to prepare before consolidation")
+        check(not agents.GEMINI_FULL or args.allow_agy, "Use --allow-agy for the experiment review")
+        for model in team.TRIO:
+            agents.auth(model)
+        folder,*_ = unification.warm(root,inventory(root,strategy.snapshot(root)),spec)
+        print("Preliminary investigations only. Synthesis decides the scope.",folder)
+        return 0
     if args.live:
         check(agents.GEMINI_PAUSED or args.allow_agy, "Use --allow-agy for the milestone panel")
         for model in team.MILESTONE_PANEL:
