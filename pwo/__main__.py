@@ -91,6 +91,11 @@ def main():
     toggles.add_argument("--resume-gemini", action="store_true", help="Restore unrestricted Gemini assignments")
     from . import branch_pool
     branch_pool.arguments(commands.add_parser("branches", help="Run or inspect parallel public-data studies"))
+    synthesis = commands.add_parser("synthesis", help="Inventory strategic research and review coverage before writing")
+    synthesis.add_argument("project", type=Path)
+    synthesis.add_argument("--export", type=Path, help="Export all scientific records to an empty folder")
+    synthesis.add_argument("--live", action="store_true")
+    synthesis.add_argument("--allow-agy", action="store_true")
     strategy = commands.add_parser("strategy", help="Review the scientific case for further exploration")
     parallel = commands.add_parser("parallel", help="Resolve proof disputes and test a selected theory in parallel")
     parallel.add_argument("project", type=Path)
@@ -287,6 +292,9 @@ def main():
         return 0
     if args.command == "branches":
         return branch_pool.command(args)
+    if args.command == "synthesis":
+        from .synthesis import command
+        return command(args)
     if args.command == "strategy":
         from .strategy import command
         return command(args)

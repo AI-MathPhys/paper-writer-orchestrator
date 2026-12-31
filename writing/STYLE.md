@@ -25,6 +25,8 @@ Spend the limited space in both sections on the reasoning and results that chang
 
 Write the supplement as a companion article. Start by giving an independent reader the question and the context needed to follow it. Define notation at first use. Explain why each subsection follows, which obstacle motivates a theorem and how its conclusion advances the argument. Carry that logic into the supporting experiments. Give each comparison a reason to be there and interpret the outcome. Move repeated values into tables. Cut tangents and break dense paragraphs into readable steps.
 
+The main page budget ends before references. Supplementary theory has no word target. Draft long arguments in dependency order across as many sections as needed. Preserve complete proofs and the assumptions separating different settings. Reconsider organization above 100 pages of theory, without automatically truncating the text.
+
 ## Production and review scope
 
 Keep all text, display data, figures, citations and supplementary material in main.tex alongside the NeurIPS style file. Cite numerically in order of first appearance. Put references before the supplement. Omit the checklist. The renderer places a code link on the first page and appends an AI use statement. Omit separate availability and reproducibility statements. Reviewers ignore these fields and author counts, affiliations and emails. Review the scientific methods, evidence, reproducibility, argument and writing in depth.

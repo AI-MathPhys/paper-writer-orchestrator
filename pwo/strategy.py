@@ -710,6 +710,8 @@ def _adopt(root):
 def _print_outcome(base):
     # The last panel report can still recommend exploration after a final study.
     progress = read(base/"progress.json") if (base/"progress.json").is_file() else {}
+    if progress.get("synthesis"):
+        print(progress["coverage"],progress["synthesis"],flush=True)
     if progress.get("phase") == "CONSOLIDATED":
         print(f"[strategy] CONSOLIDATED · scientific review {progress['review']}",flush=True)
         print(progress["handoff"],flush=True)

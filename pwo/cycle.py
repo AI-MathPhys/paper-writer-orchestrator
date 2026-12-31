@@ -201,6 +201,10 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 return consolidation.study(root, config, mode, screened, execute=experiments,
                                            limit=batch_size, retry=retry)
             check(active["verdict"] == "REASSESS", "Failed confirmation requires renewed exploration")
+        scope = None
+        if live and not (resume or review_only) and (root/"research/strategy/control.json").exists():
+            from . import synthesis
+            scope = synthesis.writing_plan(root)
         if live and not codex_only:
             agents.preflight(routes, allow_agy)
         elif live and not screened:
@@ -242,6 +246,9 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
         try:
             def ask(role, context=None):
                 print(f"[{root.name}/{cycle}] {role}", flush=True)
+                if scope and role in ("storyline","math","outline","writer") and context is not None:
+                    context["research_synthesis"] = (scope if role in ("math","writer") else
+                                                      {k:v for k,v in scope.items() if k!="retained"})
                 if role in ("engineer","storyline","math","outline","literature","writer") and context is not None:
                     if "prior_work" in config and "prior_work" in context:
                         context["previous_tasks"] = context["prior_work"]

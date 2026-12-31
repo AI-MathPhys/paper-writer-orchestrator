@@ -499,7 +499,8 @@ def ask(role, source, context, provider, retry=False, *, images=()):
                 print(f"[review] {provider} {role} · {delivery['mode']} · "
                       f"{delivery['input_bytes']} to {delivery['delivered_bytes']} bytes · "
                       f"{len(delivery['pages'])} prior readings",flush=True)
-        elif proof_task or (role in ("study-design", "research-panel", "experiment-plan") and context.get("breadth")):
+        elif proof_task or (role in ("math", "writer") and context.get("research_synthesis")) or (
+                role in ("study-design", "research-panel", "experiment-plan") and context.get("breadth")):
             write(work / "task.json", json.dumps(context, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
         elif context:
             write(work / "task.json", context)
@@ -518,7 +519,8 @@ def ask(role, source, context, provider, retry=False, *, images=()):
             _compact_chair(work, context)
             before = manifest(work)
             text_files = [p for p in before if not p.endswith((".png", ".pdf"))]
-        limit = PROOF_LIMIT if proof_task else review_packet.LIMIT if current_science else 240_000
+        has_proofs = role in ("math", "writer") and context.get("research_synthesis")
+        limit = PROOF_LIMIT if proof_task or has_proofs else review_packet.LIMIT if current_science else 240_000
         if proof_task:
             check(set(text_files) == {"task.json"}, "Unexpected proof attachments")
             size = (work/"task.json").stat().st_size

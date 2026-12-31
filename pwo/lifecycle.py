@@ -111,6 +111,13 @@ def close(root, decision, execute):
     _confirm(root,folder,dict(decision,close_exploration=True),original,None,execute)
 
 
+def _synthesize(root, decision):
+    from . import synthesis
+    s._progress(root, "SYNTHESIZING", decision=decision["id"])
+    directory = synthesis.run(root, live=True)
+    return dict(synthesis=str(directory/"report.md"), coverage=read(directory/"review.json")["status"])
+
+
 def _confirm(root, folder, decision, original, resolution, execute):
     closing = decision.get("close_exploration",False)
     path = folder/"screened.json"
@@ -153,13 +160,14 @@ def _confirm(root, folder, decision, original, resolution, execute):
             else:
                 automatic._frozen(receipt,dict(output=record,sha256=exploration._hash(record)))
     if closing and verdict in consolidation.COMPLETE:
+        coverage = _synthesize(root, decision)
         limitations = ["Recheck all provisional proofs and preserve negative results."]
         if verdict=="RETURN_TO_EXPLORATION":
             limitations.append("Primary claim unsupported or reopened by reviewers. Narrow it before drafting.")
         automatic._frozen(folder/"manuscript-handoff.json",
             dict(screened=screened,confirmation=record,outstanding=limitations,
                  sources=read(root/"import.json")["config"] if research._imported(root) else None))
-        s._progress(root,"CONSOLIDATED",decision=decision["id"],study=state["study"],
+        s._progress(root,"CONSOLIDATED",**coverage,decision=decision["id"],study=state["study"],
                     review=verdict,completed=state["completed"],total=state["total"],
                     handoff=str(folder/"manuscript-handoff.json"),limitations=limitations)
         return True
@@ -168,10 +176,14 @@ def _confirm(root, folder, decision, original, resolution, execute):
     if verdict == "RETURN_TO_EXPLORATION":
         return False  # The new hearing sees all adverse comparisons and reviewer tasks.
     if verdict == "REASSESS":
+        coverage = _synthesize(root, decision)
+        if coverage["coverage"] != "READY_FOR_DRAFT":
+            s._progress(root,"NEEDS_RECONCILIATION",decision=decision["id"],**coverage)
+            return True
         if research._imported(root):
             write(folder/"manuscript-handoff.json",dict(screened=screened,confirmation=record,
                   sources=read(root/"import.json")["config"], outstanding="Recheck all provisional proofs before use."))
-            s._progress(root,"READY_FOR_MANUSCRIPT",decision=decision["id"],study=state["study"])
+            s._progress(root,"READY_FOR_MANUSCRIPT",**coverage,decision=decision["id"],study=state["study"])
         else:
             from . import cycle
             outcome = cycle.run(root,live=True,allow_agy=True)

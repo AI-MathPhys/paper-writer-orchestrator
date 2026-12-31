@@ -93,12 +93,15 @@ class Lifecycle(TestCase):
                       question="question",thesis="claim",summary={"issues":["null"]},tasks=["fix"],result_hash="pin")
         cfg=dict(brief="study",metrics={},consolidation=dict(protocol=read(consolidation.EXAMPLE/"protocol.json")))
         write(self.root/"project.json",cfg)
-        with patch.object(s,"snapshot",return_value=self.input),patch.object(s,"assess",side_effect=AssertionError), \
+        with patch.object(lifecycle, "_synthesize", return_value={"coverage":"NEEDS_RECONCILIATION"}) as panel, \
+                patch.object(s,"snapshot",return_value=self.input),patch.object(s,"assess",side_effect=AssertionError), \
                 patch.object(s.research,"lock",s.research.exclusive),patch.object(consolidation,"feedback"), \
                 patch.object(consolidation,"study",return_value=failed) as study:
             s._review(self.root,False,True,experiments=True,close=True)
             s._review(self.root,False,True,experiments=True)
             self.assertEqual(read(self.root/s.BASE/"progress.json")["phase"],"CONSOLIDATED")
+            panel.assert_called()
+            self.assertEqual(read(self.root/s.BASE/"progress.json")["coverage"], "NEEDS_RECONCILIATION")
             hand=read(self.root/s.BASE/"close-s1/manuscript-handoff.json")
             self.assertEqual(hand["confirmation"]["outcome"],"RETURN_TO_EXPLORATION")
             other=dict(self.decision,id="s2",close_exploration=True)

@@ -389,6 +389,8 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None, p
     tex += [r"\clearpage", r"\appendix"]
     for i, block in enumerate(draft["appendix"], 1):
         section(block, f"appendix {i}")
+        if i == 2:
+            tex.append(lengths.marker("theory-end"))
     extra = [item for item in all_items if not item["finding"]]
     if extra:
         layout = visuals[0].get("layout", {}) if visuals else {}
@@ -454,7 +456,10 @@ def compile_pdf(paper):
         errors.append(length_edit(pages))
     markers = lengths.pages(log)
     end = markers.pop("supp-end", None)
+    first, last = markers.get("appendix-2"), markers.get("theory-end")
+    theory_pages = last-first+1 if first and last else None
     write(paper / "layout.json", {"main_pages": pages, "main_min": MIN_PAGES, "main_limit": MAX_PAGES,
+                                  "theory_pages": theory_pages, "review_theory_scope": (theory_pages or 0)>100,
                                   "displays": displays.pages(log),
                                   "oversized": displays.oversized(log),
                                   "section_pages": {k:v for k,v in markers.items() if k in (*lengths.ML_KEYS,"outlook")},
