@@ -133,14 +133,21 @@ def prepare(root, data, spec, decision=None):
 
 
 def diagnostic(root, data, spec, proposal):
-    from . import python_research, translation
+    from . import python_research, translation, verification
     if not spec.get("diagnostic"):
         return dict(phase="DESIGN_ONLY")
     if not (root/python_research.CONFIG).is_file():
         return dict(phase="INFEASIBLE",reason="No registered experiment table")
     bet = dict(direction="unification",domain="bridge",table=digest(root/"study-data.json"),
                **{k:proposal[k] for k in ("test","rival","falsifier","why")})
-    state = translation.run(root,data,bet,bridge=True)
+    deadline = time.monotonic()+14400
+    while True:
+        state = translation.run(root,data,bet,bridge=True)
+        if state["phase"]!="ACTIVE":
+            break
+        check(not verification._paused(root) and time.monotonic()<deadline,
+              "Bridge diagnostic still active or paused. Resume synthesis after completion")
+        time.sleep(10)
     check(state["phase"] in ("COMPLETE","INFEASIBLE"), "Unfinished unification experiment")
     if state["phase"]=="INFEASIBLE":
         return state

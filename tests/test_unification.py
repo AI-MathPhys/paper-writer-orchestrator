@@ -114,3 +114,26 @@ class Unification(TestCase):
             write(self.root/"study-data.json",{})
             u.diagnostic(self.root,data,spec,job)
             self.assertEqual({"bridge":True},invoke.call_args.kwargs)
+            invoke.side_effect=[dict(phase="ACTIVE"),dict(phase="INFEASIBLE",reason="missing feature")]
+            with patch.object(u.time,"sleep") as wait:
+                result=u.diagnostic(self.root,data,spec,job)
+                wait.assert_called_once_with(10)
+                self.assertEqual("missing feature",result["reason"])
+
+    def test_long_review_keeps_theorems_and_diagnostic_in_full(self):
+        docs={"F001":"λ"*300000,"F002":"anchored calculation","diagnostic":"control failures"}
+        packet=dict(evidence=docs,groups={"one":["F002"],"two":["F001"]})
+        def send(model,prompt):
+            if "Required page_id " in prompt:
+                receipt=prompt.split("Required page_id ")[-1].split(".")[0]
+                keys=prompt.split("Required notes keys ")[-1].split(", ")
+                return dict(page_id=receipt,notes={k:"note" for k in keys})
+            self.assertIn("anchored calculation",prompt)
+            self.assertIn("control failures",prompt)
+            self.assertIn("note",prompt)
+            self.assertLessEqual(len(prompt.encode()),syn.review_packet.LIMIT)
+            return {"read":True}
+        with patch.object(syn,"_send",side_effect=send):
+            row=u.resolution._call(self.root/"synthesis/decision.json","astra",u.VOTE,packet,
+                                   lambda value:self.assertTrue(value["read"]))
+            self.assertTrue(row["read"])

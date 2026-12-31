@@ -59,15 +59,29 @@ def _call(file, provider, role, payload, validate):
     if len(prompt.encode()) > review_packet.LIMIT:
         # Keep the obligations and votes together. Offload supporting material in
         # chunks, so a long single proof never gets represented by just one line.
-        docs = payload["evidence"]
+        docs = dict(payload["evidence"])
         notes = {}
+        # Keep the actual bridge arguments and referenced theorems in front of
+        # the panel. Only supporting evidence needs separate reading pages.
+        if "groups" in payload:
+            anchors = [k for group in payload["groups"].values() for k in group]
+            priority = ["diagnostic", *anchors, "specialists"]
+            priority.extend(k for k in reversed(docs) if k.startswith("repair_"))
+            budget = (review_packet.LIMIT-len(encode(dict(payload,evidence={})).encode()))//2
+            for key in priority:
+                if key in docs:
+                    size = len(encode(docs[key]).encode())
+                    if size<=budget:
+                        notes[key] = docs.pop(key)
+                        budget -= size
         pieces = (piece for k,v in docs.items() for piece in review_packet._pieces(k,v,18000))
         for page in review_packet.pages(pieces, 270000):
             _, replies = review_packet.read_page(cache/"pages", dict(model=model, task=role),
                                                  page, lambda text: _send(provider, text))
             for key, value in replies.items():
                 notes[page[key]["source"]] = value
-        prompt = RULES+"\n"+encode(dict(payload, evidence=notes, evidence_mode="page notes"))+"\n"+role
+        mode = "Full priority records plus supporting page notes" if "groups" in payload else "page notes"
+        prompt = RULES+"\n"+encode(dict(payload, evidence=notes, evidence_mode=mode))+"\n"+role
         if len(prompt.encode()) > review_packet.LIMIT and "obligations" in payload:
             # Very long proofs also have focused, full-length reviews on disk.
             brief = {k:dict(v, proposal={name:field for name,field in v["proposal"].items()
