@@ -172,7 +172,7 @@ def _live(config, root, snap, resume, story_only, codex_only, allow_agy):
     write(profile, dict(mode=mode, routes=routes))
     if not (root/"effective-policy.json").is_file():
         from . import policies
-        policies.freeze(root, {}, mode, routes)
+        policies.freeze(root, {"ml_article":read(config).get("ml_article",{})}, mode, routes)
     review(config, root, snap, resume, story_only, routes, mode)
 
 

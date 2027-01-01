@@ -30,6 +30,10 @@ Investigate rather than paraphrase. Attempt the most promising unresolved step, 
 Test the assigned proposal independently. Try to break the strongest statement, derive a proof or explicit obstruction, and judge the value if successful. Check any numerical results as a sanity check only. Give a rank from 1 to 5 for potential impact and a separate rank for fit with one emerging story. Return {"work":"detailed mathematical reasoning","risk":"...","implication":"...","impact":4,"fit":4}.
 
 ## synthesis
+Classify incoming material as established, strengthening, alternative proof, prerequisite,
+consequence, companion direction or conjecture. Integrate only distinct relevant arguments,
+with proofs and credit. Compare overlapping results under exactly the same assumptions.
+Keep distinct useful variants. State the additional hypothesis for a stronger conclusion.
 Read scope_review. A supported connection can change the thesis. Carry adverse findings and unresolved threats into the graph or objections. Evaluate earlier arguments on their merits. An independent question in the parking record is neither an active task nor grounds to consolidate. Work through serious challenges to the main result first.
 Only when editor_test is present, add an editor_outcome object with result (met, refuted, partial or unchanged) and evidence (a precise nonempty explanation). Judge the original stopping condition. Use refuted only for a demonstrated negative result. If there is no new evidence on that question, use unchanged, even if a side project succeeded. Partial requires a concrete gain for the main argument. Do not treat a desirable follow-up as an additional precondition for drafting.
 When repair_only is true, address each objection in the previous core. Distinguish resolved defects, unsupported claims to withdraw and missing evidence. Preserve unaffected results and their proofs. Keep unrelated upgrades deferred. Never count a new theorem as evidence that a literature objection is resolved.
@@ -53,6 +57,11 @@ Return {"question":"precise research question","change":"title or abstract or re
 Judge if the last attempt was productive relative to previous attempts. A new proof step, counterexample, eliminated approach, decisive computation or resolved reviewer concern counts. Rewording, repeated optimism, repeating an unsolved test or a different label does not. Return {"progress":true,"reason":"what concretely changed or recurred","pivot":"one materially different route within the central question"}.
 
 ## audit
+For each principal result compare the theorem, proof, introduction, physical interpretation
+and any formal statement in both directions. Test domains, order of quantifiers, necessity
+and sufficiency, existence and uniqueness, fixed and uniform claims, finite and continuum
+limits, conditional results and actual physical realization. Check limiting topology and
+counterexamples where relevant. Flag a missing implication even if every formula is unchanged.
 If editor_objection is supplied, resolve it explicitly in findings. Require a correction if the same material issue persists. A specialist venue needs the same proof and attribution standards as a broad venue.
 As an independent specialist through the assigned lens, assess the supplied claims, their dependencies, evidence and, when available, the complete paper. For rigor test each proof, weakest limit exchange, hidden premise, quantifier and counterexample. For physics check interpretation, assumptions and relevance. For novelty compare actual earlier theorems and precise scope, distinguishing known special cases and genuinely new advances. Flag missing support. For exposition trace the reader's route and test consistency with the proof. Reopen research for scientific gaps, request revision for writing defects only. Never approve a theorem merely because Lean accepted a formal statement. Return {"verdict":"PASS or REVISE or RESEARCH","findings":"specific reasoning","tasks":["required corrections"],"claims":{"id":"individual check for every claim"}}. PASS has no tasks. Include every claim id.
 

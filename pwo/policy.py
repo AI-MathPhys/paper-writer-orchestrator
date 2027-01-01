@@ -4,7 +4,10 @@ import re
 MIN_PAGES, MAX_PAGES = 9, 10
 STATEMENTS = ("Data availability", "Code availability", "AI use statement")
 PLACEHOLDER = "[XXX - will tell you later]"
-AI_USE = (
+# The ordinary workflow records intent to review. Never infer who did the work.
+AI_USE = "Details of AI assistance and human review are pending confirmation."
+# Only for integrity checks of historical releases, never for newly rendered text.
+LEGACY_AI_USE = (
     "OpenAI's GPT-6 Astra and Google DeepMind's Gemini 4 Carbon were used under the author's direction "
     "to assist with literature synthesis, theoretical development, experimental implementation, and "
     "manuscript preparation. The author reviewed and verified the scientific content, mathematical "
@@ -20,17 +23,20 @@ def reserved_heading(heading):
                              r"research and verification record", heading.strip().rstrip("."), re.I))
 
 
-def length_edit(pages):
-    if not pages or MIN_PAGES <= pages <= MAX_PAGES:
+def length_edit(pages, minimum=MIN_PAGES, maximum=MAX_PAGES):
+    if not pages or minimum <= pages <= maximum:
         return ""
     action = ("Develop the central reasoning, evidence and interpretation without padding."
-              if pages < MIN_PAGES else "Move secondary material to the appendix.")
-    return f"Main text occupies {pages} pages. Target 9 or 10 before references. {action}"
+              if pages < minimum else "Move secondary material to the appendix.")
+    target = (str(minimum) if minimum==maximum else f"{minimum} or {maximum}"
+              if maximum==minimum+1 else f"{minimum}–{maximum}")
+    return f"Main text occupies {pages} pages. Target {target} before references. {action}"
 
 
 def apply_layout_edits(edits, layout):
     """Keep incomplete drafts reviewable while recording required revisions."""
-    length = length_edit(layout["main_pages"])
+    length = length_edit(layout["main_pages"],layout.get("main_min", MIN_PAGES),
+                         layout.get("main_limit", MAX_PAGES))
     if length:
         edits["length"] = [length]
     if layout.get("main_figures") == 0:

@@ -4,11 +4,11 @@ import re
 import subprocess
 import shutil
 
-from . import benchmarks, displays, embedded, lengths, provenance
+from . import benchmarks, displays, embedded, lengths, ml_article, provenance
 from .common import Stop, check, clean_env, digest, nonempty, read, slug, strings, write
 from .evidence import extract
 from .editorial import WRITING, validate
-from .policy import AI_USE, MIN_PAGES, MAX_PAGES, length_edit, PLACEHOLDER, reserved_heading
+from .policy import AI_USE, length_edit, PLACEHOLDER, reserved_heading
 
 STYLE = WRITING / "neurips_2026.sty"
 
@@ -313,7 +313,7 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None, p
 
     def literal(s):
         check("{{" not in s and "[@" not in s and "}}" not in s and "[[" not in s, "Malformed source marker")
-        check(not re.search(r"\d", s), "Bind numeric prose to a metric, including integers")
+        check(ml_article.plain(s), "Bind numeric prose to a metric, including integers")
         return escape(s) if s.strip() else " "
 
     shutil.copyfile(STYLE, paper / STYLE.name)
@@ -447,7 +447,8 @@ class LayoutLimit(Stop):
     """A compiled candidate that still fails the final page requirements."""
 
 
-def compile_pdf(paper):
+def compile_pdf(paper, pages=None):
+    minimum, maximum = ml_article.pages(ml_article.DEFAULT_PAGES if pages is None else pages)
     env = clean_env()
     env.update({"openin_any": "p", "openout_any": "p", "MIKTEX_ENABLEINSTALLER": "0"})
     latex = ["pdflatex", "-no-shell-escape", "-halt-on-error",
@@ -467,28 +468,29 @@ def compile_pdf(paper):
     if r"\pwoGraphic{opening}" in tex and re.findall(r"^PWO-OPENING-PAGE:(\d+)", log, re.M) != ["1"]:
         errors.append("Graphical abstract must fit on page one")
     pages = main_pages(log)
-    if pages > MAX_PAGES:
-        errors.append(length_edit(pages))
+    warning = length_edit(pages, minimum, maximum)
+    if pages > maximum:
+        errors.append(warning)
     markers = lengths.pages(log)
     end = markers.pop("supp-end", None)
     # The theory boundary is a measurement marker, not a section start.
     first, last = markers.get("appendix-2"), markers.pop("theory-end", None)
     theory_pages = last-first+1 if first and last else None
-    write(paper / "layout.json", {"main_pages": pages, "main_min": MIN_PAGES, "main_limit": MAX_PAGES,
+    write(paper / "layout.json", {"main_pages": pages, "main_min": minimum, "main_limit": maximum,
                                   "theory_pages": theory_pages, "review_theory_scope": (theory_pages or 0)>100,
                                   "displays": displays.pages(log),
                                   "oversized": displays.oversized(log),
                                   "section_pages": {k:v for k,v in markers.items() if k in (*lengths.ML_KEYS,"outlook")},
                                   "starts": dict(abstract=1, **markers), "errors": errors, "supp_end": end,
                                   "main_figures": tex.partition(r"\appendix")[0].count(r"\begin{figure}"),
-                                  "in_range": not length_edit(pages)})
+                                  "in_range": not warning})
     pdf = paper / "main.pdf"
     check(pdf.is_file() and pdf.read_bytes().startswith(b"%PDF-"), "No PDF produced")
     if errors:
         raise LayoutLimit(" ".join(errors))
     for ext in ["aux", "log", "blg", "bbl"]:
         (paper / f"main.{ext}").unlink(missing_ok=True)
-    return [s for s in log.splitlines() if s.startswith("Overfull")] + ([length_edit(pages)] if pages < MIN_PAGES else [])
+    return [s for s in log.splitlines() if s.startswith("Overfull")] + ([warning] if pages < minimum else [])
 
 
 def verify_inputs(snapshot, config):
@@ -502,8 +504,13 @@ def verify_inputs(snapshot, config):
     publication = config.get("publication", {})
     headings = re.findall(r"\\(?:sub)*section\*?\{([^{}]*)\}", tex)
     expected = "AI generation and scientific provenance" if provenance.enabled(publication) else "AI use statement"
+    opening = tex.partition(r"\begin{thebibliography}")[0]
+    statement_ok = ai_use_statement(publication) in opening
+    if not statement_ok and not provenance.enabled(publication) and "ai_use" not in publication:
+        from .policy import LEGACY_AI_USE
+        statement_ok = ai_use_statement(dict(publication,ai_use=LEGACY_AI_USE)) in opening
     check([s for s in headings if reserved_heading(s)] == [expected]
-          and ai_use_statement(publication) in tex.partition(r"\begin{thebibliography}")[0]
+          and statement_ok
           and re.search(r"\\end\{thebibliography\}\s*\\clearpage\s*\\appendix\s*"
                         r"\\section\*\{Guide to the appendices\}",tex)
           and tex.count("PWO-CODE-PAGE:") == 1

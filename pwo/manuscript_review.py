@@ -242,6 +242,19 @@ def gate(root, output, handoff, track, mode, scope=None, *, references=None):
     if tasks:
         result["tasks"].extend(tasks)
         result["status"] = "REVISE"
+    from . import revision_science
+    history = revision_science.snapshot(root,output,tex,track)
+    # Keep scientific and local editorial blockers ahead of a new whole-paper
+    # reading. Never show the blind reader the writing plan or previous verdicts.
+    if references is not None and not result["tasks"]:
+        from . import skim
+        record = read(output/"scientific-inventory.json")
+        intent = dict(sections=record.get("notes",{}),findings=result.get("candidates",{}),
+                      revision_impact=history.get("impact",{}))
+        corrections = skim.audit(root,output,tex,track,mode,intent)
+        if corrections:
+            result["tasks"].extend(corrections)
+            result["status"] = "REVISE"
     check(path.read_bytes()==tex.encode(), "Manuscript changed during review")
     write(output/"coverage.json",result)
     return result["tasks"]

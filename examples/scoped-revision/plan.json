@@ -1,0 +1,14 @@
+{
+  "track": "mathematical-physics",
+  "mode": "targeted",
+  "sections": ["@supplement"],
+  "locked": ["abstract", "introduction"],
+  "request": "Connect the example to the missing direction.",
+  "changes": [
+    {
+      "section": "supplement/example",
+      "before": "The example shows the ambiguity.",
+      "after": "The ambiguity arises when motion in opposite directions produces the same reading."
+    }
+  ]
+}

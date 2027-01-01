@@ -1,14 +1,16 @@
 """Focused reviews for extracted manuscript text, including incomplete and non-TeX drafts."""
 import re
 
-from . import agents, editorial, embedded, formal, narrative, policy, team
-from .common import Stop, check, nonempty, write
+from . import agents, editorial, embedded, formal, ml_article, narrative, policy, team
+from .common import Stop, check, nonempty, read, write
 
 KINDS = {
     "abstract": "Abstract", "summary": "Abstract",
     "introduction": "Introduction", "background": "Introduction", "motivation": "Introduction",
     "method": "Methods", "methods": "Methods", "methodology": "Methods", "theory": "Methods",
     "approach": "Methods", "model": "Methods", "framework": "Methods",
+    "benchmark design": "Methods", "benchmark": "Methods", "evaluation protocol": "Methods",
+    "learning objective": "Methods", "scientific framework": "Methods",
     "results": "Experiments", "experiments": "Experiments", "evaluation": "Experiments",
     "experimental results": "Experiments", "empirical evaluation": "Experiments",
     "discussion": "Discussion", "outlook": "Outlook", "future work": "Outlook", "conclusion": "Discussion",
@@ -63,6 +65,12 @@ def sections(text):
             if re.sub(r"\\(?:label\{[^{}]*\}|clearpage|newpage|end\{document\})", "", prose).strip():
                 result.append(dict(kind=kind, title=heading, body=prose.strip()))
 
+    # A named method may be the only top-level heading between Introduction and Results.
+    # Keep the source title and do not turn nested introduction headings into methods.
+    headings = re.findall(r"(?m)^## (.+)$", text)
+    named = next((h for a,h,b in zip(headings,headings[1:],headings[2:])
+                  if a.casefold()=="introduction" and b.casefold() in ("experiments","results","evaluation")
+                  and ml_article.framework(h)), None)
     for line in text.splitlines():
         clean = re.sub(r"\s+", " ", line.strip().strip("*"))
         match = HEAD.fullmatch(clean)
@@ -76,6 +84,9 @@ def sections(text):
             kind = KINDS[match[1].lower()]
             appendix |= kind == "Supplement"
             title, lines = match[1], [match[2] or ""]
+        elif named and kind=="Introduction" and clean=="## "+named:
+            save()
+            kind,title,lines = "Methods", named, []
         elif appendix and (clean.startswith("## ") or re.match(r"^[A-Z][.)]?\s+(?:Proof|Extended|Supplementary)\b", clean)):
             save()
             title, lines = clean.lstrip("# "), []
@@ -130,6 +141,8 @@ def polish(content, response):
               "Keep administrative statements unchanged")
         check(content.count(before) == 1 and protected.findall(before) == protected.findall(after),
               "Ambiguous source or changed numbers, formulas or citations")
+        from .revision_science import assert_preserved
+        assert_preserved(before,after)
         start = content.index(before)
         edits.append((start, start + len(before), after))
     end = len(content)
@@ -168,7 +181,10 @@ def review(root, output, row, packet, mode):
                                                      figure_caption=""))
         alignment = narrative.compare(output, mode, routes)
 
-    rules, items = editorial.guide(), {}
+    method_title = next((p["title"] for p in parts if p["kind"]=="Methods"),"")
+    cfg = read(root/"project.json") if (root/"project.json").exists() else {}
+    article = ml_article.profile(cfg,imported=method_title if ml_article.framework(method_title) else "")
+    rules, items = editorial.guide(article), {}
     for key, part in named.items():
         task = dict(target=key, title=part["title"], kind=part["kind"], content=excerpt(part["body"], 24000),
                     story={k: story[k] for k in ("question", "contribution")}, scope=scope,
@@ -204,7 +220,7 @@ def review(root, output, row, packet, mode):
     if alignment:
         performed.append("blind opening and alignment")
     if row["route"] == "FINALIZE":
-        length = policy.length_edit(artifact["layout"].get("main_pages"))
+        length = policy.length_edit(artifact["layout"].get("main_pages"),*article["main_pages"])
         if length:
             row["guards"].append(length)
         if path.suffix == ".tex":

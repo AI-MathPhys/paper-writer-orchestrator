@@ -14,7 +14,7 @@ from .formal import fingerprint
 VERSION = 1
 REPORTS = ("report.md", "report.tex", "referees.json", "overview.md")
 AUDITS = ("coverage.json", "scientific-inventory.json", "literature-audit.json",
-          "literature-framing.json", "prose-review.json")
+          "literature-framing.json", "prose-review.json", "skim-review.json", "revision-index.json")
 GRAPHIC = re.compile(r"\\includegraphics\*?\s*(?:\[[^]]*\]\s*)?\{([^{}]+)\}")
 TEXT = {".md", ".txt", ".tex", ".csv", ".json", ".jsonl", ".lean", ".tsv"}
 
@@ -43,32 +43,48 @@ def locate(source):
     return path.resolve()
 
 
-def _assets(source, tex):
+def _assets(source, tex, *, include_pdf=True):
     """Bind referenced local files. Never follow a manuscript path outside the article."""
     files = {source.name:source}
     pdf = source.with_suffix(".pdf")
-    if pdf.exists():
+    if include_pdf and pdf.exists():
         files[pdf.name] = pdf
     active = re.sub(r"(?m)(?<!\\)%.*$", "", tex)
+
+    def local(name):
+        check(re.fullmatch(r"[\w./ -]+", name) and not name.startswith("/") and
+              all(p and not p.startswith(".") and not p.endswith((" ", ".")) for p in name.split("/")),
+              "Use local static filenames")
+        path = source.parent/name
+        check(path.resolve()==path and _regular(path), "Use unlinked local files")
+        return path
+
     inputs = re.findall(r"\\(?:input|include|subfile)\s*\{([^}]*)\}", active)
     check(all(name == "structure.tex" for name in inputs), "Use one manuscript file, flatten external chapters")
     if inputs:
-        files["structure.tex"] = source.parent/"structure.tex"
-    for packages in re.findall(r"\\usepackage(?:\[[^\]]*\])?\{([^}]+)\}",active):
-        for name in packages.split(","):
-            name = name.strip()
-            if re.fullmatch(r"[\w.-]+",name) and (source.parent/(name+".sty")).exists():
-                files[name+".sty"] = source.parent/(name+".sty")
+        structure = files["structure.tex"] = local("structure.tex")
+        check(structure.is_file() and structure!=source, "Missing or recursive structure.tex")
+        active += "\n" + re.sub(r"(?m)(?<!\\)%.*$", "", structure.read_text(encoding="utf8"))
+    for command, suffix in (("documentclass",".cls"), ("usepackage",".sty"), ("RequirePackage",".sty"),
+                            ("bibliographystyle",".bst"), ("bibliography",".bib"), ("addbibresource",".bib")):
+        for names in re.findall(r"\\" + command + r"\s*(?:\[[^\]]*\]\s*)?\{([^}]+)\}",active):
+            for name in names.split(","):
+                name = name.strip()
+                filename = name if name.endswith(suffix) else name+suffix
+                asset = local(filename)
+                # System styles and classes need no local file. Data sources always do.
+                if suffix==".bib" or asset.is_file():
+                    files[filename] = asset
     graphics = GRAPHIC.findall(active)
     check(len(graphics)==len(re.findall(r"\\includegraphics\b",active)),
           "Use explicit local filenames for all external figures")
     for name in graphics:
-        check(re.fullmatch(r"[\w./ -]+", name) and not name.startswith("/") and
-              all(p and not p.startswith(".") for p in name.split("/")), "Use local static figures")
+        local(name)
         options = [""] if Path(name).suffix else [".pdf",".png",".jpg",".jpeg"]
         match = [name+ext for ext in options if (source.parent/(name+ext)).is_file()]
         check(len(match)==1 and Path(match[0]).suffix.lower() in {".pdf",".png",".jpg",".jpeg"},
               "Missing, unsupported or ambiguous figure "+name)
+        check(match[0].casefold()!=pdf.name.casefold(), "A manuscript cannot use its output PDF as a figure")
         files[match[0]] = source.parent/match[0]
     for name,path in files.items():
         check(path.is_file() and path.resolve().is_relative_to(source.parent)
@@ -321,6 +337,16 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--live",action="store_true",help="Send scientific text to three signed-in providers")
     mode.add_argument("--verify",action="store_true",help="Check existing release without any model calls")
+    mode.add_argument("--finalize",action="store_true",help="Prepare a local package and check the final manuscript")
+    parser.add_argument("--trust-source",action="store_true",
+                        help="Compile only if you trust the manuscript and all its dependencies")
+    parser.add_argument("--engine",choices=("pdflatex","lualatex","xelatex"))
+    parser.add_argument("--venue-rules",type=Path,help="Dated, article-specific constraints in JSON")
+    parser.add_argument("--revision-record",type=Path,help="Source-bound preservation assessment")
+    parser.add_argument("--scientific-record",type=Path,help="Source-bound scientific evidence assessment")
+    parser.add_argument("--visual-review",type=Path,help="Local layout-review.json or page assessment")
+    parser.add_argument("--page-locks",type=Path,help="Approved page hashes to preserve, including during live review")
+    parser.add_argument("--visual-live",action="store_true",help="Send rendered pages to signed-in Codex for inspection")
     parser.add_argument("--title")
     parser.add_argument("--version")
     parser.add_argument("--target-journal")
@@ -330,6 +356,23 @@ def main(argv=None):
     parser.add_argument("--decision",type=Path,help="Bind the matching supervisor decision locally")
     parser.add_argument("--bundle",action="store_true",help="Copy manuscript and local article assets into the report folder")
     args = parser.parse_args(argv)
+    handoff = args.finalize or args.verify and (args.output/"finalization.json").is_file()
+    if not args.finalize:
+        check(not any((args.trust_source,args.engine,args.venue_rules,args.revision_record,args.scientific_record,
+                       args.visual_review,args.visual_live,args.page_locks)),"These build options require --finalize")
+    if handoff:
+        from . import finalization
+        check(not any((args.title,args.version,args.target_journal,args.allow_partial,args.bundle,args.decision,
+                       args.include,args.evidence)), "Referee options do not apply to local finalization")
+        if args.finalize:
+            record = finalization.finalize(args.manuscript,args.output,trusted=args.trust_source,
+                      engine=args.engine or "pdflatex", venue=args.venue_rules, revision=args.revision_record,
+                      visual=args.visual_review, visual_live=args.visual_live, scientific=args.scientific_record,
+                      page_locks=args.page_locks)
+        else:
+            record = finalization.verify(args.manuscript,args.output)
+        print(json.dumps(dict(status=record["status"],checks=record["checks"]),indent=2))
+        return 1 if args.finalize and record["status"]=="FAIL" else 0
     opts = dict(allow_partial=args.allow_partial,evidence=args.evidence,include=args.include,decision=args.decision)
     if args.live:
         record = build(args.manuscript,args.output,title=args.title,version=args.version,
@@ -344,6 +387,6 @@ def main(argv=None):
 
 if __name__=="__main__":
     try:
-        main()
+        raise SystemExit(main())
     except Stop as exc:
         raise SystemExit(str(exc)) from None

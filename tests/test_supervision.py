@@ -14,7 +14,8 @@ class Supervision(unittest.TestCase):
     def setUp(self):
         # This fixture scripts the research supervisor. Its synthetic citation has
         # no public edition. Exercise real release checks in their own tests.
-        for module in ("publications.audit", "framing.gate", "prose.review", "scientific_inventory.audit"):
+        # Keep the on-disk scientific inventory available to downstream reviews.
+        for module in ("publications.audit", "framing.gate", "prose.review", "scientific_inventory._review", "skim.audit"):
             self.enterContext(patch("pwo."+module, return_value=[]))
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

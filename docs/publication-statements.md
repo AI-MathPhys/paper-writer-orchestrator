@@ -123,4 +123,4 @@ Only set `publication.lean_verified` to `true` when **all** mathematical results
 
 ### Author-reviewed AI use in every track
 
-The default text is the author's [shared declaration](../pwo/policy.py). It names GPT-6 Astra and Gemini 4 Carbon and describes the author's verification and responsibility. This is template text, including in offline examples. Check the models, tasks, author count and verification against the actual work before submission. Set `publication.ai_use` to the complete corrected paragraph in plain text when they differ. The renderer supplies the unnumbered heading.
+Selecting `human-reviewed` expresses the intent to review a paper. The [default declaration](../pwo/policy.py) leaves details pending until the author supplies the factual paragraph in `publication.ai_use`. Check model identities, contributions and review status against the work done for this version. The renderer supplies the unnumbered heading. Finalization flags an outstanding declaration separately from the scientific assessment.

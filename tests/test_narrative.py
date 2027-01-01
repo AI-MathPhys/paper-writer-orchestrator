@@ -306,7 +306,7 @@ Path(sys.argv[2]).write_text(json.dumps(dict(metrics=dict(gain=2), details=dict(
 
     def test_normal_cycle_uses_story_and_feeds_back_reader_mismatch(self):
         # No public-source requests or unrelated release calls in the reader simulation.
-        for module in ("publications.audit", "framing.gate", "prose.review", "scientific_inventory.audit"):
+        for module in ("publications.audit", "framing.gate", "prose.review", "scientific_inventory._review", "skim.audit"):
             self.enterContext(patch("pwo."+module, return_value=[]))
         project = self.root / "isolated"
         initialize(project)

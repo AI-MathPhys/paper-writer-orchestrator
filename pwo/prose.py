@@ -40,6 +40,8 @@ def restore(original, proposed):
     check(not list(tone.questions(plain)), "Remove rhetorical questions")
     restored = MARKER.sub(lambda m:tokens[int(m[1])-1],proposed)
     check(protect(restored)[1] == tokens, "Protected spans changed at a prose boundary")
+    from .revision_science import assert_preserved
+    assert_preserved(original, restored)
     return restored
 
 

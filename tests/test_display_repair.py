@@ -69,6 +69,9 @@ class Safety(unittest.TestCase):
                             ("figure-1",{"panel.1.value":"other"})):
             with self.assertRaises(Stop):
                 displays.edit(key,dict(job={},scene={"panels":[]}),{"figure"},changes)
+        with self.assertRaisesRegex(Stop, "Scientific scope"):
+            displays.edit("table-1",dict(spec,caption="Evidence for each policy."),{"caption"},
+                          dict(caption="Evidence for some policies."))
         self.assertIn(r"\shortstack",displays.cell("Long column name",dict(wrap=12),paper.escape))
         with self.assertRaises(Stop):
             displays.register(dict(manuscript_tables=[spec]),["intro"])
@@ -230,7 +233,9 @@ class Rendered(unittest.TestCase):
         write(self.root/"project.json",cfg)
         self.edits["opening"]=("figure",{"panel.1.title":"Candidates","height":"compact"})
         self.edits["table-1"][1]["wrap"]=18
-        caption="Search effort. (a) Completed campaigns. (b) Mean evaluations with marginal intervals."
+        caption=("Search effort at equal completion. (a) Campaigns completed by each policy on the "
+                 "depth-ten graph. (b) Restricted mean evaluations per campaign with marginal "
+                 "ninety-five percent intervals.")
         self.edits["figure-1"]=("caption",dict(caption=caption))
         def ask(role,snap,context,model,*args,**kwargs):
             if role=="layout":

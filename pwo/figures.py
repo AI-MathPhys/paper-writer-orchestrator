@@ -5,7 +5,7 @@ import re
 import shutil
 from .formal import fingerprint
 
-from . import agents, displays, editorial, lengths, narrative, tiles
+from . import agents, displays, editorial, lengths, ml_article, narrative, tiles
 from .common import Stop, check, digest, manifest, nonempty, read, strings, write
 
 STYLE = Path(__file__).resolve().parents[1] / "writing/FIGURES.md"
@@ -43,8 +43,9 @@ def jobs(plan, metrics, findings):
               list("abcd"[:len(spec["panels"])]), "Caption must describe each panel in order")
         check(spec["callout"].count("[[figure]]") == 1, "Interpret each result figure once")
         for s in (caption, spec["callout"]):
+            free = re.sub(r"\{\{[^}]+\}\}|\[\[figure\]\]", "", s)
             check(set(re.findall(r"\{\{([^}]+)\}\}", s)) <= set(keys)
-                  and not re.search(r"[\d{}\[\]]", re.sub(r"\{\{[^}]+\}\}|\[\[figure\]\]", "", s)),
+                  and ml_article.plain(free) and not re.search(r"[{}\[\]]", free),
                   "Use bound measurements in figure prose")
         requests.append(dict(spec, id=f"figure-{i}"))
     return requests
@@ -63,7 +64,8 @@ def placement(plan, candidates, findings):
         marker = available[key]["marker"]
         sentence = item.get("callout")
         check(nonempty(sentence) and sentence.count(marker) == 1
-              and not re.search(r"[\d{}\[\]]", sentence.replace(marker, "")),
+              and ml_article.plain(sentence.replace(marker, ""))
+              and not re.search(r"[{}\[\]]", sentence.replace(marker, "")),
               "Each main table needs an interpretation with its exact marker")
         selected[key] = {field: item[field] for field in ("finding", "reason", "callout")}
         selected[key]["keys"] = available[key]["keys"]
@@ -71,7 +73,7 @@ def placement(plan, candidates, findings):
     extra += [f"figure-{i}" for i, f in enumerate(plan["figures"], 1) if f["placement"] == "supplement"]
     lead = plan.get("supplement_lead", "")
     if extra:
-        check(nonempty(lead) and not re.search(r"[\d{}\[\]]", lead),
+        check(nonempty(lead) and ml_article.plain(lead) and not re.search(r"[{}\[\]]", lead),
               "Introduce the supplementary comparisons with a short declarative statement of purpose")
     groups = plan.get("supplement_groups", [])
     check(isinstance(groups, list) and (len(extra) <= 2 or len(groups) >= 2),
@@ -80,7 +82,7 @@ def placement(plan, candidates, findings):
         order = []
         for group in groups:
             check(strings(group["displays"]) and group["displays"] and
-                  all(nonempty(group[k]) and not re.search(r"[\d{}\[\]]", group[k])
+                  all(nonempty(group[k]) and ml_article.plain(group[k]) and not re.search(r"[{}\[\]]", group[k])
                       for k in ("heading", "paragraph")), "Explain the scientific role of each display group")
             order.extend(group["displays"])
         check(sorted(order) == sorted(extra), "Include every supplementary display exactly once")
@@ -140,7 +142,7 @@ def assess(job, claim, data, image, ask):
     return report
 
 
-def produce(folder, draft, metrics, story, live=False, retry=False, previous=None, tables=None):
+def produce(folder, draft, metrics, story, live=False, retry=False, previous=None, tables=None, article=None):
     """Store validated scene data, actual PDF previews, and independent review records."""
     style = STYLE.read_text(encoding="utf-8")
     findings = draft["sections"][2]["subsections"]
@@ -152,8 +154,10 @@ def produce(folder, draft, metrics, story, live=False, retry=False, previous=Non
             return scripted(role, task)
         return agents.ask(role, folder, dict(task, style=style), ROUTES[role], retry, images=images)
 
+    article = article or ml_article.profile()
     brief = dict(draft=draft, findings=findings, story=story, metrics=measures, tables=tables or [],
-                 main_pages=[9, 10], page_plan=lengths.ML_GUIDE, prior_visual_feedback=previous or {})
+                 main_pages=article["main_pages"], page_plan=lengths.ml_guide(article["main_pages"]),
+                 article_type=article["type"], prior_visual_feedback=previous or {})
     for attempt in range(2):
         plan = ask("figure-director", brief)
         try:

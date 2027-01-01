@@ -1,5 +1,6 @@
 """Derive a story before writing, then measure what an independent first reader understood."""
 from pathlib import Path
+import re
 import subprocess
 import shutil
 import tempfile
@@ -48,8 +49,8 @@ def save_opening(snapshot, chart):
     paper = snapshot / "paper"
     source = (paper / "main.tex").read_text(encoding="utf-8")
     opening = {"abstract": source.split(r"\begin{abstract}", 1)[1].split(r"\end{abstract}", 1)[0],
-               "introduction": source.split(r"\section{Introduction}", 1)[1].split(
-                   r"\section{Methods}", 1)[0].strip(),
+               "introduction": re.split(r"\\section\*?\{",
+                   source.split(r"\section{Introduction}", 1)[1], maxsplit=1)[0].strip(),
                "figure_caption": chart["caption"] if chart else ""}
     out = snapshot / "narrative"
     write(out / "opening.json", opening)

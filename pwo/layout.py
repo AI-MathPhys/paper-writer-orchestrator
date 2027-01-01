@@ -26,6 +26,8 @@ def preserve(before, after):
     check(strings(after) and after, "Missing revised paragraphs")
     check(PROTECTED.findall(" ".join(before)) == PROTECTED.findall(" ".join(after)),
           "Layout edit changed protected scientific content")
+    from .revision_science import assert_preserved
+    assert_preserved(" ".join(before)," ".join(after))
 
 
 def journal_judge(session):
@@ -251,7 +253,7 @@ def validate_edit(checker, *args):
         raise UnsafeEdit(str(error)) from error
 
 
-def ml_edit(draft, key, feedback, request):
+def ml_edit(draft, key, feedback, request, article=None):
     """Expose only editable prose, never display definitions or a modifiable claim ledger."""
     from .editorial import validate as validate_draft
     slots = {"abstract": (draft, "abstract"), "outlook": (draft["sections"][3], "outlook"),
@@ -266,7 +268,8 @@ def ml_edit(draft, key, feedback, request):
     original = node[field]
     previous = [original] if isinstance(original, str) else original
     reply = request(dict(section=key, previous=previous, layout_feedback=feedback,
-                         heading=node.get("heading", key), guidance=lengths.ML_GUIDE))
+                         heading=node.get("heading", key),
+                         guidance=lengths.ml_guide(article["main_pages"]) if article else lengths.ML_GUIDE))
     after = reply["paragraphs"]
     validate_edit(preserve, previous, after)
     if after == previous:

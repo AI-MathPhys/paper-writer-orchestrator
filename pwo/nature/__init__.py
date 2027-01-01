@@ -10,6 +10,7 @@ from ..common import check, git, manifest, nonempty, read, strings, write
 from ..formal import fingerprint
 from ..mathphys import engine
 from . import art, selection, style
+from .panels import EXTRA, import_images, observation
 
 PROFILE = "nature-portfolio"
 GUIDE = Path(__file__).resolve().parents[2] / "profiles" / PROFILE / "roles.md"
@@ -60,6 +61,8 @@ def initialize(args):
             index = ingest.collect(stage,args.source,idea)
             background.attach(stage,index,getattr(args,"background",None),idea)
             write(stage/"inputs/panels.json",art.validate(panels))
+            if args.figure_data:
+                import_images(panels,Path(args.figure_data),stage/"inputs")
             write(stage/"intake/sources.json",index)
             write(stage/"references.lock.json",index["references"])
             from ..common import SCHEMA
@@ -91,7 +94,14 @@ def observations(data, metrics):
                     evenly_spaced_sample=[a[i*(len(a)-1)//8] for i in range(9)] if len(a)>9 else a)
     for k,d in data.items():
         check(k not in anchors,"Panel and metric identifiers must differ")
-        item = overview[k] = {f:d[f] for f in ("description","source","xlabel","ylabel","scale","uncertainty") if f in d}
+        item = overview[k] = {f:d[f] for f in ("description","source","xlabel","ylabel","scale","uncertainty",
+                                              "kind","evidence_kind","phases") if f in d}
+        if d.get("kind") in EXTRA:
+            info, anchor = observation(d,summary)
+            item.update(info)
+            if anchor is not None:
+                anchors[k] = anchor
+            continue
         item["x"] = summary(d["x"])
         if "grid" in d:
             item.update(y=summary(d["y"]),grid=summary([x for row in d["grid"] for x in row]))
@@ -276,11 +286,14 @@ def run(root, command="run", **opts):
             if not tasks and command in ("consolidate","explore","iterate"):
                 verdict = "CONSOLIDATED" if command=="consolidate" else "SCREENED"
                 break
-            if not tasks and len(data)<12:
-                tasks = ["Identify the missing scientific contrasts and register enough distinct data for four multirow figures."]
             if not tasks:
                 article, edits = writing.build(session,context,data,folder/"manuscript")
                 tasks = edits
+                if article is None:
+                    # The evidence audit already passed. Route missing graphics and layout
+                    # conflicts to the director without commissioning a new investigation.
+                    verdict = "REVISE"
+                    break
                 if article:
                     final = audit(session,context,folder,article)
                     repair = final["verdict"] == "RESEARCH"

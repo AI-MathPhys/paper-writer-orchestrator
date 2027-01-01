@@ -5,7 +5,7 @@ import subprocess
 from string import ascii_lowercase
 
 from .. import displays, layout, lengths, paper, provenance
-from ..common import Stop, clean_env, check, nonempty, strings, write
+from ..common import Stop, clean_env, check, nonempty, slug, strings, write
 from ..mathphys.engine import coauthor, parallel
 from ..mathphys.render import text
 from ..mathphys.writing import reviewed
@@ -16,13 +16,20 @@ METRIC = re.compile(r"\{\{([a-z][a-z0-9_-]*)\}\}")
 FIGURE = re.compile(r"\[fig:(\d+)\]")
 
 
+def numerical_results(s):
+    """Recognize common notation while still rejecting bare measured values in equations."""
+    plain = re.sub(r"\b[123]D\b", "", s)
+    plain = re.sub(r"(?<=[A-Za-z)\]}])(?:\^|_)(?:\{[-+]?\d+\}|[-+]?\d+)", "", plain)
+    return bool(re.search(r"\d",plain))
+
+
 def prose(s, packet, order):
     def number(match):
         key = match[1]
         check(key in packet["metrics"], "Unknown metric " + key)
         return packet["metrics"][key]["display"]
     plain = METRIC.sub("", re.sub(r"\[@[a-z][a-z0-9_-]*\]", "", s))
-    check(not re.search(r"\d", FIGURE.sub("", plain)) and "[fig:" not in FIGURE.sub("", plain),
+    check(not numerical_results(FIGURE.sub("", plain)) and "[fig:" not in FIGURE.sub("", plain),
           "Bind numerical results to registered metrics in prose")
     value = text(METRIC.sub(number, s), {}, packet["references"], order)
     return FIGURE.sub(lambda m: r"(Fig.~\ref{fig:" + m[1] + "})", value)
@@ -54,6 +61,16 @@ def plate(i, fig, packet):
     for label,key in zip(ascii_lowercase,keys):
         d = packet["panels"][key]
         legend = scene["panels"][key]["legend"]
+        if d.get("kind")=="schematic":
+            legend = "Conceptual schematic. " + legend
+        elif d.get("kind")=="image":
+            legend += " " + d["modality"].rstrip(".") + "."
+        elif d.get("kind")=="phase":
+            legend += " Phase codes " + ", ".join(f"{i} ({p})" for i,p in enumerate(d["phases"])) + "."
+        elif d.get("kind")=="matched":
+            legend += " Lines connect observations from the same unit."
+        elif d.get("kind")=="distribution":
+            legend += " Points show observations. Boxes span the quartiles with medians and whiskers to the furthest data within 1.5 interquartile ranges."
         for field in ("scale","uncertainty"):
             if field in d:
                 legend += " " + ("Colour scale, " if field=="scale" else "Band, ") + d[field].rstrip(".")+"."
@@ -146,32 +163,68 @@ def render(folder, article, packet, author, publication=None, record=None):
 
 
 def outline_for(session,packet,plan):
-    task = dict(packet, plan=plan)
+    task = dict(packet, plan=plan, evidence_kinds=style.EVIDENCE)
     for attempt in range(2):
         outline = session.ask("outline",task)
         try:
-            return style.validate(outline,len(plan["figures"]))
+            style.validate(outline,len(plan["figures"]))
+            return outline,style.evidence_map(outline,packet,plan)
         except (Stop, TypeError, KeyError) as error:
             if attempt:
                 raise
             task.update(previous=outline,repair=str(error))
 
 
+def design(session, packet, data, folder):
+    """The director can illustrate a sourced mechanism, never synthesize observations."""
+    target = packet["target"]
+    task = dict(packet, section_budget=lengths.nature_plan(target))
+    sources = set(data) | set(packet["metrics"]) | set(packet["documents"])
+    for attempt in range(3):
+        plan = session.ask("director",task)
+        write(folder/"plan.json",plan)
+        try:
+            if nonempty(plan.get("gap")):
+                raise Stop(plan["gap"])
+            check(nonempty(plan["title"]) and nonempty(plan["story"]), "Missing article thesis")
+            additions = {}
+            drawings = plan.get("schematics",{})
+            check(isinstance(drawings,dict),"Key conceptual illustrations by panel ID")
+            for key,d in drawings.items():
+                check(slug(key) not in sources and isinstance(d,dict) and
+                      set(d)=={"source","description","steps","links"} and d["source"] in sources,
+                      "Use a new ID and cite a registered source for each conceptual drawing")
+                additions[key] = dict(d,kind="schematic")
+            combined = {**data, **art.validate(additions)}
+            jobs = art.layout(plan,combined)
+            check(set(additions)<={k for job in jobs for row in job["rows"] for k in row},
+                  "Use each proposed schematic in the plan")
+            return plan,dict(packet,panels={**packet["panels"],**additions}),combined
+        except (Stop,KeyError,TypeError) as error:
+            if attempt==2:
+                return None,[f"Revise the figure plan. {error}"],None
+            task.update(previous=plan,repair=str(error))
+
+
 def build(session, packet, data, folder):
     target = packet["target"]
-    plan = session.ask("director", dict(packet, section_budget=lengths.nature_plan(target)))
-    write(folder/"plan.json",plan)
-    if nonempty(plan.get("gap")):
-        return None,[plan["gap"]]
-    check(nonempty(plan["title"]) and nonempty(plan["story"]), "Missing article thesis")
-    jobs = art.layout(plan,data)
+    plan,context,data = design(session,packet,data,folder)
+    if plan is None:
+        return None,context
+    # The final provenance render receives the same contextual panel descriptions.
+    packet["panels"] = context["panels"]
+    jobs = plan["figures"]
     budget = lengths.nature_plan(target, len(jobs))
     packet = dict(packet, section_budget=budget)
-    outline = outline_for(session,packet,plan)
+    outline,findings_map = outline_for(session,packet,plan)
     write(folder/"outline.json",outline)
+    write(folder/"finding-evidence.json",findings_map)
     paper_dir = folder/"paper"
     keys = {f"figure-{i}":j for i,j in enumerate(jobs,1)}
-    figs = parallel(keys,lambda key: art.make(session,paper_dir/key,keys[key],data,target,packet["objections"]))
+    colours = art.encodings({k:data[k] for job in jobs for row in job["rows"] for k in row})
+    write(folder/"figure-encodings.json",dict(palette=art.PALETTE,markers=art.MARKERS,slots=colours))
+    figs = parallel(keys,lambda key: art.make(session,paper_dir/key,keys[key],data,target,
+                                             packet["objections"],colours=colours))
     targets, reviews, sections, leads = {}, {}, {}, {}
     for key,item in figs.items():
         targets[key] = dict(target=target,job=item["job"],scene=item["scene"],
@@ -181,11 +234,14 @@ def build(session, packet, data, folder):
 
     def passage(key, focus, body):
         base = dict(context, kind=key, focus=focus, allocation=lengths.nature_unit(budget, key, outline))
+        if key.startswith("result-") or key in ("abstract","discussion"):
+            base["evidence_kinds"] = style.EVIDENCE
         if key in ("introduction","discussion"):
             from ..framing import LENSES
             base["literature_focus"] = LENSES[key]
             if key == "discussion":
                 base["opening"] = body["introduction"]
+                base["actual_findings"] = {k:body[k] for k in findings_map}
         task = dict(base, body=body)
         for attempt in range(3):
             reply = coauthor(session, "write", task, lead="astra" if key in ("abstract","discussion") else "neon")
@@ -275,16 +331,15 @@ def build(session, packet, data, folder):
             if graphic(item) == graphic(previous):
                 art.scene_check(item["job"],item["scene"],data)
                 return
-            files = ("figure.pdf","figure.svg","figure.png","source-data.csv")
+            files = ("figure.pdf","figure.svg","figure.png","source-data.csv","panel-sources.json")
             item["asset"] = assets.stage(paper_dir/key,files,
-                lambda dest: art.draw(dest,item["job"],item["scene"],data))
+                lambda dest: art.draw(dest,item["job"],item["scene"],data,
+                                      inputs=session.root/"inputs",colours=colours))
 
     def evidence(key,item):
         if "scene" not in item:
             return item["source"]
-        return {k:{f:d for f,d in data[k].items() if f in
-                   ("source","description","xlabel","ylabel","scale","uncertainty")}
-                for k in item["scene"]["panels"]}
+        return {k:packet["panels"][k] for k in item["scene"]["panels"]}
 
     repair = displays.journal(session,prepare,evidence)
     (article, targets, reviews), issues = layout.refine(paper_dir, (article, targets, reviews), preview,
@@ -310,7 +365,8 @@ def build(session, packet, data, folder):
     write(paper_dir/"section-budget.json", report)
     totals = report["totals"]
     targets["balance"] = dict(target=target,outline=outline,words=totals,reader=reader,
-                              section_budget=report,
+                              section_budget=report,discussion=sections["discussion"],
+                              evidence_kinds=style.EVIDENCE,
                               transitions={k:[v[0][:450],v[-1][-450:]] for k,v in sections.items()})
     reviews["balance"] = reviewed(session.ask("balance",targets["balance"],model="opus"))
     article.update(reader=reader, words=totals)

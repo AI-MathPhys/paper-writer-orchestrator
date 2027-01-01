@@ -3,13 +3,22 @@ from pathlib import Path
 import re
 from .. import lengths
 
-from ..common import check, nonempty, read, write
+from ..common import check, nonempty, read, strings, write
 from ..policy import reserved_heading
 from ..mathphys.engine import parallel
 from ..mathphys.writing import reviewed
 
 PROFILE = Path(__file__).resolve().parents[2] / "profiles/nature-portfolio"
 GROUPS = (("results", "result"), ("methods", "methods"), ("supplements", "supplementary"))
+EVIDENCE = {
+    "derivation": "State the assumptions needed for the mathematical consequence.",
+    "simulation": "Describe the generating mechanism and delimit conclusions to the simulated regime.",
+    "observation": "Explain the association and state which alternative mechanisms remain possible.",
+    "independent_validation": "Identify the independent sample and disclose any reuse for tuning.",
+    "prospective_prediction": "Establish when the prediction was fixed and whether any test has run.",
+    "intervention": "Name the manipulated variable, control and measured response. Limit causal scope.",
+    "proposed_application": "Discuss as a future possibility. It cannot substantiate an observed result.",
+}
 
 
 def guidance(kind):
@@ -20,7 +29,8 @@ def guidance(kind):
 
 def validate(outline, count):
     results = outline["results"]
-    check(3 <= len(results) <= 5, "Choose three to five scientific findings")
+    check(3 <= len(results) <= 5 or nonempty(outline.get("results_reason")),
+          "Choose three to five scientific findings or justify a different structure")
     for group, _ in GROUPS:
         parts = outline[group]
         check(isinstance(parts, list) and parts and
@@ -34,6 +44,38 @@ def validate(outline, count):
     check(all(type(i) is int for i in ids) and ids == list(range(1, count+1)),
           "Use each figure once in order across Results")
     return outline
+
+
+def evidence_map(outline, packet, plan):
+    """Link every main inference to named sources, including results without a plate."""
+    panels = packet["panels"]
+    sources = set(packet["documents"]) | set(packet["metrics"]) | set(panels)
+    records = {}
+    for name, part in units(outline,"results").items():
+        check(all(nonempty(part.get(k)) for k in ("role","insight","limit")),
+              f"{name} needs a scientific role, insight beyond performance and limit")
+        entries = part.get("evidence")
+        check(isinstance(entries,list) and entries, f"Classify the evidence in {name}")
+        used = set()
+        substantive = False
+        for row in entries:
+            check(isinstance(row,dict) and row.get("kind") in EVIDENCE and nonempty(row.get("supports")),
+                  f"Give the evidence kind and inference for {name}")
+            keys = row.get("sources")
+            check(strings(keys) and keys and set(keys) <= sources, f"Name registered sources for {name}")
+            for k in keys:
+                panel = panels.get(k,{})
+                check(panel.get("kind") != "schematic", "A schematic illustrates the argument. Cite its underlying evidence.")
+                check(not panel.get("evidence_kind") or panel["evidence_kind"] == row["kind"],
+                      f"Preserve the registered evidence kind for {k}")
+            substantive |= row["kind"] != "proposed_application"
+            used.update(keys)
+        check(substantive, f"Move proposals without evidence in {name} to Discussion")
+        required = {k for i in part["figures"] for row in plan["figures"][i-1]["rows"]
+                    for k in row if panels[k].get("kind") != "schematic"}
+        check(required <= used, f"Classify each displayed evidence source in {name}")
+        records[name] = {k:part[k] for k in ("heading","role","insight","limit","evidence","figures")}
+    return records
 
 
 def units(outline, group):

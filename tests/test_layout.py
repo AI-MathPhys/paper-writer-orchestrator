@@ -56,6 +56,8 @@ class Layout(unittest.TestCase):
             self.assertEqual(read(path.parent/"layout-review.json")["status"],"invalid-revision")
 
     def test_cannot_change_scientific_tokens(self):
+        with self.assertRaisesRegex(Stop, "Scientific scope"):
+            layout.preserve(["At each step every site transferred mass."], ["The walk started at the origin."])
         for token in ("{{paired_results}}", "$q(Tx)$", "[@bound]", "[[theorem]]", "[fig:3]", "0.15"):
             with self.assertRaises(Stop):
                 layout.preserve([token], ["Changed"])
@@ -191,7 +193,11 @@ class Rendered(unittest.TestCase):
         def answer(session,role,task):
             if "layout_feedback" in task and role=="write":
                 self.writers.append(task["kind"])
-                return dict(paragraphs=["The walk started at the origin.", *task["previous"]["paragraphs"][1:]])
+                paragraphs = list(task["previous"]["paragraphs"])
+                paragraphs[0] = paragraphs[0].replace(
+                    "We initialised the probability distribution with unit mass at the origin.",
+                    "The walk started with unit mass at the origin.")
+                return dict(paragraphs=paragraphs)
             return ring.answer(role,task)
         with patch.object(layout,"journal_judge",return_value=self.judge),patch.object(nature.Session,"scripted",answer):
             result=nature.run(self.root)

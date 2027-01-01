@@ -490,6 +490,11 @@ def finish_ml(folder, pub, mode, result, reports, imported):
     tex = tex.replace(pending, disclosure(record)).replace(provisional, byline(record))
     write(target/"paper/main.tex", tex)
     shutil.copyfile(snapshot/"paper"/paper.STYLE.name, target/"paper"/paper.STYLE.name)
-    paper.compile_pdf(target/"paper")
+    layout = snapshot/"paper/layout.json"
+    bounds = read(layout) if layout.is_file() else {}
+    if "main_min" in bounds and "main_limit" in bounds:
+        paper.compile_pdf(target/"paper",[bounds["main_min"],bounds["main_limit"]])
+    else:
+        paper.compile_pdf(target/"paper")
     save(target, record, reports)
     print("Paper with post-review disclosure", target/"paper/main.pdf")

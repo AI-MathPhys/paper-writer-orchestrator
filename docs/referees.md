@@ -43,6 +43,8 @@ Keep the adjacent hidden `.referee-receipts/` cache private. Rerun the live comm
 
 ## Release verification
 
+For exact-source compilation, visual inspection and a ZIP handoff, use the separate [finalization workflow](finalization.md). The ordinary panel preserves the paper as supplied.
+
 The output contains `report.md`, `report.tex`, `referees.json`, `overview.md` and `release.json`. The latter records exact input and report hashes and the panel's completeness. Running `--verify` with the same optional evidence, shared files and decision checks the package offline. Repeat options in the same order. For an interim report also specify `--allow-partial`. A changed report, manuscript, dependency or supporting record fails verification. Legacy reports without a release manifest remain readable. They require a new panel to establish this record.
 
 The release check detects drift against the supplied package. It does not authenticate authorship, confirm that an adjacent PDF was rendered from the manuscript or replace scientific replication. An optional later compilation of `report.tex` produces a local report PDF outside the original checksums. Nothing is uploaded to a journal or repository.

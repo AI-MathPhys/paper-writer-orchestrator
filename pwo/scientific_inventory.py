@@ -123,6 +123,11 @@ No tools or new research. Extract the substantive claims, precise assumptions (i
 population and eligibility), evidence (proof or experiment with split, denominators, metric,
 uncertainty and baselines where relevant), limits and negative findings. Record all distinct claims.
 Use 'context only' where appropriate. Match summaries to their actual scope. Identify local errors.
+For every finding explain the diagnostic contrast and what it changes beyond performance.
+For mathematics compare the prose, theorem and proof in both directions. Check domain, order
+of quantifiers, existence vs uniqueness, necessity vs sufficiency, fixed vs uniform control,
+finite vs limiting regimes and conditional vs unconditional status. Distinguish a formal
+construction from physical realization. Keep hypotheses on every application of a theorem.
 Budget the supplement according to its distinct contribution. Preserve necessary dependencies.
 Return JSON keyed by every section ID, each with strings claim, assumptions, evidence (identify the
 proof or data by label where possible), limits, contribution (connection to the central argument),

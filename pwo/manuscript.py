@@ -2,7 +2,7 @@
 import re
 import subprocess
 
-from . import editorial, embedded, formal, narrative, policy
+from . import editorial, embedded, formal, ml_article, narrative, policy
 from .common import check, clean_env, digest, nonempty, read, slug, write
 from .evidence import select
 
@@ -61,10 +61,10 @@ def parse(raw):
     blocks = parts(main, "section")
     headings = [argument(b, "section").casefold().strip() for b in blocks]
     check(len(blocks) >= 4 and headings[0] == "introduction"
-          and headings[1] in ("methods", "method", "theory")
+          and ml_article.framework(headings[1])
           and headings[2] in ("results", "experiments")
-          and headings[3] in ("discussion", "discussion and outlook"),
-          "Expected Introduction, Methods, Results or Experiments, Discussion")
+          and headings[3] in ("discussion", "discussion and outlook", "outlook", "conclusion", "conclusions"),
+          "Expected Introduction, a named framework, Results or Experiments, and a closing discussion")
     intro = FLOAT.sub("", blocks[0])
     intro = re.sub(r"\\label\{[^}]*\}", "", intro)
     check(not re.search(r"\\(?:includegraphics|begin\{(?:table|figure))", intro),
@@ -137,6 +137,9 @@ def prepare(config, folder):
     text = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", str(pdf), "-"],
                           capture_output=True, check=True, timeout=90, env=clean_env()).stdout.decode()
     layout = page_info(text)
+    article_profile = ml_article.profile(cfg,imported=argument(article["blocks"][1],"section"))
+    layout["main_min"],layout["main_limit"] = article_profile["main_pages"]
+    layout["article_type"] = article_profile["type"]
     check(layout["main_pages"] > 0, "Check PDF section boundaries")
     words = re.findall(r"[A-Za-z]{4,}", article["opening"]["abstract"])[:12]
     normalized = re.sub(r"\W", "", text[:12000].lower())
@@ -184,6 +187,8 @@ def prepare(config, folder):
             value = read(src) if src.suffix == ".json" else src.read_text(encoding="utf-8-sig")
         selected[key] = {"selector": spec, "value": value}
     check(selected, "Select evidence for the storyline")
+    check(set(article_profile["design_metrics"]) <= set(selected),
+          "Select evidence for every benchmark design metric")
     refs = cfg.get("review_citations", article["bibliography"])
     check(set(refs) <= set(article["bibliography"]), "Unknown bibliography key")
     check(nonempty(cfg.get("scope")), "Describe source coverage and limitations")
@@ -191,6 +196,9 @@ def prepare(config, folder):
     write(evidence / "scope.json", {"coverage": cfg["scope"], "layout": layout,
           "audit": "Existing paper. Selected evidence and citations only. No raw-data rerun. "
                    "Use exactly the citation keys in references.json. Full texts may be missing."})
+    comparison_records = ml_article.comparisons(cfg)
+    if comparison_records:
+        write(evidence / "comparisons.json", comparison_records)
     write(evidence / "metrics.json", selected)
     write(evidence / "references.json", {k: "Inspect attribution in the manuscript" for k in refs})
     # All scientific reviewers see the supplement and bibliography. The separate
@@ -199,7 +207,7 @@ def prepare(config, folder):
     write(snap / "paper/obligations.json", article["proofs"])
     formal.run(tex, snap / "formal")
     write(snap / "manuscript.json", article)
-    write(snap / "guide.json", editorial.guide())
+    write(snap / "guide.json", editorial.guide(article_profile))
     from .common import SCHEMA
     write(snap / "sources.json", {"pwo_schema":SCHEMA,"sha256": sources, "config": cfg, "layout": layout})
     return layout
@@ -226,7 +234,11 @@ def tasks(snap, story):
     def add(key, kind, content):
         task = dict(target=key, kind=kind, title=article["title"], content=content,
                     scope=cfg["scope"], story={k: story[k] for k in ("question", "contribution")})
+        if kind in ("Experiments","Discussion","Tables","Reproducibility") and (snap/"evidence/comparisons.json").exists():
+            task["comparisons"] = read(snap/"evidence/comparisons.json")
         keys = cfg.get("target_evidence", {}).get(key, [])
+        if kind=="Methods":
+            keys = [*cfg.get("ml_article",{}).get("design_metrics",[]), *keys]
         task["measurements"] = {k: metrics[k] for k in keys}
         items[key] = dict(task=task, style=guide["STYLE"], rubric=editorial.rubric(guide["RUBRICS"], kind))
 
@@ -240,7 +252,10 @@ def tasks(snap, story):
         add(f"finding-{index}", "Experiments", setup + "\n" + part)
     split = re.split(r"\\(?:paragraph|subsection)\*?\{(?:outlook|future work)\.?\}", discussion,
                      maxsplit=1, flags=re.I)
-    add("discussion", "Discussion", split[0] if "## Outlook" in guide["RUBRICS"] else discussion)
+    if argument(discussion,"section").casefold().strip()=="outlook" and "## Outlook" in guide["RUBRICS"]:
+        add("outlook","Outlook",discussion)
+    else:
+        add("discussion", "Discussion", split[0] if "## Outlook" in guide["RUBRICS"] else discussion)
     if len(split) == 2 and "## Outlook" in guide["RUBRICS"]:
         add("outlook", "Outlook", split[1])
     for index, part in enumerate(extras, 1):

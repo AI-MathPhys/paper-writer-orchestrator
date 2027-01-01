@@ -83,21 +83,33 @@ def ml_counts(draft):
     return counts
 
 
+def ml_guide(pages):
+    if pages==[MIN_PAGES, MAX_PAGES]:
+        return ML_GUIDE
+    return (f"Use the project budget of {pages[0]}–{pages[1]} pages including the abstract, graphical "
+            "abstract, numbered figures and tables. End the count before references. Reserve most space "
+            "for the main contribution and its decisive evidence. Keep the outlook concise. " + ADVICE)
+
+
 def ml_report(draft, layout):
+    target_pages = [layout.get("main_min",MIN_PAGES),layout.get("main_limit",MAX_PAGES)]
     starts = layout.get("section_pages", {})
-    sections = {k: line(v, ML.get(k)) for k, v in ml_counts(draft).items()}
+    house = target_pages == [MIN_PAGES,MAX_PAGES]
+    sections = {k: line(v, ML.get(k) if house or k=="abstract" else None)
+                for k, v in ml_counts(draft).items()}
     for key, page in starts.items():
         if key in sections:
             sections[key]["starts_on"] = page
     notes = []
-    for key, target in (("methods", 3), ("experiments", 6), ("outlook", 9)):
+    schedule = (("methods", 3), ("experiments", 6), ("outlook", 9)) if house else ()
+    for key, target in schedule:
         if key in starts:
             sections[key]["typical_start"] = target
             if abs(starts[key] - target) > 1:
                 notes.append(f"{key.capitalize()} starts on page {starts[key]}. Check the preceding "
                              "argument and display space before redistributing the flexible pages.")
-    return dict(track="machine-learning", guidance=ML_GUIDE, main_pages=layout["main_pages"],
-                target_pages=[MIN_PAGES, MAX_PAGES], sections=sections, observations=notes)
+    return dict(track="machine-learning", guidance=ml_guide(target_pages), main_pages=layout["main_pages"],
+                target_pages=target_pages, sections=sections, observations=notes)
 
 
 def math_counts(unit, claims):

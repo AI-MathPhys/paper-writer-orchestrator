@@ -1,5 +1,13 @@
 # Academic tone in manuscript text
 
+Give the title a recognizable object and a defensible advance. Check it against the completed
+argument. Replace sweeping historical claims, programme slogans and repeated stock contrasts
+with the specific limitation. Avoid a string of “need not” constructions. Give the distinction
+from the closest prior answer a concrete consequence. For each finding choose the comparison
+that teaches the reader most, including an unexpected tie, failure, reversal or boundary.
+Identify the explanation it supports and the alternatives it leaves open. Introduce unfamiliar
+models and terms before reporting their results. Never strengthen a qualification for fluency.
+
 Write connected paragraphs in every section, including proofs, captions, methods and
 supplements. Each paragraph should develop one idea. Start with something the reader
 recognizes, explain the step that changes their understanding, then use its consequence to

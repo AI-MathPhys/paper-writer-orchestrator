@@ -114,6 +114,9 @@ def _protocol(root, cfg, mode, screened, folder, code, retry):
                   applications=applications.directions(screened["applications"]) if screened.get("applications") else {},
                   protocol=fixed, scope=settings.get("scope", ""))
     packet.update({k:cfg[k] for k in ("author_instructions","prior_work","notes_coverage") if k in cfg})
+    if "ml_article" in cfg:
+        from . import ml_article
+        packet["ml_article"] = ml_article.profile(cfg)
     plans_path = folder / "plans.json"
     if not plans_path.exists():
         plans = team.consult("experiment-plan", folder, packet, folder, retry)
@@ -123,6 +126,8 @@ def _protocol(root, cfg, mode, screened, folder, code, retry):
     row = agents.ask("benchmark-code", folder, packet, team.ROUTES["benchmark-code"], retry)
     plan = benchmarks.validate(row["protocol"])
     check(fixed is None or plan == fixed, "Cannot change a registered protocol")
+    if fixed is None and "ml_article" in cfg:
+        check("comparisons" in plan, "Record every comparator and training stage for a new ML protocol")
     check(row.get("status") in ("READY", "REVISE") and isinstance(row.get("files"), dict)
           and nonempty(row.get("rationale")) and nonempty(row.get("reproduction")),
           "Missing implementation review")
@@ -317,7 +322,8 @@ def study(root, cfg, mode, screened, *, execute=False, limit=None, retry=False, 
     studies = {}
     for name, decision in real.items():
         spec = plan["benchmarks"][name]
-        ref = spec["target"] or plan["baselines"][0]
+        ref = spec["target"] or next((b for b in plan["baselines"] if benchmarks.matched(plan,name,b)),None)
+        check(ref, "An application needs a matched comparator")
         studies[name] = dict(setting=spec["task"], source=spec["source"], decision=decision,
                              outcome=keys[name][plan["method"]], baseline=keys[name][ref])
     failed = bool(summary["issues"]) or review["verdict"] == "REOPEN"

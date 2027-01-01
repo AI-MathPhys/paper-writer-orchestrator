@@ -12,8 +12,48 @@ def methods(plan):
     return [plan["method"], *plan["baselines"], *plan["ablations"]]
 
 
+COMPARISON_FIELDS = ("inputs", "supervision", "training_pool", "pretraining", "fine_tuning",
+                     "budget", "split_unit", "leakage", "metric", "source", "basis", "rationale")
+
+
+def comparison_records(records, plan=None):
+    """Bind comparability to each benchmark, including the proposed method and each ablation."""
+    check(isinstance(records,dict) and records, "Supply comparison records by benchmark")
+    if plan:
+        check(records.keys()==plan["benchmarks"].keys(), "Cover every benchmark in comparisons")
+    for key, rows in records.items():
+        slug(key)
+        check(isinstance(rows,dict) and len(rows)>=2, "Include the proposed method and comparators")
+        if plan:
+            check(set(rows)==set(methods(plan)), "Record every method, baseline and ablation")
+        for name, row in rows.items():
+            slug(name)
+            check(isinstance(row,dict) and set(row)==set(COMPARISON_FIELDS)
+                  and all(nonempty(row[f]) for f in COMPARISON_FIELDS)
+                  and row["basis"] in ("proposed","matched","context"),
+                  f"Explain inputs, training stages, budgets, split, leakage, source and comparison basis for {name}")
+        ref = [m for m, row in rows.items() if row["basis"]=="proposed"]
+        check(len(ref)==1 and (not plan or ref==[plan["method"]]), "Identify the proposed method once")
+        primary = rows[ref[0]]
+        if plan:
+            task = plan["benchmarks"][key]
+            check(all(row["metric"]==task["metric"] for row in rows.values()),
+                  "Use the registered metric for every score in a benchmark")
+            check(not task["target"] or rows[task["target"]]["basis"]=="matched",
+                  "A context-only method cannot be the primary comparator")
+        for name, row in rows.items():
+            if row["basis"]=="matched":
+                check(all(row[k]==primary[k] for k in ("metric","split_unit","inputs","budget","training_pool","supervision")),
+                      f"{name} uses different inputs, budget, training pool, supervision, split units or metric. Mark as context only.")
+    return records
+
+
+def matched(plan, key, name):
+    return ("comparisons" not in plan or plan["comparisons"][key][name]["basis"]=="matched")
+
+
 def validate(plan):
-    check(isinstance(plan, dict) and set(plan) == {
+    check(isinstance(plan, dict) and set(plan)-{"comparisons"} == {
         "method", "baselines", "ablations", "ablation_reason", "benchmarks", "seeds", "splits",
         "unit", "inference", "rationale", "controls"}, "Incomplete benchmark protocol")
     check(strings(plan["baselines"]) and plan["baselines"] and strings(plan["ablations"]) and
@@ -47,6 +87,8 @@ def validate(plan):
         if spec["target"]:
             targets.append(name)
     check(targets, "Prespecify a primary comparison for at least one benchmark")
+    if "comparisons" in plan:
+        comparison_records(plan["comparisons"],plan)
     return plan
 
 
@@ -58,7 +100,7 @@ def grid(plan):
 def attainable(plan):
     """Even unanimous signs must be able to clear the first Holm cutoff."""
     units = len(plan["seeds"] if plan["unit"] == "seed" else plan["splits"])
-    family = len(plan["benchmarks"]) * (len(methods(plan)) - 1)
+    family = sum(matched(plan,key,name) for key in plan["benchmarks"] for name in methods(plan)[1:])
     return plan["inference"] == "descriptive" or 40 * family <= 2 ** units
 
 
@@ -93,6 +135,8 @@ def analyze(plan, records):
         values = {name: [mean(r[name] for r in group) for group in units] for name in methods(plan)}
         comparisons = {}
         for name in methods(plan)[1:]:
+            if not matched(plan, key, name):
+                continue
             polarity = 1 if spec["direction"] == "higher" else -1
             diffs = [polarity * (x - y) for x, y in zip(values[plan["method"]], values[name])]
             contrast = dict(gain=mean(diffs), sd=stdev(diffs) if len(diffs) > 1 else None,
@@ -142,7 +186,7 @@ def measures(plan, summary):
             key = f"{prefix}_{j}"
             keys[benchmark][method] = key
             bind(key, value, f"{title} mean for {method}")
-            if j:
+            if j and matched(plan,benchmark,method):
                 names = dict(gain="mean gain", sd="paired gain SD", p="two-sided sign test p",
                              holm="Holm adjusted p", wins="wins", losses="losses", ties="ties")
                 for stat, number in result["comparisons"][method].items():
@@ -166,15 +210,21 @@ def tables(plan, summary):
             label = m.replace("_", " ")
             means[label] = [k, *(f"{k}_{stat}" if f"{k}_{stat}" in specs else None for stat in ("gain", "sd")),
                             f"confirm_{i}_units"]
-            if m != plan["method"]:
+            if m != plan["method"] and not matched(plan,name,m):
+                means[label+" (context only)"] = means.pop(label)
+            elif m != plan["method"]:
                 tests[label] = [dict(counts=[f"{k}_{stat}" for stat in ("wins", "losses", "ties")])]
                 if infer:
                     tests[label] += [k + "_p", k + "_holm"]
         caption = (f"{title} Mean {info['metric']} by method. Positive gains favor {method}. "
                    f"SD describes the paired gains across units grouped by {plan['unit']}.")
-        comparison = f"{title} Wins, losses and ties for {method} against each alternative."
+        if any(not matched(plan,name,m) for m in methods(plan)[1:]):
+            caption += " Context-only scores are descriptive and excluded from matched contrasts."
+        qualifier = "matched " if "comparisons" in plan else ""
+        comparison = f"{title} Wins, losses and ties for {method} against each {qualifier}alternative."
         if infer:
-            comparison += " Two-sided sign tests omit ties. Holm adjustment covers the full suite."
+            family = "matched comparisons" if "comparisons" in plan else "full suite"
+            comparison += f" Two-sided sign tests omit ties. Holm adjustment covers the {family}."
         groups = [(["Method", "Mean", "Gain", "SD", "Units"], means, caption),
                   (["Comparator", "W/L/T"] + (["Raw p", "Holm p"] if infer else []), tests, comparison)]
         for columns, rows, text in groups:

@@ -14,6 +14,10 @@
 
 Treat the headings in the rubrics as identifiers. You can change the prose beneath them freely. Each new cycle takes a copy of the style and rubrics. Existing snapshots keep their original instructions. The active role skill comes from the current checkout.
 
+## ML article types
+
+[Choose a contribution type and main page budget](ml-articles.md) for new drafts or imported papers. The method defaults below apply to general method papers. Benchmark and evaluation articles explain curation, split design, leakage controls and metrics in the named second section while leaving measured performance in Experiments.
+
 ## What earns main-text space
 
 Methods starts from the general problem, gives just enough mathematics to explain the central result and shows what the formulation allows a scientist to understand or do. Put all empirical material in Experiments. Lead with a simulation only when it isolates a mechanism the real cases leave unresolved. Connect two or more distinct real applications, giving the reader the processing, split, training, baseline and ablation choices needed to interpret the findings. Extend the story through additional cases, controls, proofs and reproducibility details in the supplement. Preserve failures that change the conclusion.

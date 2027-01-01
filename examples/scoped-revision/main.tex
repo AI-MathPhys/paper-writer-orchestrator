@@ -1,0 +1,32 @@
+\documentclass{article}
+\newtheorem{proposition}{Proposition}
+\title{Recovering a displacement from a signed observation}
+\author{Teaching example}
+\date{}
+\begin{document}
+\maketitle
+\begin{abstract}
+A squared displacement determines a distance but loses the direction of motion.
+A sign observation resolves this ambiguity.
+\end{abstract}
+
+\section{Introduction}
+A detector reports the squared displacement of a point on a line.
+Knowing which way the point moved requires additional information.
+
+\section{Identifiability}
+\begin{proposition}\label{prop:sign}
+Given $r=x^2$ and $s=\mathop{\rm sign}(x)$, the displacement is $x=s\sqrt{r}$.
+\end{proposition}
+\noindent\textit{Proof.} Since $\sqrt{x^2}=|x|$, multiplication by $s$ recovers $x$.\par
+
+\section{Discussion}
+Proposition~\ref{prop:sign} separates the information about distance from the observation
+that supplies the direction.
+
+\clearpage
+\appendix
+\section{Example}
+The example shows the ambiguity.
+The displacements $-2$ and $2$ produce the same squared reading of $4$.
+\end{document}

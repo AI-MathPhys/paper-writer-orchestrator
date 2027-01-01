@@ -83,10 +83,14 @@ def main():
     if sys.argv[1:2] == ["release"]:
         from . import release
         return release.main(sys.argv[2:])
+    if sys.argv[1:2] == ["revise"]:
+        from . import revision
+        return revision.main(sys.argv[2:])
     parser = argparse.ArgumentParser(description="Run isolated, evidence-grounded writing cycles.")
     commands = parser.add_subparsers(required=True, dest="command")
     commands.add_parser("doctor")
     commands.add_parser("release",help="Build or verify an independent review package. Use release --help.")
+    commands.add_parser("revise",help="Revise an approved TeX manuscript in a new folder. Use revise --help.")
     inventory = commands.add_parser("inventory",help="Inspect a manuscript offline for overlap and supplement size")
     inventory.add_argument("tex",type=Path)
     inventory.add_argument("--track",default="machine-learning")

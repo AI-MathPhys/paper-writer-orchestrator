@@ -8,13 +8,27 @@ Paper Writer Orchestrator (`pwo`) is a local Python framework for coordinating r
 
 Start from a research question, an experiment archive, a collection of notes, a GitHub repository or an existing manuscript. The orchestrator identifies the appropriate next stage, maintains a record of evidence and decisions, and either advances the work, requests a targeted revision or returns to research when the evidence is insufficient.
 
-The project is developed within [AI-MathPhys](https://github.com/AI-MathPhys), alongside scientific software and reproducibility work in [AI-SysBio](https://github.com/AI-SysBio). Version 0.25.0 is a research prototype. Human scientific review, independent replication and responsibility for publication remain essential.
+The project is developed within [AI-MathPhys](https://github.com/AI-MathPhys), alongside scientific software and reproducibility work in [AI-SysBio](https://github.com/AI-SysBio). Version 0.30.0 is a research prototype. Human scientific review, independent replication and responsibility for publication remain essential.
 
 **[Quick start](#quick-start-no-model-account-required) · [Publication profiles](#supported-publication-profiles) · [Workflow](#how-it-works) · [Verification](#evidence-and-verification) · [Documentation](#documentation)**
 
-## What's new in 0.25
+## What's new in 0.30
 
-[Release notes for milestones 0.22 through 0.25](docs/changes-0.25.md)
+[Changes from 0.26 through 0.30](docs/changes-0.30.md) · [Previous milestones](docs/changes-0.25.md)
+
+Start from an approved TeX manuscript and [revise only selected passages](docs/revision.md). Follow a changed theorem or measurement to its dependent claims, compare updated figures with approved artwork, and check whether a reader can recover the argument while skimming. Each profile has its own guidance for evidence and exposition. The [finalization workflow](docs/finalization.md) can build the exact deliverable, check supplied venue constraints and package a source archive.
+
+Try an appendix-only edit offline in a fresh directory.
+
+~~~sh
+python -m pwo revise examples/scoped-revision/main.tex --inspect
+python -m pwo revise examples/scoped-revision/main.tex local/revised --plan examples/scoped-revision/plan.json
+python -m pwo revise local/revised --verify
+~~~
+
+Inspect `local/revised/changes.diff` and `local/revised/changes.md`. A successful preservation check leaves unevaluated science and compilation visibly marked as **NOT CHECKED**.
+
+## Existing projects
 
 All three profiles now share [writing policies and versioned workspaces](docs/portability.md), a [scientific inventory and supplement budget](docs/synthesis.md), [research supervision](docs/supervision.md) and [revision-aware referee reports](docs/referees.md). A submission recommendation and an impact rating are recorded separately. Every new frozen draft carries its policy sources. Existing snapshots remain readable without migrating their contents.
 
@@ -239,6 +253,8 @@ The ordinary offline workflow executes no model-generated research code. Registe
 | Topic | Guide |
 |---|---|
 | Start with a question, archive or manuscript | [Intake](docs/intake.md) · [Prior work](docs/prior-work.md) |
+| Revise and deliver an existing article | [Scoped revision](docs/revision.md) · [Finalization](docs/finalization.md) |
+| Select a learning-paper structure and design comparisons | [ML article types](docs/ml-articles.md) |
 | Research and experimental scope | [Exploration and Lean](docs/exploration-and-lean.md) · [Strategy](docs/strategy.md) · [Consolidation](docs/consolidation.md) · [Research coverage](docs/synthesis.md) · [Parallel validation](docs/parallel-validation.md) |
 | Publication profiles and writing | [ML workflow](docs/writing-workflow.md) · [Nature](docs/nature-portfolio.md) · [Mathematical physics](docs/mathematical-physics.md) · [Section budgets](docs/section-budgets.md) |
 | Figures, review and presentation | [Visual workflow](docs/visual-workflow.md) · [Style](writing/STYLE.md) · [Figure guide](writing/FIGURES.md) · [Review rubrics](writing/RUBRICS.md) |

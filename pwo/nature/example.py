@@ -116,10 +116,17 @@ def answer(role, task):
     if role == "reader":
         return dict(claim=STORY,consequence="Spreading and mixing differ.",uncertainty="Other geometries remain open.")
     if role == "outline":
+        def finding(heading,purpose,figures,role,insight,limit):
+            source_keys = [k for i in figures for row in plan()["figures"][i-1]["rows"] for k in row]
+            return dict(heading=heading,purpose=purpose,figures=figures,role=role,insight=insight,limit=limit,
+                        evidence=[dict(kind="derivation",sources=source_keys,supports=insight)])
         return dict(results=[
-            dict(heading="Spreading on a ring can conceal a persistent memory",purpose="Contrast odd and even rings.",figures=[1]),
-            dict(heading="Waiting erases one memory and prolongs another",purpose="Separate parity from spatial relaxation.",figures=[2]),
-            dict(heading="The balance between waiting and moving shifts with scale",purpose="Relate finite observations to the asymptotic crossing.",figures=[3,4])],
+            finding("Spreading on a ring can conceal a persistent memory","Contrast odd and even rings.",[1],
+                    "Isolate the obstruction.","Spreading alone does not remove parity.","Even rings without pauses."),
+            finding("Waiting erases one memory and prolongs another","Separate parity from spatial relaxation.",[2],
+                    "Distinguish the mechanisms.","Waiting slows spatial decay.","Fixed ring and initial condition."),
+            finding("The balance between waiting and moving shifts with scale","Relate finite observations to the asymptotic crossing.",[3,4],
+                    "Test the scope.","The best compromise depends on scale.","Finite rings and observation windows.")],
             methods=[dict(heading="Evolution of the site probabilities",purpose="Define the transition and initial condition."),
                      dict(heading="Measures of relaxation",purpose="Compare the distributions and modes.")],
             supplements=[dict(heading="The two traces of the starting site",purpose="Recover both contrasts."),

@@ -126,7 +126,7 @@ def bindings(key, item, actions):
             if actions != {"caption"}:
                 bind(k+".title",p,"title")
         if actions != {"caption"}:
-            bind("row_sizes",item,"row_sizes","2 or 3 rows of 1 to 3 panels each, same total",
+            bind("row_sizes",item,"row_sizes","1 to 3 rows of 1 to 3 panels each, same total",
                  [len(r) for r in job["rows"]])
     else:
         if key != "opening":
@@ -154,7 +154,7 @@ def edit(key, item, actions, changes):
             check(type(value) is type(old) and value in options, "Invalid choice for "+name)
         elif name == "row_sizes":
             keys = [k for row in item["job"]["rows"] for k in row]
-            check(isinstance(value,list) and len(value) in (2,3)
+            check(isinstance(value,list) and len(value) in (1,2,3)
                   and all(type(n) is int and 1<=n<=3 for n in value) and sum(value)==len(keys),
                   "Preserve panel count and order")
             item["job"]["rows"] = [keys[sum(value[:i]):sum(value[:i+1])] for i in range(len(value))]

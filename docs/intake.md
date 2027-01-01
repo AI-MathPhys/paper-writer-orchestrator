@@ -1,5 +1,7 @@
 # Start a project at the right stage
 
+For an approved TeX source and a known editing request, use [scoped revision](revision.md) directly. This path preserves the existing manuscript, records the change in a fresh folder and leaves research inactive. Intake remains useful for deciding which stage fits unfamiliar material.
+
 A paper can be ready for language editing while its experimental claims still need verification. The [intake agent](../skills/paper-intake/SKILL.md) answers two questions separately. How far has the research progressed? What help does the author want now? The host validates the recommendation and starts one bounded piece of work.
 
 ## Bring the material you have

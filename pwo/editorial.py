@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import re
 
-from . import agents, lengths, policy
+from . import agents, lengths, ml_article, policy
 from .common import SCHEMA, Stop, check, nonempty, read, schema, strings, write
 
 WRITING = Path(__file__).resolve().parents[1] / "writing"
@@ -14,11 +14,23 @@ REPRO = ["Data sources", "Preprocessing", "Quality control"]
 DISPLAY_KINDS = {"Graphical abstract", "Figures", "Supporting figure", "Tables"}
 
 
-def guide():
+def guide(article=None, *, choose=False):
+    article = article or ml_article.profile()
     rules = {name: (WRITING / (name + ".md")).read_text(encoding="utf-8")
              for name in ("STYLE", "RUBRICS")}
     estimates = ", ".join(f"{k} {a}–{b}" for k, (a,b) in lengths.ML.items())
-    rules["STYLE"] += "\n\n" + lengths.ML_GUIDE + "\nApproximate prose words by section — " + estimates + "."
+    rules["ml_article"] = article
+    rules["STYLE"] += "\n\n" + ml_article.instructions(article, choose) + "\n" + lengths.ml_guide(article["main_pages"])
+    if article["main_pages"] == ml_article.DEFAULT_PAGES:
+        rules["STYLE"] += "\nApproximate prose words by section — " + estimates + "."
+    if choose:
+        rules["RUBRICS"] = re.sub(r"(?ms)^## Methods\n.*?(?=^## )",
+            "## Methods\n\nApply the section-two guidance of the selected ML type.\n\n",rules["RUBRICS"])
+    elif article["type"] in ml_article.DESIGN:
+        rules["RUBRICS"] = re.sub(r"(?ms)^## Methods\n.*?(?=^## )",
+            "## Methods\n\nCheck that task definitions, curation and split design address the stated "
+            "evaluation gap. Require clear eligibility, metrics, leakage controls and reference models. "
+            "Keep measured performance and empirical conclusions in Experiments.\n\n",rules["RUBRICS"])
     return rules
 
 
@@ -35,9 +47,9 @@ def rubric(text, heading):
     return prompt
 
 
-def validate(draft, *, historical=False):
+def validate(draft, *, historical=False, article=None):
     check(nonempty(draft.get("title")) and nonempty(draft.get("abstract")), "Title and abstract required")
-    check(not re.search(r"\d|\{\{|\[\[|\[@", draft["abstract"]),
+    check(ml_article.plain(draft["abstract"]) and not re.search(r"\{\{|\[\[|\[@", draft["abstract"]),
           "Keep individual measurements, citations and display references out of the abstract")
 
     def headings(nodes):
@@ -47,7 +59,11 @@ def validate(draft, *, historical=False):
         return names
 
     main, appendix = draft.get("sections"), draft.get("appendix")
-    check(headings(main) == MAIN, "Expected Introduction, Methods, Experiments, Discussion")
+    titles = headings(main)
+    check(len(titles)==4 and titles[0]==MAIN[0] and titles[2:]==MAIN[2:]
+          and ml_article.framework(titles[1]), "Expected Introduction, framework, Experiments, Discussion")
+    if article:
+        check(titles[1]==article["heading"], "Use the agreed second section heading "+article["heading"])
     contribution = main[0].get("contribution")
     check(nonempty(contribution) and "\n" not in contribution and not re.search(r"\{\{|\[\[", contribution),
           "End the introduction with one high-level contribution paragraph")
@@ -81,11 +97,15 @@ def validate(draft, *, historical=False):
             check(block is section or "subsections" not in block, "Use a single subsection level")
 
 
-def save_inputs(snapshot, draft, outline, displays, rules, studies=None):
-    validate(draft)
+def save_inputs(snapshot, draft, outline, displays, rules, studies=None, comparisons=None):
+    validate(draft, article=rules.get("ml_article"))
     story = {k: outline[k] for k in ("question", "contribution", "visual")}
     check(all(nonempty(x) for x in story.values()), "Incomplete story")
     spec = dict(pwo_schema=SCHEMA, draft=draft, story=story, displays=displays)
+    if rules.get("ml_article"):
+        spec["ml_article"] = rules["ml_article"]
+    if comparisons:
+        spec["comparisons"] = comparisons
     if studies is not None:
         spec["application_studies"] = studies
     write(snapshot / "editorial/input.json", spec)
@@ -98,8 +118,10 @@ def scope_edits(spec):
     edits = {}
     methods, experiments = spec["draft"]["sections"][1:3]
     prose = "\n".join(p for block in [methods, *methods.get("subsections", [])] for p in block["paragraphs"])
-    if re.search(r"\{\{[a-z][a-z0-9_-]*\}\}|\[\[(?:figure|table)", prose):
-        edits["methods"] = [dict(location="Methods", problem="Empirical evidence appears in the framework.",
+    design = spec.get("ml_article",{}).get("design_metrics",[])
+    markers = set(re.findall(r"\{\{([a-z][a-z0-9_-]*)\}\}", prose))
+    if markers.difference(design) or re.search(r"\[\[(?:figure|table)", prose):
+        edits["methods"] = [dict(location=methods["heading"], problem="Empirical evidence appears in the framework.",
                                  action="Move measured results and experimental displays to Experiments.")]
     if "application_studies" not in spec:
         return edits
@@ -146,7 +168,7 @@ def targets(snapshot, draft=None):
         draft = spec["draft"]
     # Archived cycles keep their original contract and section names for feedback.
     if not frozen or not legacy or "## Outlook" in rules["RUBRICS"]:
-        validate(draft, historical=frozen and legacy)
+        validate(draft, historical=frozen and legacy, article=rules.get("ml_article"))
     evidence = snapshot / "evidence"
     scope = read(evidence / "scope.json")
     metrics = read(evidence / "metrics.json")
@@ -167,6 +189,8 @@ def targets(snapshot, draft=None):
                 task["all_experiments_including_setup"] = measured["experiments"]
         if data:
             task["measurements"] = metrics
+        if kind in ("Experiments","Reproducibility","Discussion","Tables") and spec.get("comparisons"):
+            task["comparisons"] = spec["comparisons"]
         if literature:
             task["references"] = refs
         if key in ("introduction","discussion"):
@@ -181,7 +205,11 @@ def targets(snapshot, draft=None):
     add("abstract", "Abstract", {"text": draft["abstract"],
                                 "words": len(draft["abstract"].split())}, data=True)
     add("introduction", MAIN[0], main[0], literature=True)
-    add("methods", MAIN[1], main[1])
+    add("methods", MAIN[1], main[1], literature=rules.get("ml_article",{}).get("type") in ml_article.DESIGN)
+    design = rules.get("ml_article",{}).get("design_metrics",[])
+    if design:
+        check(set(design)<=metrics.keys(),"Unknown benchmark design metric")
+        items["methods"]["task"]["measurements"] = {k:metrics[k] for k in design}
     setup = {k: v for k, v in main[2].items() if k != "subsections"}
     for i, finding in enumerate(main[2]["subsections"], 1):
         add(f"finding-{i}", MAIN[2], dict(setup=setup, finding=finding,

@@ -13,6 +13,7 @@ figure-reviewer abstract introduction mathematics conclusion appendix core-repai
 director figure figure-review display-director display-maker display-reviewer""".split())
 RULES = {
     "TONE": TONE,
+    "VISUAL": {role for role in TONE if role.startswith(("display","figure","director","layout"))},
     "FRAMING": set("outline writer write polish layout-writer alignment abstract introduction conclusion review".split()),
     "ABSTRACT": set("abstract writer write polish layout-writer".split()),
     "APPENDIX": set("outline appendix writer write polish layout-writer review alignment".split()),
@@ -49,11 +50,11 @@ def effective(config, mode, routes=None):
     track = config.get("profile","machine-learning")
     check(track in TRACKS, "Unknown publication profile")
     files = [ROOT/"writing"/(k+".md") for k in RULES]
-    files.extend((ROOT/"writing").glob("CONSOLIDATION.md"))
+    files.extend(ROOT/"writing"/f for f in ("CONSOLIDATION.md","REVISION.md","READER.md","VISUAL.md"))
     files.extend((ROOT/"skills").glob("*.md"))
     files.extend((ROOT/"skills").glob("paper-*/SKILL.md"))
     if track == "machine-learning":
-        files.extend((ROOT/"writing"/f) for f in ("STYLE.md","RUBRICS.md"))
+        files.extend((ROOT/"writing"/f) for f in ("STYLE.md","RUBRICS.md","FIGURES.md","ML.md"))
     else:
         files.extend(p for p in (ROOT/"profiles"/track).glob("*.md")
                      if p.stem not in ("CMP","ATMP") or p.stem == config.get("venue"))
@@ -70,6 +71,7 @@ def effective(config, mode, routes=None):
                 venue=config.get("venue"), mode=mode, routes=routes or {},
                 configured_models={k:list(v) for k,v in agents.MODELS.items()} if live else {},
                 panel=roster if live else [], writers=list(team.WRITERS) if live and mode!="codex-only" else [],
+                ml_article=config.get("ml_article",{}) if track=="machine-learning" else {},
                 writing_preferences=preferences(config,"writer"), preference_roles=sorted(WRITERS),
                 role_policies={role:sections(role) for role in sorted(TONE)},
                 sha256=hashes, documents=documents)

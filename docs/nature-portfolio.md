@@ -52,7 +52,9 @@ With `run --autonomous`, `iterate --autonomous` or `explore --experiments`, a se
 
 ## Art direction and data contract
 
-The lab aims for four to six main figures. This count is an editorial preference. The director gives each a distinct question, takeaway and linked result. It chooses two or three rows with one to three panels per row and at least three panels per figure. For instance, a wide overview can sit above two direct comparisons. At least twelve registered panel IDs are needed to draft. Insufficient material sends the project back for evidence. A graphical abstract is optional in the scientific concept and has no required slot in the renderer.
+The lab aims for four to six main figures. The director explains a different count in the plan’s `exception` field. Each figure addresses a distinct question through one to three rows of one to three panels. An overview can stand alone or sit above two direct comparisons. A single row of three panels needs a brief `layout_reason`. Each selected source panel appears once. The evidence review can reopen research for a missing comparison. A missing graphic instead returns to the director for up to two repairs, followed by `REVISE` if necessary. No numerical panel quota triggers new experiments.
+
+The director may illustrate a supported mechanism using a diagram under `plan.schematics`. Its source must identify an existing document, measurement or panel. The host draws the steps and labels each arrow with its declared relation. A schematic is identified in the caption and cannot count as scientific evidence. An independent reviewer checks the arrows against the underlying mechanism.
 
 Astra high handles global design. Each figure has its own Astra max production call, local renderer and separate Astra high image review. A revision request can trigger two more production attempts. Remaining edits block readiness. Each `paper/figure-N/` contains PDF, SVG, PNG, the design, image review and a source-data CSV. Lowercase panel letters follow row order. The renderer reserves space for legends, uses line patterns and markers as well as colour, and checks label bounds. The 183 mm working width and small print labels follow the [Nature panel guide](https://research-figure-guide.nature.com/figures/building-and-exporting-figure-panels/). See the [Nature formatting guide](https://www.nature.com/nature/for-authors/formatting-guide) for grouping related panels. Useful examples include a [computational comparison](https://www.nature.com/articles/s43588-025-00836-3), [network dynamics](https://www.nature.com/articles/s41467-025-58276-6) and [quantum gate calibration](https://www.nature.com/articles/s41534-025-00983-5).
 
@@ -85,7 +87,43 @@ These two entries illustrate the JSON format. The offline example produces a com
 
 Use strictly increasing numeric coordinates. Each series has one value per x. Intervals require a definition and paired bounds for every series. Grid rows correspond to y. Lines, grouped bars, scatterplots and heatmaps are supported. Keep arrays small enough for the 240 kB per-call limit. The director sees summaries and evenly spaced samples. Each maker and reviewer receives the assigned arrays. Source labels are user declarations. Inspect the CSV and the source computations before submission.
 
+### Additional panel kinds
+
+Each entry still needs a source and description. The following fields allow mixed plates. The local renderer preserves the supplied values and coordinates. A panel may optionally declare `evidence_kind` using the categories below, except for a schematic.
+
+| Kind | Required fields and interpretation |
+| --- | --- |
+| `schematic` | `steps` holds two to five short labels. `links` holds one relationship for each successive pair. |
+| `phase` | Supply the heatmap fields and an ordered `phases` list. Grid cells contain zero-based integer phase codes. The caption names each category. |
+| `distribution` | Supply `ylabel` and `samples` mapping each group to its raw values. The plot shows the points, quartiles and median. |
+| `matched` | Supply the same fields and unique `units` in measurement order. Every group follows that order. Lines join the same unit across groups. |
+| `embedding` | Supply `xlabel`, `ylabel`, `reference` describing the fit or projection and `nodes` with unique lowercase IDs and fixed x and y coordinates. Each node may have a group, a label and a two-number offset in points for a leader line. The renderer never refits the map. |
+| `network` | Supply the same nodes, `directed` as a boolean and `edges` as pairs of existing IDs. |
+| `image` | Supply a PNG or JPEG basename in `image`, its lowercase `sha256` digest and the image `modality`. Put the single, correctly oriented image beside the panel registry for initial import or in the project inputs folder after initialization. Supply display-ready 8-bit grayscale, RGB or RGBA up to 50 MB and 40 megapixels. The raster is preserved as imagery inside the plate. |
+
+For example, the following two panels share a mechanism and its paired comparison.
+
+```json
+{
+  "mechanism": {
+    "kind": "schematic", "source": "illustrative rule", "description": "Decision rule",
+    "steps": ["Observation", "Estimate", "Decision"], "links": ["informs", "guides"]
+  },
+  "paired": {
+    "kind": "matched", "source": "illustrative held-out records", "description": "Same cases",
+    "evidence_kind": "observation", "ylabel": "Cost (s)", "units": ["case_a", "case_b"],
+    "samples": {"Reference": [8, 6], "Proposed": [5, 7]}
+  }
+}
+```
+
+`figure-encodings.json` records each panel’s palette and marker slots. Shared names retain their colour across panels even when their order changes. `panel-sources.json` alongside each plate preserves the ordered data, group membership, annotations, image digest and relationships that a flat CSV cannot encode. Illustrations, reference-map coordinates and photographs are excluded from numerical evidence used to lower a journal target. Only supply figures that can be shared with the selected reviewers. Review calls can include the rendered images.
+
 ## Writing and review
+
+Before drafting, each Results subsection records the scientific role of the comparison, insight, boundary and the exact evidence supporting each inference. `finding-evidence.json` records these decisions. The available kinds are `derivation`, `simulation`, `observation`, `independent_validation`, `prospective_prediction`, `intervention` and `proposed_application`. One finding may combine several kinds. The host checks that every named source exists, that declared panel kinds agree and that all evidence panels appear in the finding. Future proposals alone cannot support a finding. Reviewers judge scientific adequacy and the scope of each inference. The Discussion reviewer sees the actual findings and checks what researchers can do differently, which alternative explanation remains and what would distinguish it. The authors can justify a different Results count in `results_reason`.
+
+Quantitative results still use registered measurement tokens. Dimension labels such as 3D and integer indices or powers such as `$x^2$` are accepted without weakening the guard against raw measured values.
 
 In mixed runs, Astra starts the abstract and Discussion and Neon starts the other sections. Both models write each passage before the section review. Astra, Neon and Opus independently assess the evidence and the completed paper, including each part of a long supplement. Inspect `evidence-audit.json` and `final-audit.json` for the individual assessments. A request for further research takes priority over revision, and every reviewer must pass the paper before it can advance.
 

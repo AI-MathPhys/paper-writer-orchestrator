@@ -7,7 +7,7 @@ import subprocess
 from . import agents, consolidation, demo, editorial, evidence, exploration, figures, formal, narrative, paper, policy, team
 from .common import Stop, check, clean_env, git, manifest, nonempty, read, strings, write
 from .decision import audit, decide
-from . import displays as display_review, layout as page_review, lengths, opportunity, provenance
+from . import displays as display_review, layout as page_review, lengths, ml_article, opportunity, provenance
 
 SAMPLE = Path(__file__).resolve().parents[1] / "examples/commuting"
 
@@ -112,6 +112,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
     root = root.resolve()
     with lock(root, archive=True):
         config = read(root / "project.json")
+        ml_article.profile(config)
         pub = config.get("publication", {})
         auto = provenance.enabled(pub)
         state = read(root / "state.json") if (root / "state.json").exists() else {}
@@ -317,6 +318,13 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                     write(snapshot / "exploration.json", screened)
                     brief["exploration"] = exploration.handoff(screened, measures)
                     brief["confirmation_protocol"] = confirmation["protocol"]
+                imported = read(root / "draft.json") if review_only else None
+                article = ml_article.profile(config,imported=imported["sections"][1]["heading"] if imported else "")
+                choose = not review_only and config.get("ml_article",{}).get("type")=="auto"
+                comparisons = ml_article.comparisons(config, brief.get("confirmation_protocol"))
+                if comparisons:
+                    brief["comparisons"] = comparisons
+                brief["ml_article"] = dict(article,type="auto") if choose else article
                 prior = best.get("cycle")
                 if prior:
                     brief["prior_draft"] = read(cycles / prior / "work/writer.json")
@@ -334,6 +342,8 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                     check(active == consolidation.current(root, config, mode), "Confirmation inputs changed")
                     consolidation.feedback(root, config, active)
                 metrics, refs = evidence.capture(root, snapshot, config, cycle, refresh, confirmation, reopened)
+                if comparisons:
+                    write(snapshot/"evidence/comparisons.json", comparisons)
                 anchors = list(metrics) + list(refs)
                 intent = ask("storyline", {"brief": config["brief"], "limitations": config["limitations"],
                                           "exploration": brief.get("exploration"),
@@ -342,7 +352,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 brief["storyline"] = narrative.validate("storyline", intent, anchors=anchors)
                 write(snapshot / "narrative/storyline.json", intent)
                 from . import policies
-                rules = editorial.guide()
+                rules = editorial.guide(article, choose=choose)
                 writing_rules = dict(rules, STYLE=rules["STYLE"]+policies.preferences(config, "writer"))
                 if live and not review_only and config.get("theory", True):
                     math = ask("math", dict(brief=config["brief"], story=intent,
@@ -354,6 +364,15 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 check(strings(outline["sections"]) and outline["sections"] and
                       all(nonempty(outline.get(k)) for k in ("question", "contribution", "query",
                                                              "visual")), "Invalid outline")
+
+                if choose:
+                    check(nonempty(outline.get("article_type")), "Select a supported ML article type")
+                    article = ml_article.profile(config,proposal=outline["article_type"])
+                    brief["ml_article"] = article
+                    rules = editorial.guide(article)
+                    writing_rules = dict(rules, STYLE=rules["STYLE"]+policies.preferences(config, "writer"))
+                check(set(article["design_metrics"])<=metrics.keys(), "Unknown benchmark design metric")
+                write(snapshot/"editorial/article.json",article)
 
                 def literature():
                     leads = evidence.discover(outline["query"]) if discover else []
@@ -368,19 +387,19 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 check(set(lit["sources"]) == set(refs) and strings(lit["gaps"]),
                       "Literature agent omitted a registered source")
                 if review_only:
-                    draft = read(root / "draft.json")
+                    draft = imported
                     write(folder / "work/writer.json", draft)
                 else:
                     draft = ask("writer", {**brief, "outline": outline, "literature": lit,
                                            "engineer": engineering, "displays": [d for d in displays if d["finding"]],
                                            "guide": writing_rules, "section_feedback": edits})
-                editorial.validate(draft)
+                editorial.validate(draft,article=article)
                 visuals = None
                 if directed:
                     visuals = figures.produce(snapshot / "visuals", draft, metrics, intent, live, retry,
                                               {k: v for k, v in edits.items()
                                                if k == "opening" or k.startswith(("figure", "table", "supplement-flow"))
-                                               or k in ("length", "layout", "tone")}, tables=displays)
+                                               or k in ("length", "layout", "tone")}, tables=displays, article=article)
                     draft = figures.attach(draft, visuals)
                 assets = figures.RenderSet(snapshot, displays, visuals, metrics, retry)
                 pdf_dir = snapshot / "paper"
@@ -394,7 +413,10 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                     paper.verify_inputs(snapshot, dict(config, metrics=measures))
                     warnings.clear()
                     try:
-                        warnings.extend(paper.compile_pdf(pdf_dir))
+                        if article["main_pages"] == ml_article.DEFAULT_PAGES:
+                            warnings.extend(paper.compile_pdf(pdf_dir))
+                        else:
+                            warnings.extend(paper.compile_pdf(pdf_dir, article["main_pages"]))
                     except paper.LayoutLimit:
                         if not live or review_only:
                             raise
@@ -417,7 +439,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                     def request(payload):
                         lead = routes["writer"][0] if mode == "live" else routes["writer"]
                         return agents.ask("layout-writer", snapshot, payload, lead, retry, images=images)
-                    return page_review.ml_edit(candidate[0], key, feedback, request)
+                    return page_review.ml_edit(candidate[0], key, feedback, request, article)
 
                 (draft, items), _ = page_review.refine(pdf_dir, (draft, assets.items), preview, judge if live else None,
                                                         None if review_only else revise, assets.repair)
@@ -426,7 +448,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 if chart:
                     chart = dict(chart,caption=items["figure"]["caption"])
                 editorial.save_inputs(snapshot, draft, intent, displays, rules,
-                                      brief.get("exploration", {}).get("application_studies"))
+                                      brief.get("exploration", {}).get("application_studies"), comparisons)
                 proofs = read(pdf_dir/"obligations.json")
                 if live and not review_only:
                     write(folder/"work/writer.json", draft)
