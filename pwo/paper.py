@@ -63,9 +63,8 @@ def ai_use_statement(publication, record=None):
              r"\par\noindent Paper Writer Orchestrator \quad\url{" + provenance.REPO + "}"]
     for label, address in provenance.project_links(links):
         lines.append(r"\par\noindent " + label + r" \quad " + address)
-    for label, key in (("Scientific review report", "report_url"), ("Verification records", "verification_url")):
-        if links[key]:
-            lines.append(r"\par\noindent " + label + r" \quad " + publication_url(links, key))
+    if links["report_url"]:
+        lines.append(r"\par\noindent Scientific review report \quad " + publication_url(links, "report_url"))
     return "\n".join(lines)
 
 

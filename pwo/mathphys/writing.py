@@ -53,7 +53,7 @@ def split_existing(content):
     parts = re.split(r"(?im)^[ \t]*(?:#{1,2} +|(?:\d{1,2}|[A-Z])\. +(?=[A-Z]))"
                      r"([^\n]{1,118})[ \t]*$|^[ \t]*(abstract|introduction|conclusions?|outlook|"
                      r"(?:interpretation and )?discussion|ai use statement|data availability|code availability|"
-                     r"ai generation and scientific provenance|research and verification record)[. ]*$",
+                     r"ai generation and scientific provenance|research and (?:review|verification) record)[. ]*$",
                      content)
     result = []
     appendix = False

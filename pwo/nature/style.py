@@ -100,7 +100,7 @@ def split_existing(source):
     pattern = re.compile(r"(?im)^[ \t]*(?:#{1,3}\s+([^\n]{1,160})|(?:\d+\.?\s+)?"
                          r"(abstract|introduction|results|discussion|outlook|methods|references|"
                          r"data availability|code availability|ai use statement|ai generation and scientific provenance|"
-                         r"research and verification record|supplementary (?:information|materials?)))"
+                         r"research and (?:review|verification) record|supplementary (?:information|materials?)))"
                          r"[ \t]*\r?$")
     found = list(pattern.finditer(source))
     group = "introduction"

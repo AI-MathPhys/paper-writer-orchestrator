@@ -20,7 +20,7 @@ def reserved_heading(heading):
     return bool(re.fullmatch(r"(?:code|data|code and data|data and code|formal verification and code) "
                              r"availability(?: statement)?|(?:AI use|use of AI|AI disclosure)(?: statement)?|"
                              r"reproducibility statement|AI generation and scientific provenance|"
-                             r"research and verification record", heading.strip().rstrip("."), re.I))
+                             r"research and (?:review|verification) record", heading.strip().rstrip("."), re.I))
 
 
 def length_edit(pages, minimum=MIN_PAGES, maximum=MAX_PAGES):
@@ -117,7 +117,7 @@ def review_text(text):
     text = re.sub(r"(?m)^.*?\\write16\{PWO-CODE-PAGE:\\thepage\}.*\n", "", text)
     return re.sub(r"(?ims)^[ \t]*\\(?:sub)*section\*?\{(?:code availability|data availability|"
                   r"formal verification and code availability|reproducibility statement|ai use|ai use statement|"
-                  r"ai generation and scientific provenance|research and verification record|"
+                  r"ai generation and scientific provenance|research and (?:review|verification) record|"
                   r"(?:neurips )?(?:paper )?checklist)\}[^\n]*\n.*?"
                   r"(?=^[ \t]*\\(?:(?:sub)*section|appendix|begin\{thebibliography\}|end\{document\})|\Z)",
                   "", text)

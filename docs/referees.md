@@ -2,7 +2,9 @@
 
 Use this optional final step after freezing an ML, mathematical physics or Nature manuscript. Each referee assesses the scientific argument, its significance for the venue and the revisions they consider necessary. They recommend acceptance, minor revision, major revision or rejection. Keep disagreements visible and respond to outstanding concerns separately. The authors decide when to submit.
 
-Save a target with `--target-journal "Quantum"` in the AI-only publication settings. The target appears in the research and verification table. When no explicit target is saved, the journal profiles use the selected Nature journal, the mathematical physics editor's recommendation or the configured CMP or ATMP venue. This label leaves the writing profile unchanged.
+Save a target with `--target-journal "Quantum"` in the AI-only publication settings. The target appears in the research and review table. When no explicit target is saved, the journal profiles use the selected Nature journal, the mathematical physics editor's recommendation or the configured CMP or ATMP venue. This label leaves the writing profile unchanged.
+
+Use the public address of the compiled `report.pdf` as the manuscript's [referee report URL](publication-statements.md#paper-and-review-links). The **Independent AI review** row should link only to those reports. Before releasing the paper, check that the link opens the reports for the correct scientific text.
 
 ## Requesting reports
 

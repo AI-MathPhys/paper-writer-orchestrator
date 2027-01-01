@@ -108,7 +108,7 @@ The default byline is empty. To reproduce the author and correspondence block, a
 
 Omit correspondence to print just the name. The renderer reads these plain text fields locally. The byline appears in the project configuration and output files and can be visible on a rendered page sent for figure review. The template supplies no identities, manuscript-specific notation, verification claims or repository URLs.
 
-The standard [AI use statement](publication-statements.md) follows the main argument and precedes any appendices and references. In [Grand Tensor AI mode](publication-statements.md#grand-tensor-ai), the disclosure and research record follow the appendices and precede references. A legacy verification_note is ignored. Lean checking and verification records continue to work independently of the printed statement.
+The [AI use statement](publication-statements.md) follows the main argument, before references and appendices. In [Grand Tensor AI mode](publication-statements.md#grand-tensor-ai), the disclosure and research record occupy the same position. Link the independent AI referee reports there. Verification files stay in the project, and Lean checking works independently of the printed statement. A legacy verification_note is ignored.
 
 ## Writing and review
 

@@ -14,6 +14,7 @@ GRAND_TENSOR_BYLINE = "Grand Tensor AI"
 GRAND_TENSOR_AUTHORS = (GRAND_TENSOR_BYLINE, "Aurelien Pelissier")
 PROVENANCE_HEADING = r"\section*{AI generation and scientific provenance}"
 PROVENANCE_ANCHOR = r"\label{pwo:provenance}"
+RECORD_HEADING = "Research and review record"
 ALPHAXIV_METADATA = "alphaxiv/metadata.json"
 CONTACT = "aurelien.pelissier.38@gmail.com"
 MAINTAINER = "Aurélien Pélissier"
@@ -49,9 +50,9 @@ def options(parser):
     parser.add_argument("--manuscript-version", help="Public version such as v1, separate from the cycle")
     parser.add_argument("--target-journal", help="Intended journal for the publication record only")
     parser.add_argument("--project-url", help="Public HTTPS project folder or repository, independent of the report location")
-    parser.add_argument("--paper-folder-url", help="GitHub tree URL of the public folder containing review/ and verification/")
-    parser.add_argument("--report-url", help="Public HTTPS address of this paper's referee report")
-    parser.add_argument("--verification-url", help="Public HTTPS address of this paper's verification record")
+    parser.add_argument("--paper-folder-url", help="GitHub tree URL of the paper's public folder")
+    parser.add_argument("--report-url", help="Public HTTPS address of the independent referee reports for this paper")
+    parser.add_argument("--verification-url", help="Verification URL for the provenance file only, omitted from the manuscript")
 
 
 def grand_tensor(pub):
@@ -111,6 +112,10 @@ def release_links(pub):
     for key in ("report_url", "verification_url"):
         if publication_url(links, key) == PLACEHOLDER:
             links[key] = None
+    # The automatically saved review/report.md can be a routine assessment.
+    # Only an explicit referee destination identifies an independent report.
+    if pub.get("report_url") and links["report_url"]:
+        links["referee_report"] = True
     links["paper_folder_url"] = folder.rstrip("/") if folder else None
     links["archive_url"] = links["archive_url"] or links["paper_folder_url"] or pub.get("code_url")
     project = pub.get("project_url")
@@ -390,6 +395,24 @@ def _disclosure_prose(record):
     return [intro, assessment, warning, contact]
 
 
+def review_row(links, reviewed):
+    """Link the declared referee report without upgrading routine or pending assessments."""
+    from .paper import publication_url
+    from .policy import PLACEHOLDER
+    address = publication_url(links, "report_url")
+    if links.get("referee_report"):
+        label = "Independent AI review"
+        if address != PLACEHOLDER:
+            url = links["report_url"]
+            title = "Referee reports (PDF)" if url.lower().endswith(".pdf") else "Referee reports"
+            address = r"\href{" + url + "}{" + title + "}"
+    else:
+        label = "Scientific review report"
+    if not reviewed:
+        return label, "Unconfirmed"
+    return label, "Link pending" if address == PLACEHOLDER else address
+
+
 def disclosure(record):
     from .paper import escape, publication_url, publication_text
     from .policy import PLACEHOLDER
@@ -402,6 +425,7 @@ def disclosure(record):
     example = article["status"] == "illustration"
     heading = disclosure_heading(record)
     links = dict(record["release"])
+    publication_url(links, "verification_url")  # Validate saved metadata without typesetting it.
     if record["programme"] == "Grand Tensor Theory":
         links.setdefault("programme_url", GRAND_TENSOR)
     rows = project_links(links)
@@ -425,11 +449,10 @@ def disclosure(record):
     rows.extend([("Formal verification", escape(record["verification"]["lean"]["status"])),
                  ("Human manuscript review", "None"),
                  ("Paper Writer Orchestrator", publication_url(record["orchestrator"], "repository")),
-                 ("Scientific review report", link("report_url") if review["manuscript_review"] else "Unconfirmed"),
-                 ("Verification records", link("verification_url"))])
+                 review_row(links, review["manuscript_review"])])
     if not links.get("archive_url") or links["archive_url"] not in (links.get("project_url"),links.get("paper_folder_url")):
         rows.append(("Reproducibility materials", link("archive_url")))
-    table = [r"\medskip\noindent\textbf{Research and verification record}\par\smallskip",
+    table = [r"\medskip\noindent\textbf{" + RECORD_HEADING + r"}\par\smallskip",
              r"{\small\renewcommand{\arraystretch}{1.1}\noindent",
              r"\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.35\linewidth}>{\raggedright\arraybackslash}X@{}}",
              r"\toprule\textbf{Component} & \textbf{Record}\\\midrule"]

@@ -182,11 +182,12 @@ class Disclosure(unittest.TestCase):
         self.assertEqual(len(record["contributions"]),len(calls))
         self.assertEqual(record["review"]["model_overlap"],"overlapping models")
         tex = p.disclosure(record)
-        for url in (p.REPO, pub["report_url"], pub["archive_url"]):
+        for url in (p.REPO, pub["archive_url"]):
             self.assertIn(r"\url{" + url + "}", tex)
+        self.assertIn(r"Independent AI review & \href{https://example.org/v2/report}{Referee reports}", tex)
         self.assertIn(r"\href{mailto:" + p.CONTACT + "}", tex)
         self.assertEqual(record["review"]["open_issues"], ["Domain"])
-        self.assertIn("Verification records & Link pending",tex)
+        self.assertNotIn("Verification records", tex)
         self.assertIn("1 checked declaration",tex)
         self.assertIn("Claude Opus 5.6 (novelty, physics)", tex)
         self.assertNotIn("Gemini 4 Carbon",tex)
@@ -233,9 +234,9 @@ class Disclosure(unittest.TestCase):
                    code_url="https://example.org/project_code")
         record = p.build(pub, "Title", [], profile="CMP", mode="codex-only")
         tex = p.disclosure(record)
-        self.assertIn("Scientific review report & Unconfirmed", tex)
+        self.assertIn("Independent AI review & Unconfirmed", tex)
         self.assertNotIn(pub["report_url"], tex)
-        self.assertIn("Verification records & Link pending", tex)
+        self.assertNotIn("Verification records", tex)
         self.assertIn(r"Reproducibility materials & \url{https://example.org/project_code}", tex)
         record["release"]["verification_url"] = r"https://example.org/}\input{bad}"
         with self.assertRaises(Stop):
@@ -254,14 +255,26 @@ class Disclosure(unittest.TestCase):
             self.assertEqual(record["release"]["project_url"],folder)
             for key, path in (("report_url","review/report.md"), ("verification_url","verification/README.md")):
                 self.assertEqual(record["release"][key], root+"/"+path)
-                self.assertIn(r"\url{" + root+"/"+path+"}", tex)
+            self.assertIn(r"Scientific review report & \url{" + root+"/review/report.md}", tex)
+            self.assertNotIn("Independent AI review", tex)
+            self.assertNotIn("/verification/", tex)
             self.assertIn(r"Paper Writer Orchestrator & \url{" + p.REPO + "}", tex)
+            referee = dict(pub, report_url=root+"/review/report.pdf")
+            record = p.build(referee, "Title", calls, profile=profile, mode="mixed", reports={"rigor":{}})
+            tex = paper.ai_use_statement(referee, record)
+            self.assertIn(r"Independent AI review & \href{" + referee["report_url"] + r"}{Referee reports (PDF)}\\", tex)
+            self.assertEqual(tex.count("/review/report"), 1)
+            self.assertNotIn("/verification/", tex)
+            self.assertNotIn("Verification records", tex)
+            self.assertEqual(record["release"]["verification_url"], root+"/verification/README.md")
         draft = p.build(pub, "Title", [], profile="CMP", mode="example")
         self.assertNotIn("/review/report.md",p.disclosure(draft))
         override = dict(pub, mode="human-reviewed", report_url="https://example.org/report.pdf")
         tex = paper.ai_use_statement(override)
-        for url in (p.REPO, override["report_url"], root+"/verification/README.md"):
+        for url in (p.REPO, override["report_url"]):
             self.assertIn(r"\url{"+url+"}", tex)
+        self.assertNotIn("/verification/", tex)
+        self.assertNotIn("Verification records", tex)
         self.assertNotIn("/review/report.md", tex)
         self.assertNotIn("Grand Tensor AI", tex)
         for bad in (folder+"/../other", folder+"?token=private", folder.replace("tree","blob"),
@@ -283,6 +296,12 @@ class Disclosure(unittest.TestCase):
         self.assertIn(r"\url{"+folder+"}",text)
         self.assertNotIn(p.GRAND_TENSOR,text)
 
+    def test_new_and_legacy_record_headings_stay_out_of_review(self):
+        for heading in ("Research and review record", "Research and verification record"):
+            self.assertTrue(policy.reserved_heading(heading))
+            tex = "\\section*{" + heading + "}\nAdministrative note\n\\appendix\nProof"
+            self.assertEqual(policy.review_text(tex), "\\appendix\nProof")
+
     def test_project_link_and_session_details(self):
         for bad in ("https://example.org/../test","https://example.org/x?token=private",
                     r"https://example.org/}\input{private}","file:///local"):
@@ -293,7 +312,7 @@ class Disclosure(unittest.TestCase):
             calls=[p.contribution("audit","astra",dict(article=True,lens=lens),str(i))
                    for i,lens in enumerate(("prior reviews of rounds 1--18","all 20 sessions","rigor"))]
             record=p.build(pub,"Title",calls,profile=profile,mode="mixed",cycle=72,round_id=20)
-            table=p.disclosure(record).split("Research and verification record")[1]
+            table=p.disclosure(record).split("Research and review record")[1]
             self.assertIn("https://example.org/public",table)
             self.assertIn("rigor",table)
             self.assertIn("GPT-6.3 Astra",table)
@@ -322,12 +341,17 @@ class Disclosure(unittest.TestCase):
         self.assertRegex(info,r"Author:\s+Grand Tensor AI, Aurelien Pelissier")
         self.assertIn("mailto:"+p.CONTACT, annotations)
         self.assertIn(p.CONTACT, "".join(pdf.split()))
-        for url in (p.GRAND_TENSOR, p.REPO, pub["report_url"], pub["verification_url"], pub["archive_url"]):
+        for url in (p.GRAND_TENSOR, p.REPO, pub["archive_url"]):
             self.assertIn(url, "".join(pdf.split()))
             self.assertIn(url, annotations)
+        self.assertIn("Independent AI review Referee reports (PDF)", " ".join(pdf.split()))
+        self.assertEqual(annotations.count(pub["report_url"]), 1)
+        self.assertNotIn(pub["verification_url"], annotations)
+        self.assertNotIn("verification records", " ".join(pdf.lower().split()))
+        self.assertNotIn("verification_records", "".join(pdf.split()))
         self.assertGreaterEqual(annotations.count(p.GRAND_TENSOR),3)
         self.assertGreaterEqual(annotations.count(p.REPO),2)
-        prose = pdf.split("Research and verification record")[0]
+        prose = pdf.split("Research and review record")[0]
         self.assertIn("This manuscript was generated by the paper-writer-orchestrator", " ".join(prose.split()))
         for url in (p.REPO,p.GRAND_TENSOR):
             self.assertIn("("+url+")","".join(prose.split()))
@@ -390,6 +414,8 @@ class Disclosure(unittest.TestCase):
         annotations = subprocess.check_output(["pdfinfo","-url",str(out/"paper/main.pdf")], encoding="utf8")
         for filename in ("review/report.md", "verification/README.md"):
             self.assertTrue((out/filename).is_file())
-            self.assertIn("https://github.com/example/paper/blob/main/"+filename, annotations)
+            self.assertEqual(record["release"]["sha256"][filename], digest(out/filename))
+        self.assertIn("https://github.com/example/paper/blob/main/review/report.md", annotations)
+        self.assertNotIn("/verification/", annotations)
         self.assertFalse(read(out/"paper/layout.json")["overfull"])
         cli.verify(self.root, None)
