@@ -102,7 +102,10 @@ def record(request, reply, evaluate):
 
 def journal(session, folder, request):
     """One independent review after parallel investigations, before resource allocation."""
-    reply = session.ask(ROLE, request, model="opus")
+    from . import agents
+    lean_ext = (getattr(session, "mode", None) == "mixed"
+                and agents.routing_profile(getattr(session, "cfg", None)) == "lean-external")
+    reply = session.ask(ROLE, request, model="neon" if lean_ext else "opus")
     result = record(request,reply,lambda follow:session.ask(ROLE, follow, model="astra-math"))
     if result["events"]:
         write(folder/"companions.json",result)

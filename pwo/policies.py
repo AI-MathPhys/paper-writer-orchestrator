@@ -75,6 +75,7 @@ def effective(config, mode, routes=None):
                 panel=roster if live else [], writers=list(team.WRITERS) if live and mode!="codex-only" else [],
                 ml_article=config.get("ml_article",{}) if track=="machine-learning" else {},
                 editorial_stage=config.get("editorial_stage","auto"),
+                routing=agents.routing_profile(config),
                 project_guidance_supplied=bool(preferences(config,"writer",shared=True)), preference_roles=sorted(WRITERS),
                 role_policies={role:sections(role) for role in sorted(TONE)},
                 sha256=hashes, documents=documents)

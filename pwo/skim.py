@@ -20,7 +20,7 @@ def call(root, model, role, stage, prompt, data, fields, validate, *, images=())
     instruction, key, delivery = editorial_reading.packet(
         folder,model,role,{"stage":stage},NO_TOOLS+prompt,data,fields)
     if images:
-        check(agents.family(model)=="codex", "Use an image-capable reviewer")
+        check(agents.family(model) in ("codex", "agy"), "Use an image-capable reviewer")
         expected = {f"page-{i:03}.png":digest(src) for i,src in enumerate(images,1)}
         delivery["images"] = expected
         key = fingerprint([key,expected])

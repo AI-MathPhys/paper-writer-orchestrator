@@ -122,11 +122,13 @@ def validate(role, rows, items, article, readers):
                 check(nonempty(row.get("rebuttal")), "Explicitly reconsider inclusion of "+k)
 
 
-def review(directory, tex, items, track, mode):
+def review(directory, tex, items, track, mode, *, config=None):
     check(mode in {"mixed","live","example","fixture","codex-only"}, "Unknown manuscript review mode")
     article = body(tex)
     check(normalize(article), "Missing manuscript body")
-    models = dict(expansion="astra", companion="astra" if mode=="codex-only" else "opus",
+    lean_ext = (mode in {"mixed", "live"} and agents.routing_profile(config) == "lean-external")
+    models = dict(expansion="neon" if lean_ext else "astra",
+                  companion="astra" if mode=="codex-only" else "opus",
                   coverage="astra-math")
     scripted = mode in {"fixture","example"}
     reports = {role:{} for role in ROLES}
@@ -222,7 +224,7 @@ def gate(root, output, handoff, track, mode, scope=None, *, references=None, blo
               and fingerprint(record)==handoff["review_hash"], "Retrospective changed before manuscript audit")
     path = output/"paper/main.tex"
     tex = path.read_bytes().decode()
-    result = review(root/"work/manuscript-review",tex,inventory(record,scope),track,mode)
+    result = review(root/"work/manuscript-review",tex,inventory(record,scope),track,mode,config=settings)
     if references is not None:
         from . import framing, prose, publications
         gaps = publications.audit(root,output,tex,references,track,mode,literature_search)

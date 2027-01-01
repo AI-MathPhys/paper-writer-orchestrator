@@ -252,8 +252,9 @@ def _intent(intent):
     return {k:intent[k] for k in keys if isinstance(intent,dict) and nonempty(intent.get(k))}
 
 
-def audit(root, output, tex, track, mode, intent, *, paper=None):
+def audit(root, output, tex, track, mode, intent, *, paper=None, config=None):
     """Inspect a scheduled milestone. Never invoke an editor, researcher or venue selector."""
+    from . import agents
     check(mode in ("offline","fixture","example","codex-only","mixed","live"),"Unknown audience mode")
     live = mode in ("codex-only","mixed","live")
     sha = hashlib.sha256(tex.encode()).hexdigest()
@@ -265,9 +266,10 @@ def audit(root, output, tex, track, mode, intent, *, paper=None):
               "Use the matching manuscript for audience figures")
     result = dict(manuscript=sha, track=track, mode=mode, status="NOT CHECKED", route="KEEP",
                   confidence="NOT CHECKED", tasks=[], missing=missing, readers={}, models={}, views={})
-    models = dict.fromkeys(views,"astra")
+    lean_ext = (mode in ("mixed", "live") and agents.routing_profile(config) == "lean-external")
+    models = dict.fromkeys(views, "neon" if lean_ext else "astra")
     models.update(statements="astra-math",expert="astra-math")
-    if mode!="codex-only":
+    if mode!="codex-only" and not lean_ext:
         models["adjacent"] = "opus"
     with tempfile.TemporaryDirectory() as temp:
         images, unavailable = _images(tex,paper,art,Path(temp)) if live else ({},[])

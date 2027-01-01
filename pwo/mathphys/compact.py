@@ -4,7 +4,7 @@ import copy
 import re
 from pathlib import Path
 
-from .. import cycle, provenance, supervision
+from .. import cycle, provenance, severity, supervision
 from ..common import Stop, check, git, manifest, nonempty, read, strings, write
 from ..formal import fingerprint
 from . import engine, literature, render, research, telemetry, writing
@@ -440,7 +440,14 @@ def draft(session,snap,last,decision,directory,context):
         session.tracker.event("draft",title=article["title"],edits=edits)
         review_packet={k:v for k,v in packet.items() if k not in ("prior_draft_for_revision","repair_response","overflow_context")}
         reports=research.audit(session,review_packet,graph,out,article)
-        issues=list(dict.fromkeys([*unresolved,*edits,*(t for r in reports.values() for t in r["tasks"])]))
+        tagged = [("unresolved", t) for t in unresolved]
+        tagged.extend(("exposition", t) for t in edits)
+        for lens, rep in reports.items():
+            tagged.extend((lens, t) for t in rep["tasks"])
+        if (out/"hygiene.json").is_file():
+            tagged.extend(("hygiene-advisory", t) for t in read(out/"hygiene.json").get("advisories", []))
+        pre_triage = severity.triage(tagged)
+        issues = list(pre_triage["blocking"])
         if auto:
             record=provenance.build(pub,article["title"],session.contributions,profile=session.cfg["venue"],
                 target_journal=decision["recommended"],
@@ -451,24 +458,38 @@ def draft(session,snap,last,decision,directory,context):
             provenance.save(out,record,reports)
             write(folder/"contributions.json",session.contributions)
         from .. import manuscript_review
-        issues.extend(manuscript_review.gate(session.root,out,last["retrospective"],
-                                             session.cfg["venue"],session.mode, references=refs,
-                                             literature_search=packet.get("literature_search"),blocked=bool(issues)))
+        editorial_tasks = manuscript_review.gate(session.root,out,last["retrospective"],
+                                                 session.cfg["venue"],session.mode, references=refs,
+                                                 literature_search=packet.get("literature_search"),
+                                                 settings=session.cfg,blocked=bool(issues))
+        tagged.extend(("editorial", t) for t in editorial_tasks)
         cited=read(out/"paper/citations.json")
         if not cited:
-            issues.append("Cite the relevant verified literature.")
+            tagged.append(("citations", "Cite the relevant verified literature."))
         for k in context.get("required_citations",[]):
             if k not in cited:
-                issues.append("Attribute the inherited result using [@"+k+"].")
+                tagged.append(("citations", "Attribute the inherited result using [@"+k+"]."))
         overfull=read(out/"paper/layout.json")["overfull"]
         if overfull:
-            issues.append("Fix overflowing material. "+" ".join(overfull)[:1100])
+            tagged.append(("overflow", "Fix overflowing material. "+" ".join(overfull)[:1100]))
+        triaged = severity.triage(tagged)
+        write(folder/"severity.json", triaged)
+        # In explicit fast preprint tier ('minor'), P1 local polish items after a repair pass
+        # are logged as advisories once all P0 blockers are resolved.
+        if session.cfg.get("editorial_stage") == "minor" and not triaged["p0"] and attempt >= 1:
+            issues = []
+            advisory_notes = list(dict.fromkeys([*triaged["p1"], *triaged["p2"]]))
+        else:
+            issues = list(triaged["blocking"])
+            advisory_notes = list(triaged["advisory"])
         verdict=disposition(issues,attempt,session.mode=="codex-only")
         if auto:
             if verdict=="READY_FOR_AUTHOR_REVIEW":
                 verdict="AUTOMATED_REVIEW_COMPLETE"
             provenance.decision(out,verdict,issues)
         saved=dict(verdict=verdict,repairs=attempt,claims=raw,issues=issues,
+                   advisories=advisory_notes,
+                   severity=dict(p0=len(triaged["p0"]),p1=len(triaged["p1"]),p2=len(triaged["p2"])),
                    path=str(out),hashes=manifest(out),journal=decision["recommended"])
         saved["supervision"] = supervision.assessment(
             supervision.MATH, verdict, mode=session.mode, target=session.cfg["venue"],

@@ -104,12 +104,12 @@ def native(root,output,tex,track,mode,intent,history,*,config=None,paper=None,bl
     elif (tasks:=skim.audit(root,output,tex,track,mode,intent)):
         details.update(status="DEFERRED",reason="Address the initial reading first.",tasks=tasks)
     elif live:
-        report = audience.audit(root,output,tex,track,mode,intent,paper=paper or output/"paper/main.tex")
+        report = audience.audit(root,output,tex,track,mode,intent,paper=paper or output/"paper/main.tex",config=config)
         details.update(status=report["status"],route=report["route"],tasks=report["tasks"])
         if report["status"]=="PASS" and not report["tasks"] and report["route"]=="KEEP":
             write(path,dict(signature=current,seal=fingerprint(current)))
     else:
         # The offline skim preserves the earlier inspection artifact. It is never a vote.
-        audience.audit(root,output,tex,track,mode,intent,paper=paper or output/"paper/main.tex")
+        audience.audit(root,output,tex,track,mode,intent,paper=paper or output/"paper/main.tex",config=config)
     write(output/"editorial-schedule.json",details)
     return details["tasks"]

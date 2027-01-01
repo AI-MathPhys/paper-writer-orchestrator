@@ -334,11 +334,102 @@ def revise(source, output, plan, *, candidate=None, live=False, codex_only=False
     return verify(output)
 
 
+def export_from_draft(draft_dir, output_dir, *, mode="targeted", editorial_stage="minor"):
+    """Bridge a finished mathphys draft directory into a ready-to-run pwo revise workspace."""
+    check(mode in MODES, f"Unsupported revision mode {mode!r}")
+    check(editorial_stage in ("auto", "minor", "major", "final"), f"Invalid editorial_stage {editorial_stage!r}")
+    draft_root = Path(draft_dir).resolve()
+    check(draft_root.is_dir(), f"Draft directory not found: {draft_root}")
+    manuscript_dir = (draft_root / "manuscript" if (draft_root / "manuscript/paper/main.tex").is_file()
+                      else draft_root)
+    source_tex = manuscript_dir / "paper/main.tex"
+    check(source_tex.is_file(), f"Could not locate paper/main.tex under {draft_root}")
+    out = Path(output_dir).resolve()
+    check(not out.exists(), f"Choose a fresh destination directory: {out}")
+    _, _, files, _ = _source(source_tex)
+    src_copy = out / "source"
+    src_copy.mkdir(parents=True)
+    for name, src_path in files.items():
+        dest = src_copy / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src_path, dest)
+    staged_tex = src_copy / source_tex.name
+    info = inspect(staged_tex)
+    # Detect venue from provenance or parent project config when available.
+    venue = "CMP"
+    for candidate in (manuscript_dir / "provenance.json", draft_root.parent / "effective-policy.json",
+                      draft_root.parent / "config.json"):
+        if candidate.is_file():
+            meta = read(candidate)
+            found = meta.get("venue") or meta.get("profile")
+            if found in ("CMP", "ATMP"):
+                venue = found
+                break
+    # Pre-populate the revision claim ledger from graph.json / selected-graph.json.
+    reg_claims = info["registry"]["claims"]
+    graph_data = {}
+    for gpath in (draft_root / "graph.json", draft_root / "selected-graph.json",
+                  manuscript_dir.parent / "graph.json", manuscript_dir.parent / "selected-graph.json"):
+        if gpath.is_file():
+            loaded = read(gpath)
+            if isinstance(loaded, dict):
+                graph_data = loaded
+                break
+    claims = {}
+    for cid, entry in graph_data.items():
+        label = f"cl:{cid}"
+        if label not in reg_claims or not isinstance(entry, dict):
+            continue
+        deps = [f"cl:{d}" for d in entry.get("depends", []) if f"cl:{d}" in reg_claims]
+        claims[label] = dict(kind=reg_claims[label]["kind"], depends=deps)
+    # Lock all figure assets by default.
+    artwork = {}
+    for name in sorted(info["assets"]):
+        ext = Path(name).suffix.lower()
+        if ext in (".pdf", ".png", ".jpg", ".jpeg"):
+            artwork[name] = dict(lock="file", vector=(ext == ".pdf"))
+    locked = ["abstract"] if "abstract" in info["sections"] else []
+    editable = [s for s in info["sections"] if s not in locked]
+    plan = dict(
+        mode=mode,
+        track="mathematical-physics",
+        venue=venue,
+        editorial_stage=editorial_stage,
+        sha256=info["sha256"],
+        assets=info["assets"],
+        locked=locked,
+        sections=[] if mode == "finalize" else editable,
+        artwork=artwork,
+        claims=claims,
+    )
+    # Validate the generated plan offline before writing.
+    _scope(plan, spans.split(staged_tex.read_text(encoding="utf8")))
+    plan_path = out / "plan.json"
+    write(plan_path, plan)
+    citations = read(manuscript_dir / "paper/citations.json") if (manuscript_dir / "paper/citations.json").is_file() else []
+    meta_path = out / "draft-metadata.json"
+    write(meta_path, dict(
+        source_draft=str(draft_root),
+        manuscript=str(manuscript_dir),
+        staged_source=str(staged_tex),
+        citations=citations,
+        sections=info["sections"],
+        claims=sorted(claims),
+        artwork=sorted(artwork),
+    ))
+    return dict(source=str(staged_tex), plan=str(plan_path), metadata=str(meta_path),
+                sections=info["sections"], claims=len(claims), artwork=sorted(artwork))
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description="Revise a pinned manuscript in a fresh private directory.")
-    parser.add_argument("source",type=Path)
+    parser.add_argument("source",nargs="?",type=Path)
     parser.add_argument("output",nargs="?",type=Path)
     parser.add_argument("--plan",type=Path)
+    parser.add_argument("--from-draft",type=Path,help="Export a finished mathphys draft directory into a ready-to-run revise workspace")
+    parser.add_argument("--mode",default="targeted",choices=MODES,help="Initial revision mode when using --from-draft")
+    parser.add_argument("--stage",default="minor",choices=("auto","minor","major","final"),
+                        help="Initial editorial_stage when using --from-draft")
     parser.add_argument("--candidate",type=Path,help="Check a supplied replacement TeX against the same scope")
     parser.add_argument("--inspect",action="store_true",help="List sections, source pins and scientific identities")
     parser.add_argument("--verify",action="store_true",help="Check a previous revision folder offline")
@@ -346,6 +437,13 @@ def main(argv):
     parser.add_argument("--codex-only",action="store_true")
     parser.add_argument("--personal",metavar="PROJECT",help="Check approved local preferences privately")
     args = parser.parse_args(argv)
+    if args.from_draft:
+        dest = args.output or args.source
+        check(dest, "Use revise --from-draft DRAFT_DIR OUTPUT_DIR")
+        exported = export_from_draft(args.from_draft, dest, mode=args.mode, editorial_stage=args.stage)
+        print("Exported revise workspace:", exported["plan"])
+        return 0
+    check(args.source, "Supply SOURCE manuscript or --from-draft DRAFT_DIR")
     if args.inspect:
         print(json.dumps(inspect(args.source),indent=2,ensure_ascii=False))
         return 0

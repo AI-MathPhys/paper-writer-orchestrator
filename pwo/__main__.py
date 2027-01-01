@@ -114,6 +114,9 @@ def main():
     toggles.add_argument("--selective-gemini", action="store_true",
                          help="Use Neon for creative directions, strategic votes and major scientific assessments")
     toggles.add_argument("--resume-gemini", action="store_true", help="Restore unrestricted Gemini assignments")
+    toggles.add_argument("--lean-external", action="store_true",
+                         help="Opt-in routing profile that shifts high-volume work to Gemini while preserving 2-family independent review")
+    toggles.add_argument("--full-routing", action="store_true", help="Restore full default multi-provider routing")
     from . import branch_pool
     branch_pool.arguments(commands.add_parser("branches", help="Run or inspect parallel public-data studies"))
     synthesis = commands.add_parser("synthesis", help="Inventory strategic research and review coverage before writing")
@@ -318,21 +321,34 @@ def main():
     if args.command == "providers":
         marker = agents.GEMINI_PAUSE
         selective = agents.GEMINI_SELECT
+        lean_ext = agents.EXTERNAL_LEAN
         if args.pause_gemini:
             marker.parent.mkdir(exist_ok=True)
             marker.touch()
+            lean_ext.unlink(missing_ok=True)
         elif args.selective_gemini:
             selective.parent.mkdir(exist_ok=True)
             selective.touch()
             marker.unlink(missing_ok=True)
+            lean_ext.unlink(missing_ok=True)
+        elif args.lean_external:
+            lean_ext.parent.mkdir(exist_ok=True)
+            lean_ext.touch()
+            marker.unlink(missing_ok=True)
+            selective.unlink(missing_ok=True)
+        elif args.full_routing:
+            lean_ext.unlink(missing_ok=True)
         elif args.resume_gemini:
             selective.unlink(missing_ok=True)
             marker.unlink(missing_ok=True)
+            lean_ext.unlink(missing_ok=True)
         label = (" (Gemini paused)" if marker.exists() else
                  " + Gemini (selective: creative directions, strategic votes and major scientific assessments)"
-                 if selective.exists() else " + Gemini (full)")
+                 if selective.exists() else
+                 " + Gemini (lean-external: 2-family independent audits, Gemini-heavy drafting/exploration)"
+                 if lean_ext.exists() else " + Gemini (full)")
         print("Codex + Claude" + label)
-        if args.pause_gemini or args.resume_gemini or args.selective_gemini:
+        if any((args.pause_gemini, args.resume_gemini, args.selective_gemini, args.lean_external, args.full_routing)):
             print("Restart running controllers to apply the new assignments.")
         return 0
     if args.command=="notes":

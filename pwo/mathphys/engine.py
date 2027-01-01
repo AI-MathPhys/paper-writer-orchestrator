@@ -56,7 +56,9 @@ def coauthor(session, role, task, lead="neon"):
     if not agents.GEMINI_FULL and lead == "neon":
         lead = "astra"
     draft = session.ask(role, task, model=lead)
-    if session.mode != "mixed" or len(team.WRITERS) == 1:
+    if getattr(session, "mode", None) != "mixed" or len(team.WRITERS) == 1:
+        return draft
+    if agents.routing_profile(getattr(session, "cfg", None)) == "lean-external" and lead == "neon":
         return draft
     second = next(model for model in team.WRITERS if model != lead)
     return session.ask(role, dict(task, draft_to_revise=draft), model=second)
@@ -66,8 +68,13 @@ def scientific_audit(session, task, *, claims=None):
     """Evaluate each evidence or final-manuscript packet independently."""
     rigor = task.get("lens") == "rigor"
     summary = "findings" if claims is not None else "why"
-    panel = team.MILESTONE_PANEL if agents.selective_assignment("audit", task) else team.TRIO
-    models = panel if session.mode == "mixed" else (("astra",) if rigor else ("opus",))
+    lean_ext = (getattr(session, "mode", None) == "mixed" and agents.routing_profile(getattr(session, "cfg", None)) == "lean-external")
+    if lean_ext:
+        lens = task.get("lens", "")
+        models = ("astra", "neon") if lens in ("rigor", "novelty") else ("opus", "neon")
+    else:
+        panel = team.MILESTONE_PANEL if agents.selective_assignment("audit", task) else team.TRIO
+        models = panel if session.mode == "mixed" else (("astra",) if rigor else ("opus",))
     votes = {}
     for model in models:
         provider = "astra-math" if rigor and model == "astra" else model
@@ -150,10 +157,14 @@ class Session:
 
     def _ask(self, role, task, *, model=None, image=None):
         if not model:
-            model = ("astra-max" if role == "figure" else "astra-math" if role in
-                     ("branch", "investigate", "synthesis") else "opus" if role in
-                     ("architect", "formalizer", "debugger", "audit", "review", "equivalence") else
-                     "neon" if role in (*WRITERS, "transitions") else "astra")
+            lean_ext = (self.mode == "mixed" and agents.routing_profile(self.cfg) == "lean-external")
+            if lean_ext and role == "review":
+                model = "neon"
+            else:
+                model = ("astra-max" if role == "figure" else "astra-math" if role in
+                         ("branch", "investigate", "synthesis") else "opus" if role in
+                         ("architect", "formalizer", "debugger", "audit", "review", "equivalence") else
+                         "neon" if role in (*WRITERS, "transitions") else "astra")
         if model == "neon" and not (agents.GEMINI_SELECTIVE and agents.selective_assignment(role, task)):
             model = agents.IMPLEMENTER
         if self.mode == "codex-only" and model in ("neon", "opus"):

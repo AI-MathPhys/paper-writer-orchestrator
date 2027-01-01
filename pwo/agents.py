@@ -17,6 +17,8 @@ from .common import Stop, check, clean_env, manifest, nonempty, read, write
 SKILLS = Path(__file__).resolve().parents[1] / "skills"
 GEMINI_PAUSE = SKILLS.parent / "local/gemini-paused"
 GEMINI_SELECT = SKILLS.parent / "local/gemini-selective"
+EXTERNAL_LEAN = SKILLS.parent / "local/external-lean"
+ROUTING_PROFILES = ("full", "lean-external")
 # Freeze assignments for one process. Recheck the local pause before every
 # Antigravity subprocess, including retries by an already running controller.
 GEMINI_PAUSED = GEMINI_PAUSE.exists()
@@ -62,6 +64,17 @@ PREVIOUS_MODELS["fable"] = ("claude", "claude-fable-5-2", "high")
 
 def family(provider):
     return MODELS[provider][0] if provider in MODELS else provider
+
+
+def routing_profile(config=None):
+    """Resolve opt-in provider routing ('full' default, or 'lean-external' to halve external calls)."""
+    if GEMINI_PAUSED or GEMINI_SELECTIVE:
+        return "full"
+    value = ((config or {}).get("routing") if isinstance(config, dict) else None) or os.environ.get("PWO_ROUTING")
+    if not value:
+        return "lean-external" if EXTERNAL_LEAN.exists() else "full"
+    check(value in ROUTING_PROFILES, f"Choose routing profile from {ROUTING_PROFILES}")
+    return value
 READER_FIELDS = {"abstract", "introduction", "figure_caption"}
 
 # Proof agents need the exact editable text and all checked signatures. Never

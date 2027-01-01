@@ -56,12 +56,17 @@ def numerical(job, folder):
 
 def explore(session, packet, folder, prior, feedback, execute, mature=False, memory=None):
     base = dict(packet, previous=prior, objections=feedback, mature=mature, execute=execute)
+    lean_ext = (getattr(session, "mode", None) == "mixed" and agents.routing_profile(getattr(session, "cfg", None)) == "lean-external")
     def branch(lens):
-        model = "astra-math"
-        if agents.GEMINI_SELECTIVE and lens == agents.MATH_CONNECTION:
-            model = agents.IDEATOR
-        elif lens == LENSES[7]:
-            model = agents.IMPLEMENTER
+        if lean_ext:
+            model = ("astra-math" if lens in (LENSES[3], LENSES[8]) else
+                     "opus" if lens == agents.MATH_CONNECTION else "neon")
+        else:
+            model = "astra-math"
+            if agents.GEMINI_SELECTIVE and lens == agents.MATH_CONNECTION:
+                model = agents.IDEATOR
+            elif lens == LENSES[7]:
+                model = agents.IMPLEMENTER
         proposal = session.ask("branch", dict(base, lens=lens, scope_review=companions.context(memory)), model=model)
         check(all(nonempty(proposal.get(k)) for k in ("direction", "statement", "work", "obstacle", "test", "impact")),
               "Incomplete exploratory branch")
@@ -77,7 +82,8 @@ def explore(session, packet, folder, prior, feedback, execute, mature=False, mem
                 proposal["diagnostic"] = "Failed diagnostic, no evidence. " + str(exc)[:180]
                 session.tracker.event("diagnostic-failure",agent=lens,error=str(exc)[:180])
                 write(target/"failure.json",dict(error=proposal["diagnostic"]))
-        detailed = session.ask("investigate", dict(base, proposal=proposal, lens=lens))
+        inv_model = ("opus" if lens == LENSES[3] else "neon") if lean_ext else None
+        detailed = session.ask("investigate", dict(base, proposal=proposal, lens=lens), model=inv_model)
         check(all(type(detailed[k]) is int and 1 <= detailed[k] <= 5 for k in ("impact", "fit"))
               and all(nonempty(detailed[k]) for k in ("work", "risk", "implication")), "Missing investigation")
         return dict(proposal=proposal, assessment=detailed)
