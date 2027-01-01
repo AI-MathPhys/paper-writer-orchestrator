@@ -7,7 +7,7 @@ import re
 import shutil
 import tempfile
 
-from . import agents, referees, supervision
+from . import agents, provenance, referees, supervision
 from .common import Stop, check, digest, nonempty, read, write
 from .formal import fingerprint
 
@@ -22,6 +22,33 @@ TEXT = {".md", ".txt", ".tex", ".csv", ".json", ".jsonl", ".lean", ".tsv"}
 
 def _regular(path):
     return not path.is_symlink() and not getattr(path, "is_junction", lambda: False)()
+
+
+def stage_authors(source, stage):
+    """Carry the registered author override, never an earlier abstract or disclosure."""
+    if source.name != "main.tex" or source.parent.name != "paper":
+        return None
+    folder = source.parent.parent
+    path = folder/provenance.ALPHAXIV_METADATA
+    if not path.is_file() or not _regular(path.parent) or not _regular(path):
+        return None
+    # Only follow a sidecar next to a generated Grand Tensor manuscript.
+    tex = (stage/"paper"/source.name).read_text(encoding="utf8")
+    if provenance.PROVENANCE_ANCHOR not in tex:
+        return None
+    authors = list(provenance.GRAND_TENSOR_AUTHORS)
+    check(read(path).get("authors") == authors and "pdfauthor={"+", ".join(authors)+"}" in tex,
+          "Grand Tensor author metadata differs from the manuscript")
+    target = stage/provenance.ALPHAXIV_METADATA
+    write(target, dict(authors=authors))
+    return digest(target)
+
+
+def verify_authors(folder, record):
+    if "alphaxiv_sha256" in record:
+        path = folder/provenance.ALPHAXIV_METADATA
+        check(_regular(path.parent) and _regular(path) and path.is_file()
+              and digest(path)==record["alphaxiv_sha256"], "Changed alphaXiv author metadata")
 
 
 def locate(source):
@@ -292,10 +319,13 @@ def build(source, output, *, title, version, journal, allow_partial=False,
         record = dict(schema=VERSION,title=title,version=version,target_journal=journal,
                       frozen=frozen,outcome=outcome,bundled=bundle,
                       reports={name:digest(stage/name) for name in REPORTS})
+        authors = stage_authors(source,stage) if bundle else None
+        if authors:
+            record["alphaxiv_sha256"] = authors
         write(stage/"release.json",dict(record,checksum=fingerprint(record)))
         output.mkdir(parents=True,exist_ok=True)
         check(not any(output.iterdir()), "Report directory changed")
-        for item in [*REPORTS,*(["paper"] if bundle else []),"release.json"]:
+        for item in [*REPORTS,*(["paper"] if bundle else []),*(["alphaxiv"] if authors else []),"release.json"]:
             (stage/item).rename(output/item)
     return record
 
@@ -308,6 +338,7 @@ def verify(source, output, *, evidence=(), include=(), decision=None, allow_part
     check(isinstance(record,dict) and record.get("schema")==VERSION, "Invalid release record")
     checksum = record.pop("checksum",None)
     check(checksum==fingerprint(record), "Changed release record")
+    verify_authors(output,record)
     current = freeze(source,evidence=evidence,include=include,decision=decision)
     changed = []
     for name, value in current.items():

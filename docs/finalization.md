@@ -13,6 +13,8 @@ The first command reads the manuscript, preserves filenames and copies explicit 
 
 The output directory contains the deliverable `paper/`, its `submission.zip`, a short `checks.md` and `finalization.json` with input and output digests, build measurements and verification status. For a source-only handoff, the ZIP contains source files without a PDF. Failed checks remain visible even when a usable draft was produced.
 
+For a [Grand Tensor manuscript](publication-statements.md#grand-tensor-ai), use the generated paper directory as input. Revisions, bundled reviews and final handoffs carry the ordered author names in `alphaxiv/metadata.json` outside the article ZIP. Complete the remaining submission fields for the current version. The handoff never uploads a manuscript.
+
 The second command checks the original files, finalization record, delivered files and ZIP against the recorded hashes. It runs offline and performs no edits. A successful integrity check can reproduce an incomplete or failed assessment. Read the individual results before sharing anything.
 
 ## Exact-source build

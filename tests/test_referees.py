@@ -8,6 +8,16 @@ from pwo.common import Stop
 
 
 class Referees(TestCase):
+    def test_title_metadata_does_not_identify_the_authors_to_referees(self):
+        pub = dict(mode="ai-only", manuscript_id="GTT-QIN-003")
+        tex = (r"\hypersetup{pdftitle={Title},pdfauthor={Grand Tensor AI, Aurelien Pelissier}}" + "\n"
+               + self.tex.replace(provenance.PROVENANCE_HEADING,provenance.disclosure_heading(pub=pub))
+               + "\n" + r"{\normalsize Grand Tensor AI, Aurelien Pelissier}")
+        blind = r.scientific_text(tex)
+        self.assertNotIn("Aurelien Pelissier",blind)
+        self.assertNotIn("Grand Tensor AI",blind)
+        self.assertIn("A result.",blind)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

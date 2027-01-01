@@ -276,6 +276,7 @@ def finalize(source, output, *, trusted=False, venue=None, revision=None, visual
                       records={k:fingerprint(v) for k,v in (("revision",revision),("scientific",scientific))
                                if v is not None})
         write(stage/"checks.md",_summarize(record))
+        release.stage_authors(source,stage)
         record["artifacts"] = manifest(stage)
         check(inputs==_inputs(source)[2], "Release inputs changed during finalization")
         write(stage/"finalization.json",dict(record,checksum=fingerprint(record)))

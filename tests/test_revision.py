@@ -68,6 +68,23 @@ class Revision(TestCase):
             with self.assertRaises(Stop):
                 revision.verify(target)
 
+    def test_grand_tensor_revision_preserves_only_the_author_override(self):
+        from pwo import provenance
+        pub = dict(mode="ai-only",programme="Grand Tensor Theory")
+        authors = ["Grand Tensor AI", "Aurelien Pelissier"]
+        source = self.base/"draft/paper/main.tex"
+        metadata = "alphaxiv/metadata.json"
+        tex = TEX.replace(r"\author{An Author}",r"\author{"+provenance.byline(pub=pub)+"}\n"
+                          +r"\hypersetup{pdfauthor={"+provenance.pdf_author(pub=pub)+"}}")
+        write(source,tex.replace(r"\begin{thebibliography}",provenance.disclosure_heading(pub=pub)
+                                 +"\n"+r"\begin{thebibliography}"))
+        write(self.base/"draft"/metadata,dict(authors=authors,abstract="Previous abstract"))
+        revision.revise(source,self.target,self.plan)
+        self.assertEqual(read(self.target/metadata),dict(authors=authors))
+        write(self.target/metadata,dict(authors=[]))
+        with self.assertRaisesRegex(Stop,"alphaXiv"):
+            revision.verify(self.target)
+
     def test_previous_keeps_approved_locks_until_explicitly_replaced(self):
         first = revision.revise(self.tex,self.target,dict(self.plan,locked=["abstract"],
             protected_text=["A useful illustration."],style={"palette":"navy"}))

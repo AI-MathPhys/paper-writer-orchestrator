@@ -42,6 +42,8 @@ class Disclosure(unittest.TestCase):
         self.assertEqual(read(self.root/"project.json")["publication"], self.pub)
         side = self.root/"intake/ai-disclosure"
         self.assertTrue(read(side/"provenance.json")["manuscript"]["imported"])
+        self.assertFalse((side/"alphaxiv/metadata.json").exists())
+        self.assertNotIn("Aurelien Pelissier", (side/"attribution.tex").read_text(encoding="utf8"))
         self.assertIn("Original generation", (side/"disclosure.tex").read_text(encoding="utf8"))
         self.assertFalse((side/"review/report.md").exists())
 
@@ -54,6 +56,87 @@ class Disclosure(unittest.TestCase):
                 ask.assert_called_once()
             with patch("builtins.input",side_effect=EOFError):
                 self.assertFalse(p.enabled(p.choose({}, args)))
+
+    def test_grand_tensor_author_defaults_and_explicit_choices(self):
+        args = SimpleNamespace(command="init")
+        for settings in (dict(manuscript_id="GTT-QIN-002"), dict(programme="Grand Tensor Theory"),
+                         dict(project_url=p.GRAND_TENSOR),
+                         dict(paper_folder_url=p.GRAND_TENSOR+"/tree/main/papers/next")):
+            pub = p.choose(settings, args)
+            self.assertTrue(p.enabled(pub))
+            self.assertEqual(p.pdf_author(pub=pub), "Grand Tensor AI, Aurelien Pelissier")
+            self.assertFalse(p.enabled(p.choose(dict(settings,mode="human-reviewed"), args)))
+        for pub in (dict(mode="ai-only", manuscript_id="BED-002"),
+                    dict(self.pub, ai_byline="Existing byline")):
+            record = p.build(pub, "Example", [], profile="CMP", mode="mixed")
+            self.assertNotIn("alphaxiv", record["release"])
+            self.assertNotIn("Aurelien Pelissier", p.byline(record))
+            self.assertEqual(p.pdf_author(record), "")
+        self.assertNotIn("mode",p.choose({"manuscript_id":"GTT-001"},SimpleNamespace(resume=True)))
+        self.assertNotIn("mode",p.choose({"manuscript_id":"GTT-001"},SimpleNamespace(review_only=True)))
+
+    def test_imported_and_legacy_ml_candidates_keep_original_byline(self):
+        original = dict(self.pub, preserve_byline=True)
+        for imported in (False, True):
+            folder = self.root/str(imported)
+            snap = folder/"snapshot"
+            source = snap/"paper/main.tex"
+            write(source, r"\author{" + p.byline(pub=original) + "}\n" + paper.ai_use_statement(original))
+            write(snap/"paper"/paper.STYLE.name,"Style")
+            write(snap/"editorial/input.json",dict(draft=dict(title="Existing study")))
+            with patch.object(paper,"compile_pdf"):
+                p.finish_ml(folder,self.pub,"fixture",dict(verdict="REVISE"),{},imported)
+            output = folder/"publication"
+            self.assertNotIn("Aurelien Pelissier",(output/"paper/main.tex").read_text(encoding="utf8"))
+            self.assertFalse((output/"alphaxiv/metadata.json").exists())
+
+    def test_grand_tensor_pdf_and_alphaxiv_share_order_not_markup(self):
+        expected = ["Grand Tensor AI", "Aurelien Pelissier"]
+        for profile in ("CMP", "ATMP", "machine-learning", "nature-portfolio"):
+            with self.subTest(profile=profile):
+                record = p.build(self.pub, "A study", [], profile=profile, mode="mixed")
+                self.assertEqual(record["manuscript"]["human_authors"],expected[1:])
+                self.assertEqual(record["review"]["human_status"],"none")
+                for current in (None,record):
+                    line = p.byline(current,self.pub)
+                    self.assertTrue(line.startswith(r"\textbf{Grand Tensor AI}\thanks{"))
+                    self.assertIn(r"\pageref*{pwo:provenance}",line)
+                    self.assertIn(r"}, \textbf{Aurelien Pelissier}",line)
+                    self.assertEqual(p.pdf_author(current,self.pub),", ".join(expected))
+                    text = paper.ai_use_statement(self.pub,current)
+                    self.assertEqual(text.count(r"\label{pwo:provenance}"),1)
+                folder = self.root/profile
+                dest = folder/"alphaxiv/metadata.json"
+                p.save(folder,record)
+                self.assertEqual(read(dest),dict(authors=expected))
+                self.assertEqual(record["release"]["sha256"]["alphaxiv/metadata.json"],digest(dest))
+                extras = dict(title="A study",abstract="An abstract.",ai_disclosure={"tools":[]})
+                write(dest,dict(extras,authors=[]))
+                p.save(folder,record)
+                self.assertEqual(read(dest),dict(extras,authors=expected))
+                self.assertEqual(read(folder/"provenance.json")["release"]["alphaxiv"],dict(authors=expected))
+
+    def test_conference_and_nature_renderers_use_the_shared_author_line(self):
+        from pwo import evidence
+        from pwo.cycle import SAMPLE
+        from pwo.nature import writing
+        config = read(SAMPLE/"project.json")
+        metrics = evidence.extract(SAMPLE/"inputs",config["metrics"])
+        sections = ("abstract", "introduction", "discussion", "supplementary")
+        article = dict(title="A result", outline=dict(results=[],methods=[],supplements=[]),
+                       sections={s:["Example text."] for s in sections},leads={s:[""] for s in sections})
+        for final in (False, True):
+            record = p.build(self.pub,"A result",[],profile="machine-learning",mode="fixture") if final else None
+            paper.render(self.root, demo.reply("writer"), metrics, config["references"],
+                         tables=config["tables"], publication=self.pub, record=record)
+            ml = (self.root/"main.tex").read_text(encoding="utf8")
+            record = p.build(self.pub,"A result",[],profile="nature-portfolio",mode="example") if final else None
+            nature, _ = writing.compose(article, dict(references={}), "", self.pub, record)
+            for tex in (ml,nature):
+                self.assertEqual(tex.count(r"\thanks{Grand Tensor AI"),1)
+                self.assertEqual(tex.count(r"\label{pwo:provenance}"),1)
+                self.assertIn("pdfauthor={Grand Tensor AI, Aurelien Pelissier}",tex)
+            self.assertIn(r"{\normalsize Grand Tensor AI, Aurelien Pelissier}",nature)
 
     def test_recorded_ml_calls_exclude_chats_and_prompts(self):
         cycle = self.root/"cycles/0004"
@@ -135,7 +218,7 @@ class Disclosure(unittest.TestCase):
                 self.assertIn(gtt,p.byline(pub=pub))
                 self.assertIn(gtt,p.byline(r))
                 prose = p.disclosure(r).split(r"\medskip")[0].strip().split("\n\n")
-                self.assertEqual(prose, [r"\section*{AI generation and scientific provenance}", expected])
+                self.assertEqual(prose, [r"\section*{AI generation and scientific provenance}\label{pwo:provenance}", expected])
                 self.assertEqual(r["manuscript"]["prior_contributions"], pub["prior_contributions"])
                 self.assertEqual(r["review"]["model_overlap"], "same-model")
                 r["review"]["manuscript_review"] = False
@@ -232,6 +315,11 @@ class Disclosure(unittest.TestCase):
         self.assertFalse(read(self.root/"layout.json")["overfull"])
         pdf = subprocess.check_output(["pdftotext","-raw",str(self.root/"main.pdf"),"-"],encoding="utf8")
         annotations = subprocess.check_output(["pdfinfo","-url",str(self.root/"main.pdf")], encoding="utf8")
+        self.assertIn("Grand Tensor AI",pdf.split("Introduction")[0])
+        self.assertIn("Aurelien Pelissier",pdf.split("Introduction")[0])
+        self.assertIn("See page 2 for each author", " ".join(pdf.split()))
+        info = subprocess.check_output(["pdfinfo",str(self.root/"main.pdf")],encoding="utf8")
+        self.assertRegex(info,r"Author:\s+Grand Tensor AI, Aurelien Pelissier")
         self.assertIn("mailto:"+p.CONTACT, annotations)
         self.assertIn(p.CONTACT, "".join(pdf.split()))
         for url in (p.GRAND_TENSOR, p.REPO, pub["report_url"], pub["verification_url"], pub["archive_url"]):

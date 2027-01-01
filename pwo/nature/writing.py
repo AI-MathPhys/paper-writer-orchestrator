@@ -138,8 +138,9 @@ def compose(article, packet, author, publication=None, record=None):
     fields.update(BYLINE=r"\authorstyle{" + fields["AUTHOR"] + "}", PDFAUTHOR=fields["AUTHOR"], CREATOR="")
     if provenance.enabled(publication):
         check(not author or author == "Offline demonstration", "Resolve human authorship before using AI-only mode")
-        fields.update(AUTHOR=paper.escape(provenance.identity(publication)["system"]), BYLINE=provenance.byline(record, publication),
-                      PDFAUTHOR="", CREATOR=",pdfcreator={Paper Writer Orchestrator}",
+        fields.update(AUTHOR=paper.escape(", ".join(provenance.authors(record, publication))),
+                      BYLINE=provenance.byline(record, publication),
+                      PDFAUTHOR=provenance.pdf_author(record, publication), CREATOR=",pdfcreator={Paper Writer Orchestrator}",
                       AI=r"\clearpage" + "\n" + paper.ai_use_statement(publication, record))
     fields.update(GUIDE=paragraphs("supplementary"), SUPPLEMENT=group("supplements"))
     fields["REFERENCES"] = paper.bibliography(order,{k:packet["references"][k] for k in order}) if order else ""

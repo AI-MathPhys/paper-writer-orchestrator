@@ -107,6 +107,33 @@ class Release(unittest.TestCase):
         self.assertEqual(len(self.calls),2*len(referees.PANEL))
         self.assertEqual(sum(p.startswith(reading.READ) for m,p in self.calls),len(referees.PANEL))
 
+    def test_grand_tensor_author_order_survives_bundle_and_handoff(self):
+        from zipfile import ZipFile
+        from pwo import finalization, provenance
+        pub = dict(mode="ai-only",manuscript_id="GTT-QIN-002")
+        authors = ["Grand Tensor AI", "Aurelien Pelissier"]
+        record = provenance.build(pub,"Result",[],profile="CMP",mode="example")
+        write(self.source,"\n".join([
+            r"\hypersetup{pdfauthor={"+provenance.pdf_author(record)+"}}",
+            r"\author{"+provenance.byline(record)+"}",r"\begin{document}",
+            "A result.",provenance.disclosure(record),r"\begin{thebibliography}{1}",
+            r"\end{thebibliography}",r"\end{document}"]))
+        sidecar = "alphaxiv/metadata.json"
+        write(self.source.parent.parent/sidecar,dict(abstract="Earlier draft"))
+        provenance.save(self.source.parent.parent,record)
+        release.build(self.source,self.out,bundle=True,**self.opts)
+        release.verify(self.source,self.out)
+        self.assertEqual(read(self.out/sidecar),dict(authors=authors))
+        target = self.root/"handoff"
+        finalization.finalize(self.out,target)
+        finalization.verify(self.out,target)
+        self.assertEqual(read(target/sidecar),dict(authors=authors))
+        with ZipFile(target/"submission.zip") as archive:
+            self.assertNotIn(sidecar,archive.namelist())
+        write(self.out/sidecar,dict(authors=authors[::-1]))
+        with self.assertRaisesRegex(Stop,"alphaXiv"):
+            release.verify(self.source,self.out)
+
     def test_nature_bundle_tracks_all_assets_and_private_evidence(self):
         paper = self.source.parent
         write(self.source,r"\input{structure.tex}"+"\n"+r"\includegraphics[width=\linewidth]{figure-1/figure.pdf}")

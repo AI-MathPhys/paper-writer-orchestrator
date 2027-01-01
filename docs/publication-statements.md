@@ -22,7 +22,7 @@ Check both targets before releasing the PDF. Drafts without public destinations 
 
 Choose `--publication-mode ai-only` for a fully AI-written manuscript whose current version has had no human manuscript review or independent human verification of the conclusions. Choose `--publication-mode human-reviewed` when a human will review and take responsibility for the manuscript. Research questions, source material, authorship, manuscript review and formal proof coverage are separate facts. Preserve the actual authors of prior or imported manuscripts.
 
-The choice is available on init, intake, run, the standalone math supervisor and review-tex. Interactive live or polishing commands ask if a single project has no saved choice. Unattended launches print the mode and retain the human review route by default. A workspace saves explicit choices in project.json. The review-tex command reads a choice from its review configuration or flags without changing the source. A new public version needs an explicit version update. A cycle or polishing pass never increments that number.
+The choice is available on init, intake, run, the standalone math supervisor and review-tex. New Grand Tensor projects default to the autonomous route described below. For other projects, interactive live or polishing commands ask if a single project has no saved choice. Unattended launches otherwise retain the human review route. A workspace saves explicit choices in project.json. The review-tex command reads a choice from its review configuration or flags without changing the source. A new public version needs an explicit version update. A cycle or polishing pass never increments that number.
 
 ~~~sh
 python -m pwo init local/gtt --profile mathematical-physics --venue CMP --example --formalization off --publication-mode ai-only --manuscript-id GTT-001 --manuscript-version v1
@@ -43,9 +43,17 @@ AI-only identifiers can use a programme prefix such as `BED-002`. Set `--program
 
 ## Grand Tensor AI
 
-A GTT identifier, the Grand Tensor Theory programme name or a project link in the programme repository selects these defaults.
+A GTT identifier, the Grand Tensor Theory programme name or a project link in the programme repository selects these defaults across ML, mathematical physics and Nature Portfolio. Explicit review settings and custom bylines take precedence. Preserve the original attribution on imported papers.
 
-The [programme guide](https://github.com/AI-MathPhys/grand-tensor-theory/blob/main/PUBLICATION_GUIDE.md) sets the attribution convention. The title page credits **Grand Tensor AI**, names AI-MathPhys and Grand Tensor Theory, and states the review status. PDF author metadata stays empty. The disclosure credits Aurélien Pélissier as maintainer and contact. A paper with a human byline or any human review needs a truthful separate attribution. Do not switch such a paper into the unreviewed category.
+The title page lists **Grand Tensor AI\*, Aurelien Pelissier** in that order. The asterisk identifies the multi-agent system that generated the paper and links to the page containing *AI generation and scientific provenance*. LaTeX resolves the page number after layout. Use the same ordered names without the asterisk for the PDF Author field and alphaXiv. The spelling matches the verified alphaXiv profile. The disclosure retains the accented spelling Aurélien Pélissier.
+
+For each new submission or version, use the author override in `alphaxiv/metadata.json` beside the manuscript's provenance file. Pass it explicitly when preparing the alphaXiv payload, including when the PDF already has a byline.
+
+~~~json
+{"authors": ["Grand Tensor AI", "Aurelien Pelissier"]}
+~~~
+
+Supply the actual AI disclosure for that manuscript separately. Preserve the approved title, abstract and disclosure when correcting authorship alone. Generating metadata does not publish a paper. The `ai-only` mode records how the manuscript was generated and reviewed. A human author credit does not establish human review or independent verification.
 
 Use this single paragraph for AI-written Grand Tensor manuscripts where the maintainer formulated the question, oversaw the research and did not review the manuscript. Typeset the first software mention as `the \texttt{paper-writer-orchestrator}`. Print both full repository URLs in parentheses. Keep the contact sentence in the same paragraph. Apply this wording only when it matches the actual roles.
 

@@ -115,6 +115,8 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
         ml_article.profile(config)
         pub = config.get("publication", {})
         auto = provenance.enabled(pub)
+        if auto and review_only:
+            config["publication"] = dict(pub, preserve_byline=True)
         state = read(root / "state.json") if (root / "state.json").exists() else {}
         previous = policy.previous_work(state.get("last", {}))
         best = state.get("best", {})

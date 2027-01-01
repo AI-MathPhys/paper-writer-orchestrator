@@ -54,7 +54,7 @@ def email_url(address):
 def ai_use_statement(publication, record=None):
     if provenance.enabled(publication):
         if record is None:
-            return r"\section*{AI generation and scientific provenance}" + "\n" + (
+            return provenance.disclosure_heading(pub=publication) + "\n" + (
                 escape(provenance.identity(publication)["system"]) + " generated this provisional draft. Automated review is pending. "
                 "No human manuscript review has been declared.")
         return provenance.disclosure(record)
@@ -340,7 +340,8 @@ def render(paper, draft, metrics, refs, chart=None, tables=None, visuals=None, p
     title = inline(draft["title"], "title")
     if auto:
         tex += [r"\usepackage{booktabs,tabularx}",
-                r"\hypersetup{pdftitle={" + title + r"},pdfauthor={},pdfcreator={Paper Writer Orchestrator}}"]
+                r"\hypersetup{pdftitle={" + title + r"},pdfauthor={" + provenance.pdf_author(record, publication)
+                + r"},pdfcreator={Paper Writer Orchestrator}}"]
     author = provenance.byline(record, publication) if auto else "Anonymous authors"
     tex.extend([r"\title{" + title + "}", r"\author{" + author + "}",
                 r"\begin{document}", r"\maketitle", code_line(publication),

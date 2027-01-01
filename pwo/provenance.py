@@ -9,6 +9,12 @@ from .common import check, digest, read, write
 
 REPO = "https://github.com/AI-MathPhys/paper-writer-orchestrator"
 GRAND_TENSOR = "https://github.com/AI-MathPhys/grand-tensor-theory"
+GRAND_TENSOR_BYLINE = "Grand Tensor AI"
+# Keep the byline and submission in the same order, with the verified profile spelling.
+GRAND_TENSOR_AUTHORS = (GRAND_TENSOR_BYLINE, "Aurelien Pelissier")
+PROVENANCE_HEADING = r"\section*{AI generation and scientific provenance}"
+PROVENANCE_ANCHOR = r"\label{pwo:provenance}"
+ALPHAXIV_METADATA = "alphaxiv/metadata.json"
 CONTACT = "aurelien.pelissier.38@gmail.com"
 MAINTAINER = "Aurélien Pélissier"
 MODES = ("human-reviewed", "ai-only")
@@ -57,12 +63,34 @@ def grand_tensor(pub):
 
 def identity(pub):
     gtt = grand_tensor(pub)
-    names = dict(system=pub.get("ai_byline", "Grand Tensor AI" if gtt else "Paper Writer Orchestrator"),
+    names = dict(system=pub.get("ai_byline", GRAND_TENSOR_BYLINE if gtt else "Paper Writer Orchestrator"),
                  programme=pub.get("programme", "Grand Tensor Theory" if gtt else "AI-MathPhys"))
     for name in names.values():
         check(isinstance(name,str) and re.fullmatch(r"[\w][\w .+&()'-]{0,79}",name),
               "Use a short plain-text programme and AI byline")
     return names
+
+
+def authors(record=None, pub=None):
+    """Use the saved version's attribution when re-rendering an existing record."""
+    if record is not None:
+        return (record["system"], *record["manuscript"].get("human_authors", ()))
+    pub = pub or {}
+    system = identity(pub)["system"]
+    if grand_tensor(pub) and system == GRAND_TENSOR_BYLINE and not pub.get("preserve_byline"):
+        return GRAND_TENSOR_AUTHORS
+    return (system,)
+
+
+def pdf_author(record=None, pub=None):
+    """The superscript and explanatory footnote belong only on the title page."""
+    names = authors(record, pub)
+    return ", ".join(names) if names == GRAND_TENSOR_AUTHORS else ""
+
+
+def disclosure_heading(record=None, pub=None):
+    anchor = PROVENANCE_ANCHOR if authors(record, pub) == GRAND_TENSOR_AUTHORS else ""
+    return PROVENANCE_HEADING + anchor
 
 
 def release_links(pub):
@@ -147,6 +175,13 @@ def choose(saved, args):
         if getattr(args, arg, None):
             pub[key] = getattr(args, arg)
     links = release_links(pub)
+    # New programme manuscripts use the autonomous renderer. Never change a
+    # saved review choice, a frozen run or an imported manuscript's attribution.
+    if (grand_tensor(pub) and "mode" not in pub and not getattr(args, "resume", False)
+            and not getattr(args, "review_only", False)
+            and getattr(args, "command", "") != "review-tex"
+            and getattr(args, "goal", "") not in ("polish", "finalize")):
+        pub["mode"] = "ai-only"
     if ("mode" not in pub and sys.stdin and sys.stdin.isatty() and sys.stdout.isatty()
             and not getattr(args, "resume", False)
             and (getattr(args, "live", False) or getattr(args, "goal", "") in ("polish", "finalize"))
@@ -159,7 +194,7 @@ def choose(saved, args):
         else:
             pub["mode"] = choice or "human-reviewed"
     if enabled(pub):
-        print("Publication:",identity(pub)["system"],"| no human manuscript review | provisional",
+        print("Publication:",", ".join(authors(pub=pub)),"| no human manuscript review | provisional",
               pub.get("manuscript_id", "ID pending"), pub.get("version", "version pending"), flush=True)
     else:
         print("Publication: human review intended | use --publication-mode ai-only for autonomous work", flush=True)
@@ -251,10 +286,15 @@ def build(pub, title, calls, *, profile, mode, cycle=None, round_id=None, verdic
     except (OSError, subprocess.CalledProcessError):
         commit = None
     release = release_links(pub)
+    names = identity(pub)
+    byline_names = (names["system"],) if imported else authors(pub=pub)
+    if byline_names == GRAND_TENSOR_AUTHORS:
+        release["alphaxiv"] = dict(authors=list(byline_names))
     target = pub.get("target_journal") or target_journal or (profile if profile in ("CMP","ATMP") else None)
-    return dict(**identity(pub), organisation="AI-MathPhys",
+    return dict(**names, organisation="AI-MathPhys",
                 maintainer=dict(name=MAINTAINER, contact=CONTACT),
-                manuscript=dict(id=pub.get("manuscript_id"), version=pub.get("version"), title=title, human_authors=[],
+                manuscript=dict(id=pub.get("manuscript_id"), version=pub.get("version"), title=title,
+                                human_authors=list(byline_names[1:]),
                                 target_journal=target,
                                 status="illustration" if example else "provisional", imported=imported,
                                 prior_contributions=pub.get("prior_contributions", "")),
@@ -288,7 +328,13 @@ def byline(record=None, pub=None):
     names = record or identity(pub or {})
     programme = names["programme"]
     extra = "" if programme == "AI-MathPhys" else r" \(\cdot\) " + _programme_name(programme)
-    return (r"\textbf{" + escape(names["system"]) + r"}\\{\small AI-MathPhys" + extra + r"}\\"
+    line = r"\textbf{" + escape(names["system"]) + "}"
+    credits = authors(record, pub)
+    if credits == GRAND_TENSOR_AUTHORS:
+        line += (r"\thanks{Grand Tensor AI is the multi-agent system that generated this paper. "
+                 r"See \hyperref[pwo:provenance]{page~\pageref*{pwo:provenance}} for each author's role.}, "
+                 r"\textbf{" + escape(credits[1]) + "}")
+    return (line + r"\\{\small AI-MathPhys" + extra + r"}\\"
             r"{\footnotesize\itshape AI-generated manuscript \(\cdot\) " + status(record)
             + r" \(\cdot\) No human manuscript review}")
 
@@ -354,7 +400,7 @@ def disclosure(record):
 
     article, review = record["manuscript"], record["review"]
     example = article["status"] == "illustration"
-    heading = r"\section*{AI generation and scientific provenance}"
+    heading = disclosure_heading(record)
     links = dict(record["release"])
     if record["programme"] == "Grand Tensor Theory":
         links.setdefault("programme_url", GRAND_TENSOR)
@@ -425,9 +471,14 @@ def save(folder, record, reports=None):
         verification.append("- " + row["declaration"] + " — axioms " + str(row["axioms"]))
     verification.append("Recorded numerical diagnostics — " + (", ".join(check_record["diagnostics"]) or "None recorded"))
     write(folder/"verification/README.md", "\n".join(verification) + "\n")
-    record["release"]["sha256"] = {p:digest(folder/p) for p in ("paper/main.tex","paper/main.pdf",
-                                      "disclosure.tex","attribution.tex","review/report.md","verification/README.md")
-                                      if (folder/p).is_file()}
+    files = ["paper/main.tex", "paper/main.pdf", "disclosure.tex", "attribution.tex",
+             "review/report.md", "verification/README.md"]
+    if "alphaxiv" in record["release"]:
+        metadata = folder/ALPHAXIV_METADATA
+        fields = read(metadata) if metadata.is_file() else {}
+        write(metadata, {**fields, **record["release"]["alphaxiv"]})
+        files.append(ALPHAXIV_METADATA)
+    record["release"]["sha256"] = {p:digest(folder/p) for p in files if (folder/p).is_file()}
     write(folder/"provenance.json", record)
 
 
@@ -477,13 +528,17 @@ def finish_ml(folder, pub, mode, result, reports, imported):
     from . import paper
     snapshot = folder/"snapshot"
     source = snapshot/"paper/main.tex"
+    tex = source.read_text(encoding="utf8")
+    # Review-only imports and resumed candidates from before the joint byline
+    # retain their original authorship. Never add a name during review.
+    if imported or PROVENANCE_ANCHOR not in tex:
+        pub = dict(pub, preserve_byline=True)
     calls = [read(p) for p in (folder/"work/model-calls").glob("*.json")]
     title = read(snapshot/"editorial/input.json")["draft"]["title"]
     record = build(pub, title, calls, profile="machine-learning", mode=mode, cycle=folder.name,
                    verdict=result["verdict"], reports=reports, tasks=result.get("tasks", []),
                    coverage=lean_record(snapshot/"formal/coverage.json"), source=source, imported=imported)
     target = folder/"publication"
-    tex = source.read_text(encoding="utf8")
     pending = paper.ai_use_statement(pub)
     provisional = byline(pub=pub)
     check(tex.count(pending)==1 and tex.count(provisional)==1, "Missing AI-only candidate markup")

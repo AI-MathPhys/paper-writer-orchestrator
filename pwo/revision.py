@@ -192,6 +192,7 @@ def verify(output):
     record = read(root/"revision.json")
     check(record.get("seal")==fingerprint({k:v for k,v in record.items() if k!="seal"}),
           "Revision record changed")
+    release.verify_authors(root,record)
     for name, sha in record["records"].items():
         check(name==Path(name).name and (root/name).resolve().parent==root.resolve(),"Invalid record path")
         check(digest(root/name)==sha,"Changed revision record: "+name)
@@ -323,6 +324,9 @@ def revise(source, output, plan, *, candidate=None, live=False, codex_only=False
                       dispositions=plan.get("dispositions",{}),checks=checks,tasks=tasks,unverified=unknown,
                       status=FAIL if tasks else UNKNOWN if unknown else PASS)
         write(work/"changes.md",_summary(report))
+        authors = release.stage_authors(source,work)
+        if authors:
+            report["alphaxiv_sha256"] = authors
         report["records"] = {p.name:digest(p) for p in work.iterdir() if p.is_file()}
         write(work/"revision.json",dict(report,seal=fingerprint(report)))
         verify(work)

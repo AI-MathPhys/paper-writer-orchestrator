@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from . import agents, reading, policy
+from . import agents, reading, policy, provenance
 from .common import Stop, check, nonempty, read, write
 from .formal import fingerprint
 
@@ -41,7 +41,11 @@ Use plain text, ASCII, no Markdown or LaTeX. No headings or numbering within fie
 
 def scientific_text(tex):
     """Remove the orchestrator's provenance section and retain the full bibliography."""
-    before, marker, tail = tex.partition(r"\section*{AI generation and scientific provenance}")
+    if provenance.PROVENANCE_ANCHOR in tex:
+        authors = ", ".join(provenance.GRAND_TENSOR_AUTHORS)
+        tex = tex.replace("pdfauthor={"+authors+"}", "pdfauthor={}")
+        tex = tex.replace(r"{\normalsize "+authors+"}", r"{\normalsize }")  # Nature supplement
+    before, marker, tail = tex.partition(provenance.PROVENANCE_HEADING)
     if marker:
         bib = r"\begin{thebibliography}"
         check(bib in tail, "Expected an embedded bibliography after the disclosure")
