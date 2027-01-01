@@ -3,6 +3,9 @@ __pycache__/
 .venv/
 .env
 local/
+.pwo-private/
+*.pwo-private.json
+*.pwo-private.jsonl
 *.egg-info/
 build/
 dist/

@@ -75,7 +75,7 @@ def clean_env():
     # Only child processes see these changes. Never print the parent environment.
     removed = ("OPENAI_", "CODEX_API_", "ANTHROPIC_", "CLAUDE_CODE_USE_",
                "GEMINI_", "GOOGLE_", "CLOUD_ML_", "AWS_", "AZURE_", "VERTEX_",
-               "GITHUB_TOKEN", "GH_TOKEN", "AGY_", "CLAUDE_CODE_OAUTH_TOKEN")
+               "GITHUB_TOKEN", "GH_TOKEN", "AGY_", "CLAUDE_CODE_OAUTH_TOKEN", "PWO_PRIVATE_")
     return {k: v for k, v in os.environ.items() if not k.upper().startswith(removed)}
 
 

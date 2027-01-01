@@ -1,2 +1,2 @@
 """Evidence-first scientific writing cycles."""
-__version__ = "0.30.0"
+__version__ = "0.36.0"

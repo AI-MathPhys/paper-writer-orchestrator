@@ -158,7 +158,13 @@ def layout_task(target, claims, feedback):
 
 
 def build(session, packet, thesis, claims, folder, feedback):
+    from .. import milestones
     context = dict(packet, thesis=thesis, claims=claims, feedback=feedback)
+    guidance = milestones.brief(session.root,folder,session.cfg,"mathematical-physics",session.mode,
+        question=thesis, venue=packet.get("recommended_journal",session.cfg.get("venue","")),
+        contribution_type="theory", audience=packet.get("audience","Mathematical physics researchers"))
+    if guidance:
+        context["structural_guidance"] = guidance
     task = context.copy()
     for attempt in range(2):
         plan = session.ask("outline", task)

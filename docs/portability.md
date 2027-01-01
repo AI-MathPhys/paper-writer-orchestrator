@@ -17,9 +17,10 @@ A historical ML snapshot can omit the newer `appendix_intro` field. Its original
 | ML article style and section rubrics | [Style](../writing/STYLE.md) and [rubrics](../writing/RUBRICS.md) |
 | Journal-specific structure and section instructions | [Mathematical physics](../profiles/mathematical-physics/) and [Nature Portfolio](../profiles/nature-portfolio/) |
 | Individual assignments, response fields and permitted actions | [Agent skills](../skills/) |
-| Optional project-specific writing preferences | `writing_preferences` in the local project.json |
+| Shareable project terminology | `public_writing_guidance` in project.json |
+| Private corrections and preferences | [Private editorial library](private-editorial.md) outside the project |
 
-Use the common guides for principles that transfer across disciplines. Keep target venues, evidence expectations, data formats, theorem dependencies and project vocabulary at their appropriate scope. Supply a short plain-text `writing_preferences` value for exposition or terminology. It cannot relax host checks or direct the blind reviewer.
+Use the common guides for principles that transfer across disciplines. Keep target venues, evidence expectations, data formats, theorem dependencies and project vocabulary at their appropriate scope. Supply a short plain-text `public_writing_guidance` value only when it may be shared with the writing providers. It cannot relax host checks or direct the blind reviewer. As of 0.36, the legacy `writing_preferences` field is excluded from writer guidance. Review existing project files and Git history separately before sharing.
 
 ~~~sh
 python -m pwo policies local/paper
@@ -27,7 +28,7 @@ python -m pwo policies local/paper --role introduction
 python -m pwo policies local/paper --role writer
 ~~~
 
-The first command reports the currently configured sources and routes. The role view shows the shared writing instructions applicable to the named role. A new manuscript snapshot includes `effective-policy.json` with the actual policy texts, their digests, the role map, track, project preferences, software version, Git revision when available and configured providers. Compact journal consolidation keeps its policy record in the consolidation work directory. The record captures the policy library. Runtime tasks and evidence vary per call, and the individual receipts establish which models actually contributed. Keep private snapshots local.
+The first command reports the currently configured sources and routes. The role view shows the shared writing instructions applicable to the named role. A new manuscript snapshot includes `effective-policy.json` with policy texts, their digests, the role map, track, editorial stage, whether shared guidance was supplied, software version, Git revision when available and configured providers. Compact journal consolidation keeps its policy record in the consolidation work directory. Runtime tasks and evidence vary per call, and the individual receipts establish which models actually contributed. Keep private snapshots local.
 
 ## Importing a manuscript
 

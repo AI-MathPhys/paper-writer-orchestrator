@@ -7,7 +7,7 @@ import shutil
 import tempfile
 
 from . import embedded, policies, release, revision_agents, revision_science as science
-from . import revision_text as spans, skim
+from . import revision_text as spans, skim, milestones
 from .common import check, digest, manifest, read, write, strings, nonempty
 from .formal import fingerprint
 from .venue import PASS, FAIL, UNKNOWN
@@ -15,7 +15,8 @@ from .venue import PASS, FAIL, UNKNOWN
 MODES = ("polish","targeted","figures","integrate","transitions","finalize")
 FIELDS = {"mode","track","request","sections","locked","protected_text","changes","artwork","style",
           "sha256","assets","previous","claims","revised_claims","notes","evidence","dispositions",
-          "venue","ml_article","skim","auto_edit","replace_locks"}
+          "venue","ml_article","skim","auto_edit","replace_locks","editorial_stage",
+          "competition_sections","literature_examples"}
 
 
 def _persistent(plan):
@@ -157,7 +158,8 @@ def _graphics(work, plan, files, before, candidate, base, live):
         design.update(spec)
         design.pop("replacement",None)
         design.pop("map",None)
-        record = revision_visual.audit(original,revised,design,live=live)
+        record = revision_visual.audit(original,revised,design,live=live and (
+            "replacement" in spec or milestones.stage(plan)=="final" or plan["mode"]=="finalize"))
         check(record["status"]!=FAIL, name+": "+record["reason"])
         reports[name]=dict(review=record,original=digest(original),revised=digest(revised),
                            specification={k:v for k,v in spec.items() if k!="replacement"})
@@ -200,7 +202,7 @@ def verify(output):
     return record
 
 
-def revise(source, output, plan, *, candidate=None, live=False, codex_only=False, base=None):
+def revise(source, output, plan, *, candidate=None, live=False, codex_only=False, base=None, personal=None):
     """A fresh private output directory, promoted only after deterministic preservation checks."""
     source, before, files, hashes = _source(source)
     if isinstance(plan,(str,Path)):
@@ -220,6 +222,13 @@ def revise(source, output, plan, *, candidate=None, live=False, codex_only=False
         check(parent["files"]==hashes and parent["track"]==plan.get("track"),"Use the exact previous revision")
         plan = _inherit(plan,parent)
     allowed = _scope(plan,parts)
+    budget = milestones.plan(plan,allowed)
+    mode = "offline" if not live else "codex-only" if codex_only else "mixed"
+    check(candidate is None or not (plan.get("changes") or plan.get("notes") or plan.get("auto_edit")),
+          "Choose a candidate or planned edits")
+    if personal is not None:
+        from . import personal_library
+        local_rules = personal_library.approved(personal,plan["track"],plan.get("ml_article",{}).get("type"))
     output = Path(output).resolve()
     check(not output.exists(),"Choose a fresh revision output directory")
     check(not any(output.is_relative_to(p) for p in source.parents if p.name=="snapshot"),
@@ -241,13 +250,19 @@ def revise(source, output, plan, *, candidate=None, live=False, codex_only=False
             changes.extend(extra)
             tasks.extend(unresolved)
         if plan.get("auto_edit") and plan["mode"]!="integrate":
-            extra, skipped = revision_agents.edit(work,plan,parts,allowed)
+            guide = milestones.brief(base,work,plan,plan["track"],mode,venue=plan.get("venue",""),
+                title=next(skim._arguments(before,"title"),""),
+                contribution_type=plan.get("ml_article",{}).get("type","")) if budget["calibration"] else ""
+            extra, skipped = revision_agents.edit(work,dict(plan,_brief=guide),parts,allowed,
+                competitive=budget["competitive"],codex_only=codex_only)
             changes.extend(extra)
             unknown.extend(skipped)
         check(candidate is None or not changes,"Choose candidate or original-span edits")
         text = (Path(candidate).read_bytes().decode("utf8") if candidate is not None
                 else spans.apply(parts,changes,allowed))
         changed = spans.guard(before,text,allowed,plan["mode"],plan.get("protected_text",[]))
+        if personal is not None:
+            personal_library.guard(local_rules,before,text)
         text, artwork = _graphics(work,plan,files,before,text,base,live)
         path = papers/source.name
         path.write_bytes(text.encode("utf8"))
@@ -268,15 +283,25 @@ def revise(source, output, plan, *, candidate=None, live=False, codex_only=False
         new = science.registry(new_parts,revised_facts,outputs)
         impact = science.compare(old,new)
         science.validate_delta(impact,old,new,plan.get("dispositions",{}),plan["mode"]=="integrate")
-        mode = "offline" if not live else "codex-only" if codex_only else "mixed"
-        if live:
+        compare = live and (before!=text or hashes!=outputs or bool(impact["recheck"]) or
+                            budget["stage"]!="minor")
+        if compare:
             finding = revision_agents.audit(work,plan,before,text,impact,mode)
             tasks.extend(finding["tasks"])
             unknown.extend(finding["unverified"])
             write(work/"semantic-review.json",finding)
-        if plan.get("skim",plan["mode"] in ("integrate","finalize","transitions")):
-            tasks.extend(skim.audit(work,work,text,plan["track"],mode,dict(
-                request=plan.get("request",""),claims=new["claims"])))
+        audience_status = "NOT CHECKED"
+        if (budget["readers"] or budget["skim"]) and not (tasks or unknown):
+            intent = dict(claims=new["claims"],revision_impact=impact)
+            tasks.extend(skim.audit(work,work,text,plan["track"],mode,intent))
+            if budget["readers"] and not tasks:
+                from . import audience
+                panel = audience.audit(work,work,text,plan["track"],mode,intent,paper=path)
+                audience_status = panel["status"]
+                budget["route"] = panel["route"]
+                tasks.extend(panel["tasks"])
+        write(work/"editorial-schedule.json",dict(budget,manuscript=outputs[source.name],
+              comparison=compare,status=audience_status,tasks=tasks))
         for name, row in artwork.items():
             if row["review"]["status"]==UNKNOWN:
                 unknown.append(name+" — "+row["review"]["reason"])
@@ -287,12 +312,13 @@ def revise(source, output, plan, *, candidate=None, live=False, codex_only=False
         write(work/"changes.diff","".join(difflib.unified_diff(before.splitlines(True),text.splitlines(True),
               fromfile="original/"+source.name,tofile="paper/"+source.name)))
         checks = dict(preservation=UNKNOWN if unknown else PASS,scientific_comparison=(
-            FAIL if tasks else UNKNOWN if not live or unknown else PASS),compilation=UNKNOWN)
+            FAIL if tasks else UNKNOWN if not compare or unknown else PASS),
+            audience=audience_status,compilation=UNKNOWN)
         report = dict(version=1,mode=plan["mode"],track=plan["track"],source=source.name,
                       sha256=outputs[source.name],files=outputs,baseline=hashes[source.name],
                       parent=parent["seal"] if parent else None,plan=fingerprint(plan),facts=revised_facts,
                       protected=sorted(set(parts)-allowed),changed=changed,impact=impact,
-                      artwork=artwork,preferences=_persistent(plan),notes=classification,
+                      artwork=artwork,preferences=_persistent(plan),notes=classification,schedule=budget,
                       replaced_locks=plan.get("replace_locks",""),
                       dispositions=plan.get("dispositions",{}),checks=checks,tasks=tasks,unverified=unknown,
                       status=FAIL if tasks else UNKNOWN if unknown else PASS)
@@ -314,6 +340,7 @@ def main(argv):
     parser.add_argument("--verify",action="store_true",help="Check a previous revision folder offline")
     parser.add_argument("--live",action="store_true",help="Share selected material with configured reviewers")
     parser.add_argument("--codex-only",action="store_true")
+    parser.add_argument("--personal",metavar="PROJECT",help="Check approved local preferences privately")
     args = parser.parse_args(argv)
     if args.inspect:
         print(json.dumps(inspect(args.source),indent=2,ensure_ascii=False))
@@ -323,6 +350,6 @@ def main(argv):
     else:
         check(args.output and args.plan,"Use revise SOURCE OUTPUT --plan FILE")
         row = revise(args.source,args.output,args.plan,candidate=args.candidate,live=args.live,
-                     codex_only=args.codex_only)
+                     codex_only=args.codex_only,personal=args.personal)
     print("Preservation",row["status"],"| scientific comparison",row["checks"]["scientific_comparison"])
     return int(row["status"]==FAIL)

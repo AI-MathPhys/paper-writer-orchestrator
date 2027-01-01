@@ -243,7 +243,8 @@ def review(config, root, snap, resume, story_only, routes, mode):
         write(out/"paper/main.tex",(snap/"paper/main.tex").read_bytes().decode("utf8"))
         registry = sources["config"].get("public_references",{})
         check(isinstance(registry,dict), "Expected public_references keyed by citation")
-        tasks = manuscript_review.gate(root,out,None,"machine-learning",mode,references=registry)
+        tasks = manuscript_review.gate(root,out,None,"machine-learning",mode,references=registry,
+            settings=read(config), paper=snap/"paper/main.tex",blocked=bool(edits or comparison["edits"]))
         if tasks:
             edits["coverage"] = tasks
     if context.get("risk", {}).get("blockers"):

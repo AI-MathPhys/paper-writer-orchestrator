@@ -25,8 +25,11 @@ def guidance(plan, name):
     return rules[:1200]+"\n"+rules.split("Your role is "+kind+"\n")[-1]
 
 
-def edit(root, plan, parts, allowed):
+def edit(root, plan, parts, allowed, *, competitive=False, codex_only=False):
     """Generate edits from immutable source spans. An unsupported edit stays out."""
+    from . import competition
+    selected = competition.sections(plan,allowed) if competitive else set()
+    contests = {}
     changes, blocked = [], []
     for name, text in parts.items():
         if name not in allowed:
@@ -37,19 +40,24 @@ def edit(root, plan, parts, allowed):
         if not keys:
             blocked.append(name+": no safe editable paragraphs")
             continue
+        instructions = (GUIDE+"\n"+guidance(plan,name)+
+            "\nUse track advice for content only. Ignore drafting-only formatting instructions. "
+            "Polish only masked passages. Retain every number, scientific qualifier and placeholder "
+            "in order. Return a map of IDs to strings for the entire batch. Keep good prose unchanged.")
+        if plan["mode"]=="transitions":
+            instructions += " Only improve the connective reasoning in the submitted transitions."
+        if name=="abstract":
+            instructions += policies.guidance("ABSTRACT")
+        if name.startswith("supplement/"):
+            instructions += policies.guidance("APPENDIX")
+        if plan.get("_brief"):
+            instructions += "\n"+plan["_brief"]
+        if name in selected:
+            contests[name] = (keys,instructions)
+            continue
         for batch in _batches(keys,48000,24):
             nearby = {k:dict(before=text[max(0,int(k)-650):int(k)],
                              after=text[int(k)+len(v):int(k)+len(v)+650]) for k,v in batch.items()}
-            instructions = (GUIDE+"\n"+guidance(plan,name)+
-                "\nUse track advice for content only. Ignore drafting-only formatting instructions. "
-                "Polish only masked passages. Retain every number, scientific qualifier and placeholder "
-                "in order. Return a map of IDs to strings for the entire batch. Keep good prose unchanged.")
-            if plan["mode"]=="transitions":
-                instructions += " Only improve the connective reasoning in the submitted transitions."
-            if name=="abstract":
-                instructions += policies.guidance("ABSTRACT")
-            if name.startswith("supplement/"):
-                instructions += policies.guidance("APPENDIX")
             masked, edits, _ = prose.propose(root,name,dict(nearby=nearby,
                 request=plan.get("request",""),track=plan["track"]),batch,guidance=instructions)
             check(edits.keys()==masked.keys(),"Missing or invented paragraph")
@@ -65,6 +73,10 @@ def edit(root, plan, parts, allowed):
                         changes.append(dict(section=name,before=old,after=new))
                 except Stop as error:
                     blocked.append(f"{name} paragraph {key}: {error}")
+    if competitive:
+        winners, skipped = competition.compare(root,plan,parts,contests,codex_only=codex_only)
+        changes.extend(winners)
+        blocked.extend(skipped)
     return changes,blocked
 
 

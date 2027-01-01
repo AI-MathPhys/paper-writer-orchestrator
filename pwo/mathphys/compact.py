@@ -317,7 +317,7 @@ def draft(session,snap,last,decision,directory,context):
             write(folder/"contributions.json",session.contributions)
         from .. import manuscript_review
         issues.extend(manuscript_review.gate(session.root,out,last["retrospective"],
-                                             session.cfg["venue"],session.mode,references=refs))
+                                             session.cfg["venue"],session.mode,references=refs,blocked=bool(issues)))
         cited=read(out/"paper/citations.json")
         if not cited:
             issues.append("Cite the relevant verified literature.")

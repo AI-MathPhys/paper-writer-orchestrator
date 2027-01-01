@@ -8,13 +8,17 @@ Paper Writer Orchestrator (`pwo`) is a local Python framework for coordinating r
 
 Start from a research question, an experiment archive, a collection of notes, a GitHub repository or an existing manuscript. The orchestrator identifies the appropriate next stage, maintains a record of evidence and decisions, and either advances the work, requests a targeted revision or returns to research when the evidence is insufficient.
 
-The project is developed within [AI-MathPhys](https://github.com/AI-MathPhys), alongside scientific software and reproducibility work in [AI-SysBio](https://github.com/AI-SysBio). Version 0.30.0 is a research prototype. Human scientific review, independent replication and responsibility for publication remain essential.
+The project is developed within [AI-MathPhys](https://github.com/AI-MathPhys), alongside scientific software and reproducibility work in [AI-SysBio](https://github.com/AI-SysBio). Version 0.36.0 is a research prototype. Human scientific review, independent replication and responsibility for publication remain essential.
 
 **[Quick start](#quick-start-no-model-account-required) · [Publication profiles](#supported-publication-profiles) · [Workflow](#how-it-works) · [Verification](#evidence-and-verification) · [Documentation](#documentation)**
 
-## What's new in 0.30
+## What's new in 0.36
 
-[Changes from 0.26 through 0.30](docs/changes-0.30.md) · [Previous milestones](docs/changes-0.25.md)
+[Changes from 0.31 through 0.36](docs/changes-0.36.md) · [Earlier milestones](docs/changes-0.30.md)
+
+All three tracks now distinguish small corrections from major editorial decisions. Preserve successful prose through [blind comparisons](docs/competition.md), study [comparable papers](docs/literary.md) and test what [independent readers](docs/audience.md) understand from different parts of the article. Set `editorial_stage` to `minor` in a revision plan for a local correction, or use `auto` for the default schedule.
+
+The [private editorial library](docs/private-editorial.md) evaluates versioned outputs on development and held-out examples. It can also check approved personal rules locally. It has no automatic access to your writing history. Keep private material outside project files. Use `public_writing_guidance` for project instructions intended for providers.
 
 Start from an approved TeX manuscript and [revise only selected passages](docs/revision.md). Follow a changed theorem or measurement to its dependent claims, compare updated figures with approved artwork, and check whether a reader can recover the argument while skimming. Each profile has its own guidance for evidence and exposition. The [finalization workflow](docs/finalization.md) can build the exact deliverable, check supplied venue constraints and package a source archive.
 
@@ -254,6 +258,8 @@ The ordinary offline workflow executes no model-generated research code. Registe
 |---|---|
 | Start with a question, archive or manuscript | [Intake](docs/intake.md) · [Prior work](docs/prior-work.md) |
 | Revise and deliver an existing article | [Scoped revision](docs/revision.md) · [Finalization](docs/finalization.md) |
+| Set the level of review | [Milestones](docs/changes-0.36.md) · [Independent readings](docs/audience.md) · [Competitive revision](docs/competition.md) |
+| Evaluate editorial quality | [Private benchmarks and learning](docs/private-editorial.md) · [Comparable publications](docs/literary.md) |
 | Select a learning-paper structure and design comparisons | [ML article types](docs/ml-articles.md) |
 | Research and experimental scope | [Exploration and Lean](docs/exploration-and-lean.md) · [Strategy](docs/strategy.md) · [Consolidation](docs/consolidation.md) · [Research coverage](docs/synthesis.md) · [Parallel validation](docs/parallel-validation.md) |
 | Publication profiles and writing | [ML workflow](docs/writing-workflow.md) · [Nature](docs/nature-portfolio.md) · [Mathematical physics](docs/mathematical-physics.md) · [Section budgets](docs/section-budgets.md) |

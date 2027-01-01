@@ -209,7 +209,8 @@ def prepare(config, folder):
     write(snap / "manuscript.json", article)
     write(snap / "guide.json", editorial.guide(article_profile))
     from .common import SCHEMA
-    write(snap / "sources.json", {"pwo_schema":SCHEMA,"sha256": sources, "config": cfg, "layout": layout})
+    shared = {k:v for k,v in cfg.items() if k not in ("writing_preferences","personal_preferences","writing_history")}
+    write(snap / "sources.json", {"pwo_schema":SCHEMA,"sha256": sources, "config": shared, "layout": layout})
     return layout
 
 

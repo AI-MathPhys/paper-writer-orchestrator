@@ -17,6 +17,7 @@ class Supervision(unittest.TestCase):
         # Keep the on-disk scientific inventory available to downstream reviews.
         for module in ("publications.audit", "framing.gate", "prose.review", "scientific_inventory._review", "skim.audit"):
             self.enterContext(patch("pwo."+module, return_value=[]))
+        self.enterContext(patch("pwo.audience.audit",return_value=dict(status="PASS",route="KEEP",tasks=[])))
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()/"project"

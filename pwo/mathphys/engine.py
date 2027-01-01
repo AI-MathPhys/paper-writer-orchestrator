@@ -162,7 +162,7 @@ class Session:
                  if role in ("layout","display-director","display-maker","display-reviewer","companion-scout")
                  else self.instructions(role, task))
         from ..policies import preferences
-        rules += agents.manuscript_tone(role) + agents.prior_guidance(task) + preferences(self.cfg, role)
+        rules += agents.manuscript_tone(role) + agents.prior_guidance(task) + preferences(self.cfg, role,shared=True)
         if role == "synthesis":
             # The renderer inserts these statements and proofs without a writing pass.
             rules += "\nFor manuscript statements and proofs only:" + agents.manuscript_tone("mathematics")

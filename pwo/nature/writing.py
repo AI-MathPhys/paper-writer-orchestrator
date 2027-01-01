@@ -207,8 +207,12 @@ def design(session, packet, data, folder):
 
 
 def build(session, packet, data, folder):
+    from .. import milestones
     target = packet["target"]
-    plan,context,data = design(session,packet,data,folder)
+    guidance = milestones.brief(session.root,folder,session.cfg,"nature-portfolio",session.mode,
+        question=session.cfg.get("brief",""),venue=target,audience="Scientists in related fields")
+    design_input = dict(packet,structural_guidance=guidance) if guidance else packet
+    plan,context,data = design(session,design_input,data,folder)
     if plan is None:
         return None,context
     # The final provenance render receives the same contextual panel descriptions.
@@ -216,6 +220,8 @@ def build(session, packet, data, folder):
     jobs = plan["figures"]
     budget = lengths.nature_plan(target, len(jobs))
     packet = dict(packet, section_budget=budget)
+    if guidance:
+        packet["structural_guidance"] = guidance
     outline,findings_map = outline_for(session,packet,plan)
     write(folder/"outline.json",outline)
     write(folder/"finding-evidence.json",findings_map)

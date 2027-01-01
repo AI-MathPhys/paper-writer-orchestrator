@@ -36,9 +36,10 @@ def assemble(role):
     return "".join(("\n"+QUALIFIERS[k] if k in QUALIFIERS else "") + guidance(k) for k in sections(role))
 
 
-def preferences(config, role):
-    value = config.get("writing_preferences", "")
-    check(isinstance(value, str) and len(value) <= 4000, "Expected short plain-text writing_preferences")
+def preferences(config, role, *, shared=False):
+    # Retain direct, local access to older settings. A provider needs an explicit shared field.
+    value = config.get("public_writing_guidance","" if shared else config.get("writing_preferences",""))
+    check(isinstance(value, str) and len(value) <= 4000, "Expected short plain-text writing guidance")
     if not value.strip() or role not in WRITERS:
         return ""
     return ("\nProject writing preferences. Apply to exposition only, within the evidence, "
@@ -50,7 +51,8 @@ def effective(config, mode, routes=None):
     track = config.get("profile","machine-learning")
     check(track in TRACKS, "Unknown publication profile")
     files = [ROOT/"writing"/(k+".md") for k in RULES]
-    files.extend(ROOT/"writing"/f for f in ("CONSOLIDATION.md","REVISION.md","READER.md","VISUAL.md"))
+    files.extend(ROOT/"writing"/f for f in ("CONSOLIDATION.md","REVISION.md","READER.md","MILESTONES.md"))
+    files.extend(f for f in (ROOT/"writing"/"AUDIENCE.md",ROOT/"writing"/"LITERARY.md") if f.is_file())
     files.extend((ROOT/"skills").glob("*.md"))
     files.extend((ROOT/"skills").glob("paper-*/SKILL.md"))
     if track == "machine-learning":
@@ -72,7 +74,8 @@ def effective(config, mode, routes=None):
                 configured_models={k:list(v) for k,v in agents.MODELS.items()} if live else {},
                 panel=roster if live else [], writers=list(team.WRITERS) if live and mode!="codex-only" else [],
                 ml_article=config.get("ml_article",{}) if track=="machine-learning" else {},
-                writing_preferences=preferences(config,"writer"), preference_roles=sorted(WRITERS),
+                editorial_stage=config.get("editorial_stage","auto"),
+                project_guidance_supplied=bool(preferences(config,"writer",shared=True)), preference_roles=sorted(WRITERS),
                 role_policies={role:sections(role) for role in sorted(TONE)},
                 sha256=hashes, documents=documents)
 

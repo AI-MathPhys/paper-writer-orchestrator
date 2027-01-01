@@ -308,6 +308,7 @@ Path(sys.argv[2]).write_text(json.dumps(dict(metrics=dict(gain=2), details=dict(
         # No public-source requests or unrelated release calls in the reader simulation.
         for module in ("publications.audit", "framing.gate", "prose.review", "scientific_inventory._review", "skim.audit"):
             self.enterContext(patch("pwo."+module, return_value=[]))
+        self.enterContext(patch("pwo.audience.audit",return_value=dict(status="PASS",route="KEEP",tasks=[])))
         project = self.root / "isolated"
         initialize(project)
         observed = []

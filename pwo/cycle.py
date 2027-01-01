@@ -353,7 +353,14 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 write(snapshot / "narrative/storyline.json", intent)
                 from . import policies
                 rules = editorial.guide(article, choose=choose)
-                writing_rules = dict(rules, STYLE=rules["STYLE"]+policies.preferences(config, "writer"))
+                if not review_only:
+                    from . import milestones
+                    guidance = milestones.brief(root,snapshot,config,"machine-learning",mode,
+                        question=config["brief"],contribution_type=brief["ml_article"]["type"],
+                        venue=config.get("venue",""), audience="Machine learning researchers")
+                    if guidance:
+                        brief["structural_guidance"] = guidance
+                writing_rules = dict(rules, STYLE=rules["STYLE"]+policies.preferences(config, "writer",shared=True))
                 if live and not review_only and config.get("theory", True):
                     math = ask("math", dict(brief=config["brief"], story=intent,
                                             definitions=config.get("definitions", "")))
@@ -370,7 +377,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                     article = ml_article.profile(config,proposal=outline["article_type"])
                     brief["ml_article"] = article
                     rules = editorial.guide(article)
-                    writing_rules = dict(rules, STYLE=rules["STYLE"]+policies.preferences(config, "writer"))
+                    writing_rules = dict(rules, STYLE=rules["STYLE"]+policies.preferences(config, "writer",shared=True))
                 check(set(article["design_metrics"])<=metrics.keys(), "Unknown benchmark design metric")
                 write(snapshot/"editorial/article.json",article)
 

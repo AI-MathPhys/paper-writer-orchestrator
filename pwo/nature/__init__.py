@@ -311,7 +311,8 @@ def run(root, command="run", **opts):
                     if final["verdict"]!="RESEARCH":
                         from .. import manuscript_review
                         tasks.extend(manuscript_review.gate(root,folder/"manuscript",
-                                     context["retrospective"],PROFILE,session.mode,references=context["references"]))
+                                     context["retrospective"],PROFILE,session.mode,references=context["references"],
+                                     blocked=bool(tasks)))
                         if session.mode=="mixed" and (not opts.get("refresh") or
                                 not read(folder/"manuscript/paper/citations.json")):
                             tasks.append("Register, refresh and cite the relevant literature.")

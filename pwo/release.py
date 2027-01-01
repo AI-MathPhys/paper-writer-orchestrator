@@ -14,7 +14,8 @@ from .formal import fingerprint
 VERSION = 1
 REPORTS = ("report.md", "report.tex", "referees.json", "overview.md")
 AUDITS = ("coverage.json", "scientific-inventory.json", "literature-audit.json",
-          "literature-framing.json", "prose-review.json", "skim-review.json", "revision-index.json")
+          "literature-framing.json", "prose-review.json", "skim-review.json", "revision-index.json",
+          "audience-review.json", "editorial-schedule.json", "literature-brief.json")
 GRAPHIC = re.compile(r"\\includegraphics\*?\s*(?:\[[^]]*\]\s*)?\{([^{}]+)\}")
 TEXT = {".md", ".txt", ".tex", ".csv", ".json", ".jsonl", ".lean", ".tsv"}
 

@@ -86,11 +86,15 @@ def main():
     if sys.argv[1:2] == ["revise"]:
         from . import revision
         return revision.main(sys.argv[2:])
+    if sys.argv[1:2] == ["editorial"]:
+        from . import personal_library
+        return personal_library.main(sys.argv[2:])
     parser = argparse.ArgumentParser(description="Run isolated, evidence-grounded writing cycles.")
     commands = parser.add_subparsers(required=True, dest="command")
     commands.add_parser("doctor")
     commands.add_parser("release",help="Build or verify an independent review package. Use release --help.")
     commands.add_parser("revise",help="Revise an approved TeX manuscript in a new folder. Use revise --help.")
+    commands.add_parser("editorial",help="Offline personal library and benchmarking. Use editorial --help.")
     inventory = commands.add_parser("inventory",help="Inspect a manuscript offline for overlap and supplement size")
     inventory.add_argument("tex",type=Path)
     inventory.add_argument("--track",default="machine-learning")
@@ -295,7 +299,7 @@ def main():
         routes = team.schedule(False) if cfg.get("profile","machine-learning")=="machine-learning" else {}
         view = policies.effective(cfg,"live",routes)
         if args.role:
-            print(policies.assemble(args.role)+policies.preferences(cfg,args.role))
+            print(policies.assemble(args.role)+policies.preferences(cfg,args.role,shared=True))
         else:
             view.pop("documents")
             print(json.dumps(view,indent=2,ensure_ascii=False))
