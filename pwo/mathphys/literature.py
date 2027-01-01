@@ -11,7 +11,7 @@ import tempfile
 import unicodedata
 from urllib.parse import quote
 
-from .. import archives
+from .. import agents, archives
 from ..archives import fetch
 from ..common import Stop, check, clean_env, digest, nonempty, read, slug, write
 from ..formal import fingerprint
@@ -240,6 +240,10 @@ def collect(session, packet, feedback, *, keys=None):
             continue
         acquired.append((k, ref, record, pages))
 
+    reader_model = ("neon" if getattr(session, "mode", None) == "mixed"
+                    and agents.routing_profile(getattr(session, "cfg", None)) == "lean-external"
+                    else "astra")
+
     def read_one(item):
         k, ref, record, pages = item
         worker = copy.copy(reader)
@@ -250,7 +254,7 @@ def collect(session, packet, feedback, *, keys=None):
             task = dict(lens="source "+k, question=scope["question"], citation=k,
                         objections=[s[:750] for s in scope["objections"] if "[@"+k+"]" in s][:3],
                         source=record, pages=batch)
-            answer = worker.ask("source-reader",task,model="astra")
+            answer = worker.ask("source-reader",task,model=reader_model)
             validate(task,answer)
             report["readings"].append(dict(first=min(map(int,batch)), last=max(map(int,batch)),
                                             results=answer["results"], limits=answer["limits"]))

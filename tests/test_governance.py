@@ -101,14 +101,15 @@ class GovernanceTests(unittest.TestCase):
             self.assertIn("persists along finite orbits", (root / "revised-out/paper/main.tex").read_text())
 
     def test_opt_in_lean_external_routing_preserves_two_family_independence(self):
-        self.assertEqual(agents.routing_profile({}), "full")
-        self.assertEqual(agents.routing_profile({"routing": "lean-external"}), "lean-external")
-        with patch.dict(os.environ, {"PWO_ROUTING": "lean-external"}):
-            self.assertEqual(agents.routing_profile({}), "lean-external")
-            self.assertEqual(policies.effective({"profile": "mathematical-physics", "venue": "CMP"}, "mixed")["routing"],
-                             "lean-external")
-        with patch.object(agents, "GEMINI_PAUSED", True):
-            self.assertEqual(agents.routing_profile({"routing": "lean-external"}), "full")
+        with tempfile.TemporaryDirectory() as iso, patch.object(agents, "EXTERNAL_LEAN", Path(iso) / "missing"):
+            self.assertEqual(agents.routing_profile({}), "full")
+            self.assertEqual(agents.routing_profile({"routing": "lean-external"}), "lean-external")
+            with patch.dict(os.environ, {"PWO_ROUTING": "lean-external"}):
+                self.assertEqual(agents.routing_profile({}), "lean-external")
+                self.assertEqual(policies.effective({"profile": "mathematical-physics", "venue": "CMP"}, "mixed")["routing"],
+                                 "lean-external")
+            with patch.object(agents, "GEMINI_PAUSED", True):
+                self.assertEqual(agents.routing_profile({"routing": "lean-external"}), "full")
 
         # Scientific audit under lean-external keeps 2 distinct model families on EVERY lens.
         def fake_audit(role, task, model=None):
@@ -186,6 +187,24 @@ class GovernanceTests(unittest.TestCase):
                 "CMP", "mixed", config={"routing": "lean-external"},
             )
         self.assertCountEqual(mr_calls, ["neon", "opus", "astra-math"])
+
+        # Source-reader uses neon under lean-external while staying astra under full routing.
+        from pwo.mathphys import literature as lit
+        ref = dict(id="doi:10.1234/test", title="Paper Title", authors=["A Author"], year=2022, venue="J")
+        pages = {"1": "Paper Title A Author", "2": "Theorem 1. The complete exact bound holds here."}
+        ans = dict(results=[dict(page=2, locator="Theorem 1", anchor="The complete exact bound",
+                                 hypotheses="Finite.", conclusion="Bound.", comparison="Direct.")],
+                   limits="Finite only.")
+        receipt = dict(edition="arXiv", url="https://arxiv.org/pdf/2201.00001", sha256="abc")
+        with tempfile.TemporaryDirectory() as tmp, patch.object(lit, "acquire", return_value=(receipt, pages)):
+            s_lean = Mock(root=Path(tmp), mode="mixed", cfg={"routing": "lean-external"}, contributions=[])
+            s_lean.ask.return_value = ans
+            lit.collect(s_lean, dict(question="Q", references={"r": ref}), [])
+            self.assertEqual(s_lean.ask.call_args.kwargs["model"], "neon")
+            s_full = Mock(root=Path(tmp), mode="mixed", cfg={"routing": "full"}, contributions=[])
+            s_full.ask.return_value = ans
+            lit.collect(s_full, dict(question="Q", references={"r": ref}), [])
+            self.assertEqual(s_full.ask.call_args.kwargs["model"], "astra")
 
     def test_cli_providers_lean_external_toggle(self):
         with tempfile.TemporaryDirectory() as tmp:
