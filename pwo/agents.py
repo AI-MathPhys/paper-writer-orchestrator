@@ -90,6 +90,10 @@ def manuscript_tone(role):
     return policies.assemble(role)
 
 
+def literature_guidance():
+    return "\n"+(SKILLS/"literature-search.md").read_text(encoding="utf8")
+
+
 def prior_guidance(task):
     if not isinstance(task,dict) or not (isinstance(task.get("prior_work"),dict) or "author_instructions" in task):
         return ""
@@ -502,6 +506,8 @@ def ask(role, source, context, provider, retry=False, *, images=()):
     if role == "figure-reviewer":
         check(len(images) == 1, "One rendered figure per review")
     skill = (SKILLS / f"paper-{role}" / "SKILL.md").read_text(encoding="utf-8")
+    if role in ("literature","writer","novelty","story-pitch","research-review","research-panel"):
+        skill += literature_guidance()
     if role == "lean-repair" and "checked_prefix" in context:
         skill += ("\nExtension mode overrides the standalone module and empty-source rules. "
                   "The host supplies imports and every definition and theorem in checked_prefix. "

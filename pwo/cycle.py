@@ -4,7 +4,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from . import agents, consolidation, demo, editorial, evidence, exploration, figures, formal, narrative, paper, policy, team
+from . import agents, consolidation, demo, discovery, editorial, evidence, exploration, figures, formal, narrative, paper, policy, team
 from .common import Stop, check, clean_env, git, manifest, nonempty, read, strings, write
 from .decision import audit, decide
 from . import displays as display_review, layout as page_review, lengths, ml_article, opportunity, provenance
@@ -213,7 +213,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 check(screened, "Run exploration with current evidence and the same providers first")
             else:
                 screened = exploration.screen(root, config, mode, light, prior_open, rounds, retry, applications_only,
-                                              pilot=pilot)
+                                              pilot=pilot, public_lookup=discover or refresh)
             if applications_only or explore_only:
                 return screened
             if opportunity.active(screened.get("opportunity")):
@@ -383,16 +383,18 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 check(set(article["design_metrics"])<=metrics.keys(), "Unknown benchmark design metric")
                 write(snapshot/"editorial/article.json",article)
 
-                def literature():
-                    leads = evidence.discover(outline["query"]) if discover else []
-                    write(folder / "work/leads.json", leads)
-                    return ask("literature", {"outline": outline, "discovery_leads": leads})
+                search = discovery.for_project(root, config, live=live, required=discover, outline=outline["query"],
+                                               verified=refs.values() if refresh else ())
+                if search:
+                    # The blind novelty panel sees the same public hits, never the writer's assessment.
+                    write(snapshot/"evidence/literature-search.json", search)
+                write(folder/"work/leads.json", search["leads"] if search else [])
 
                 chart = config.get("chart")
                 displays = paper.display_plan(metrics, chart, config.get("tables"), paper.supplement(snapshot))
                 directed = config.get("visuals", True) and not chart
                 brief["director_selects_tables"] = bool(directed)
-                lit = literature()
+                lit = ask("literature", {"outline": outline})
                 check(set(lit["sources"]) == set(refs) and strings(lit["gaps"]),
                       "Literature agent omitted a registered source")
                 if review_only:
@@ -469,7 +471,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 narrative.save_opening(snapshot, chart)
                 from . import manuscript_review
                 manuscript_review.gate(root, snapshot, retrospect, "machine-learning", mode, scope,
-                                       references=refs)
+                                       references=refs, literature_search=search)
                 count = len(draft["abstract"].split())
                 if not 130 <= count <= 170:
                     warnings.append(f"Abstract has {count} words. Aim for 150.")

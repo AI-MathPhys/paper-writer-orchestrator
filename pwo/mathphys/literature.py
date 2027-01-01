@@ -9,28 +9,14 @@ import subprocess
 import tempfile
 import unicodedata
 from urllib.parse import quote
-from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from .. import archives
+from ..archives import fetch
 from ..common import Stop, check, clean_env, digest, nonempty, read, slug, write
 from ..formal import fingerprint
 from ..publications import ARXIV, edition as public_edition
 
 LIMIT = 25_000_000
-
-
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, *args):
-        return None
-
-
-def fetch(url, limit):
-    # Only constructed HTTPS addresses. Never follow a URL supplied by a paper,
-    # a model, or a DOI resolver to a third-party host.
-    req = Request(url, headers={"User-Agent":"paper-writer-orchestrator/1.0"})
-    with build_opener(NoRedirect).open(req, timeout=30) as response:
-        data = response.read(limit+1)
-    check(len(data) <= limit, "Public record exceeds download limit")
-    return data
 
 
 def locate(identifier):
@@ -68,8 +54,28 @@ class Metadata(HTMLParser):
             self.values.setdefault(attrs["name"],[]).append(attrs["content"])
 
 
-def resolve_candidate(row):
-    code = row["arxiv"]
+def scout_id(row, search):
+    check(isinstance(row,dict) and nonempty(row.get("title")), "Supply an exact public paper title")
+    if "id" in row:
+        check(nonempty(row["id"]) and "arxiv" not in row
+              and any(candidate["id"] == row["id"] for candidate in (search or {}).get("leads", [])),
+              "Choose an identifier from the supplied literature search")
+        return row["id"]
+    check(nonempty(row.get("arxiv")) and re.fullmatch(ARXIV,row["arxiv"]), "Invalid arXiv candidate")
+    return "arxiv:"+row["arxiv"]
+
+
+def resolve_candidate(row, search=None):
+    identifier = scout_id(row, search)
+    if not identifier.startswith("arxiv:"):
+        from .. import evidence
+        ref = evidence.resolve(identifier)
+        if identifier.startswith("doi:"):
+            check(ref["id"].casefold() == identifier.casefold(), "Mismatched DOI")
+        check(SequenceMatcher(None,normalized(ref["title"]),normalized(row["title"])).ratio()>=.93,
+              "Proposed title differs from the public record")
+        return ref
+    code = identifier[6:]
     check(re.fullmatch(ARXIV,code) and len(code)<=40, "Invalid public identifier")
     metadata = Metadata()
     metadata.feed(fetch("https://arxiv.org/abs/"+code, 2_000_000).decode("utf8"))
@@ -131,6 +137,13 @@ def acquire(base, ref, pin):
             url = pin["url"]
             check(url.startswith("https://") and nonempty(pin["edition"]), "Label public source and edition")
             data, edition = file.read_bytes(), pin["edition"]
+        elif "archive" in pin or re.fullmatch(archives.ARCHIVE, ref["id"]):
+            check(pin == public_edition(ref)[0], "Archive pin does not match registry")
+            metadata, url = archives.resolve(ref["id"], fetch)
+            check(all(metadata[k] == ref[k] for k in ("id","title","authors","year","venue")),
+                  "Archive metadata differs from registry")
+            check(url, "No unambiguous public PDF. Pin the correct public edition for inspection")
+            data, edition = fetch(url,LIMIT), metadata["venue"]+" "+metadata["id"]
         elif "public_pdf" in pin:
             approved, url = public_edition(ref)
             check(pin == approved, "Public edition does not match registry")
@@ -195,14 +208,17 @@ def collect(session, packet, feedback, *, keys=None):
     if not request.exists():
         write(request,dict(question=packet["question"],objections=feedback[:24]))
     scope = read(request)
-    if pins.get("_discover") is True and keys is None:
+    search = packet.get("literature_search")
+    if pins.get("_discover", bool(search and search["leads"])) is True and keys is None:
+        from ..discovery import identity
         leads = reader.ask("source-scout", dict(scope, references=original,
-                           current_gaps=feedback[:24]),model="astra")
+                           literature_search=search,current_gaps=feedback[:24]),model="astra")
         rejected = []
         for row in leads["papers"]:
             try:
-                ref = resolve_candidate(row)
-                if any(normalized(r["title"])==normalized(ref["title"]) for r in refs.values()):
+                ref = resolve_candidate(row, search)
+                if any(identity(r["id"]) == identity(ref["id"]) or
+                       normalized(r["title"])==normalized(ref["title"]) for r in refs.values()):
                     continue
                 refs["lit"+fingerprint(ref)[:10]] = ref
             except (OSError, Stop, KeyError, TypeError, ValueError, IndexError) as exc:
@@ -242,7 +258,8 @@ def collect(session, packet, feedback, *, keys=None):
 
 
 def attach(session, packet, feedback, snapshot):
-    if not getattr(session,"tracker",None) or session.mode=="example" or not packet.get("references"):
+    if not getattr(session,"tracker",None) or session.mode=="example" or not (
+            packet.get("references") or packet.get("literature_search")):
         return
     # A new live project opts in. Reviewed projects can pin other public editions.
     if not session.cfg.get("public_literature") and not (session.root/"work/literature/links.json").is_file():

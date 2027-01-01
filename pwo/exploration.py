@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 
-from . import agents, ambition, applications, branches, companions, evidence, opportunity, questions, supervision
+from . import agents, ambition, applications, branches, companions, discovery, evidence, opportunity, questions, supervision
 from .common import check, digest, manifest, read, strings, write
 
 
@@ -237,7 +237,8 @@ def _publish(folder, history, mode, campaign):
     return result
 
 
-def screen(root, config, mode, providers, prior, rounds=3, retry=False, applications_only=False, *, pilot=False):
+def screen(root, config, mode, providers, prior, rounds=3, retry=False, applications_only=False, *,
+           pilot=False, public_lookup=False):
     check(1 <= rounds <= 24, "Choose 1 to 24 exploration rounds")
     cfg = config.get("exploration", {})
     head = cfg.get("headline", list(config["metrics"]))
@@ -261,6 +262,8 @@ def screen(root, config, mode, providers, prior, rounds=3, retry=False, applicat
         from . import automatic
         settings, table = automatic.study_data(root)
         schema = settings.get("data_description")
+    search = discovery.for_project(root, config, live=mode != "fixture" and not applications_only,
+                                   lookup=public_lookup)
     for _ in range(rounds):
         state = history
         if applications_only:
@@ -337,7 +340,10 @@ def screen(root, config, mode, providers, prior, rounds=3, retry=False, applicat
         packet["opportunity"] = prospect
 
         def review(lens):
-            idea = ask("story-pitch", lens, dict(packet, lens=lens))
+            task = dict(packet, lens=lens)
+            if search and lens == "novelty":
+                task["literature_search"] = search
+            idea = ask("story-pitch", lens, task)
             return ambition.pitch(idea, metrics, packet["available"])
 
         with ThreadPoolExecutor(max_workers=2) as pool:

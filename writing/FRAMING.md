@@ -7,6 +7,12 @@ thesis when the abstract is written last. Once all three exist, compare their
 meaning. Reconcile discrepancies with the evidence, including by narrowing an
 overstated abstract.
 
+Use the literature assessment to choose citations for both passages. Check whether a relevant
+paper surfaced through Zenodo or alphaXiv as well as journals, proceedings, arXiv and HAL.
+Prefer the primary edition that supports the comparison. Give the closest alternative enough
+space to make the gap intelligible, then revisit it where a result changes the interpretation.
+Keep search logistics and unverified leads out of the prose.
+
 ## Introduction
 
 Build the introduction in this order, even when the abstract has already given

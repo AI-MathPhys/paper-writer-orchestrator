@@ -163,6 +163,9 @@ class Session:
                  else self.instructions(role, task))
         from ..policies import preferences
         rules += agents.manuscript_tone(role) + agents.prior_guidance(task) + preferences(self.cfg, role,shared=True)
+        if role in ("source-scout","audit","challenge","opportunity","direction","reconcile",
+                    "outline","introduction","conclusion","write","review") or task.get("literature_focus"):
+            rules += agents.literature_guidance()
         if role == "synthesis":
             # The renderer inserts these statements and proofs without a writing pass.
             rules += "\nFor manuscript statements and proofs only:" + agents.manuscript_tone("mathematics")

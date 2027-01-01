@@ -1,8 +1,10 @@
 """Read-only review of an existing paper. All generated files live in a separate directory."""
 from pathlib import Path
+import shutil
 import subprocess
+import tempfile
 
-from . import agents, editorial, formal, manuscript, narrative, opportunity, policy, team
+from . import agents, discovery, editorial, formal, manuscript, narrative, opportunity, policy, team
 from .common import check, clean_env, digest, manifest, read, schema, write
 from .decision import PIVOT, audit, decide
 from .cycle import exclusive, report
@@ -202,6 +204,12 @@ def review(config, root, snap, resume, story_only, routes, mode):
                                     items=items, images=images)
     refs = read(snap / "evidence/references.json")
     proofs = read(snap / "paper/obligations.json")
+    # The imported snapshot may already have been frozen offline. Keep it byte-identical.
+    receipt = root/"reviews/literature-search.json"
+    search = (read(receipt) if receipt.is_file() else
+              discovery.for_project(root, read(config), live=True))
+    if search and not receipt.is_file():
+        write(receipt, search)
 
     def panel(role):
         path = root / "reviews" / (role + ".json")
@@ -209,9 +217,17 @@ def review(config, root, snap, resume, story_only, routes, mode):
             return audit(role, read(path), refs, proofs)
         print(role, flush=True)
         pages = sorted((snap / "pages").glob("page-*.png")) if role == "empirical" else ()
-        row = (team.consult(role, snap, None, root, refs=refs, proofs=proofs, images=pages, resume=resume)
-               if mode == "live"
-               else agents.ask(role, snap, None, routes[role], images=pages))
+        def vote(source):
+            return (team.consult(role, source, None, root, refs=refs, proofs=proofs, images=pages, resume=resume)
+                    if mode == "live" else agents.ask(role, source, None, routes[role], images=pages))
+        if search and role == "novelty":
+            with tempfile.TemporaryDirectory() as tmp:
+                for part in ("evidence","paper"):
+                    shutil.copytree(snap/part, Path(tmp)/part)
+                write(Path(tmp)/"evidence/literature-search.json", search)
+                row = vote(Path(tmp))
+        else:
+            row = vote(snap)
         checked = audit(role, row, refs, proofs)
         write(path, checked)
         return checked
@@ -244,6 +260,7 @@ def review(config, root, snap, resume, story_only, routes, mode):
         registry = sources["config"].get("public_references",{})
         check(isinstance(registry,dict), "Expected public_references keyed by citation")
         tasks = manuscript_review.gate(root,out,None,"machine-learning",mode,references=registry,
+            literature_search=search,
             settings=read(config), paper=snap/"paper/main.tex",blocked=bool(edits or comparison["edits"]))
         if tasks:
             edits["coverage"] = tasks

@@ -83,7 +83,7 @@ def assess(root, tex, track, mode, audit, *, drafts=None, guidance="", previous=
               "Supply both original sections from the audited text")
     model = "astra" if drafts is not None or mode=="codex-only" else "opus"
     def one(section):
-        instruction = RULE+"\n"+LENSES[section]
+        instruction = RULE+"\n"+LENSES[section]+agents.literature_guidance()
         if drafts is None:
             instruction += agents.framing_guidance()
             if section == "introduction":
@@ -112,6 +112,8 @@ preamble, comments, environments, illustrations or layout commands."""+agents.ma
             data_section = drafts[section]
         data = dict(track=track, section=section, manuscript=tex, comparisons=audit["areas"],
                     sources=audit["sources"], guidance=guidance)
+        if "literature_search" in audit:
+            data["literature_search"] = audit["literature_search"]
         data["original"] = data_section
         if previous:
             data["previous_section_review"] = previous[section]["answer"]
@@ -169,7 +171,7 @@ def gate(root, output, tex, track, mode):
         return []
     audit = read(output/"literature-audit.json")
     # Recheck earlier objections when revising against the same sources.
-    scope = fingerprint([track,mode,audit["sources"]])
+    scope = fingerprint([track,mode,audit["sources"],audit.get("literature_search")])
     state = root/"work/literature/framing"/("repair-"+scope+".json")
     prior = read(state) if state.is_file() else None
     if prior and prior["manuscript"] == audit["manuscript"]:

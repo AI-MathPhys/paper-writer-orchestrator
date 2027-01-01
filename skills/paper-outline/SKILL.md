@@ -3,7 +3,7 @@ name: paper-outline
 description: Plan the sections, literature query and figure for a scientific manuscript grounded in a measured result bundle.
 ---
 
-Read task.json, evidence/scope.json, evidence/metrics.json and the underlying evidence. Pick the narrowest defensible contribution, strongest comparator and the result that would contradict it. Include threats to validity and contrary evidence. Provide a short public search query without confidential details. The host may send the query to Crossref when discovery is enabled.
+Read task.json, evidence/scope.json, evidence/metrics.json and the underlying evidence. Pick the narrowest defensible contribution, strongest comparator and the result that would contradict it. Include threats to validity and contrary evidence. Provide a short public keyword query without confidential details. When discovery is enabled the host may search Crossref, arXiv, HAL, Zenodo and alphaXiv. Use established terms from the field and omit names of private projects, new claims and unpublished results.
 
 Use task.json's storyline to plan the argument. Give each section and finding a job in answering its question. Identify a credible alternative, a distinguishing observation and its limits. Plan at least one numbered figure for Experiments. Identify the central comparison a reader should see at a glance. An operator-specified chart is a proposal you may critique. Review the shared style and section rubrics.
 

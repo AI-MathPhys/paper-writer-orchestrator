@@ -238,6 +238,10 @@ def overflow_context(paper):
 
 def draft(session,snap,last,decision,directory,context):
     packet=read(snap/"sources.json")
+    from .. import discovery
+    search = discovery.for_project(session.root, session.cfg, live=session.mode not in ("example","fixture"))
+    if search:
+        packet["literature_search"] = search
     refs=packet["references"]
     extra=context.get("references",{})
     check(not refs.keys() & extra.keys(),"Additional references must have unique keys")
@@ -317,7 +321,8 @@ def draft(session,snap,last,decision,directory,context):
             write(folder/"contributions.json",session.contributions)
         from .. import manuscript_review
         issues.extend(manuscript_review.gate(session.root,out,last["retrospective"],
-                                             session.cfg["venue"],session.mode,references=refs,blocked=bool(issues)))
+                                             session.cfg["venue"],session.mode, references=refs,
+                                             literature_search=packet.get("literature_search"),blocked=bool(issues)))
         cited=read(out/"paper/citations.json")
         if not cited:
             issues.append("Cite the relevant verified literature.")

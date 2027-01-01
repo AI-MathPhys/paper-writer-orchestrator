@@ -34,7 +34,7 @@ python -m pwo feedback local/project --section result-1
 python -m pwo verify local/project
 ```
 
-Live mixed runs send imported text, measurements, figure data and reviews to signed-in model services. Use them only with appropriate permissions. `--codex-only` on intake, exploration or a run uses OpenAI alone for advisory work. It cannot authorize a downward tier change or final approval. `--discover` uses a deliberately public `public_query` in project.json. Search results are leads. Check imported metrics and references before drafting. Importing a project directory can reuse its verified bibliography. Final mixed-provider author review requires citations from the registry and a current `--refresh` check.
+Live mixed runs send imported text, measurements, figure data and reviews to signed-in model services. Use them only with appropriate permissions. `--codex-only` on intake, exploration or a run uses OpenAI alone for advisory work. It cannot authorize a downward tier change or final approval. [Literature discovery](literature-search.md) checks journals, arXiv, HAL, Zenodo and alphaXiv. Set `public_query` in project.json to focus the search or use `false` to disable discovery. Search results are leads. Check imported metrics and references before drafting. Importing a project directory can reuse its verified bibliography. Final mixed-provider author review requires citations from the registry and a current `--refresh` check.
 
 ## How a journal is chosen
 

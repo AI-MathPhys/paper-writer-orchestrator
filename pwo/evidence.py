@@ -5,12 +5,11 @@ import json
 import re
 import shutil
 from urllib.parse import quote, urlencode
-from urllib.request import Request, urlopen
 from xml.etree import ElementTree as ET
 
-from . import __version__
+from . import archives
 from .common import Stop, check, digest, nonempty, read, slug, strings, write
-from .publications import ARXIV, IDENTIFIER
+from .archives import ARXIV, IDENTIFIER
 
 
 def select(path, spec):
@@ -73,9 +72,7 @@ def copy_inputs(root, out, config):
 
 
 def fetch(url):
-    request = Request(url, headers={"User-Agent": f"paper-writer-orchestrator/{__version__}"})
-    with urlopen(request, timeout=25) as response:
-        return response.read(5_000_000)
+    return archives.fetch(url, 5_000_000)
 
 
 def crossref(item):
@@ -87,11 +84,13 @@ def crossref(item):
 
 
 def resolve(identifier):
+    if re.fullmatch(archives.ARCHIVE, identifier):
+        return archives.resolve(identifier, lambda url, limit: fetch(url))[0]
     if re.fullmatch(r"doi:10\.\d{4,9}/[^\s{}\\]+", identifier):
         url = "https://api.crossref.org/works/" + quote(identifier[4:], safe="")
         return crossref(json.loads(fetch(url))["message"])
     check(re.fullmatch("arxiv:"+ARXIV, identifier),
-          f"Use doi: or arxiv: for {identifier}")
+          f"Use doi:, arxiv:, hal: or alphaxiv: for {identifier}")
     url = "https://export.arxiv.org/api/query?" + urlencode({"id_list": identifier[6:]})
     entry = ET.fromstring(fetch(url)).find("{*}entry")
     check(entry is not None, f"Missing arXiv entry {identifier}")
@@ -104,16 +103,8 @@ def resolve(identifier):
 
 
 def discover(query):
-    params = urlencode({"query.title": query, "rows": 25,
-                        "filter": "type:journal-article,type:proceedings-article"})
-    items = json.loads(fetch("https://api.crossref.org/works?" + params))["message"]["items"]
-    candidates = []
-    for item in items:
-        try:
-            candidates.append(crossref(item))
-        except (KeyError, IndexError, TypeError):
-            continue
-    return candidates[:5]  # Leads only. Never cite them automatically.
+    from .discovery import search
+    return search(query)["leads"]
 
 
 def references(registry, receipts):

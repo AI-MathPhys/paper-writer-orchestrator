@@ -213,7 +213,7 @@ def review(directory, tex, items, track, mode):
 
 
 def gate(root, output, handoff, track, mode, scope=None, *, references=None, blocked=False,
-         settings=None, paper=None):
+         settings=None, paper=None, literature_search=None):
     record = None
     if handoff and handoff["sources"]:
         signature = handoff["signature"]
@@ -225,7 +225,7 @@ def gate(root, output, handoff, track, mode, scope=None, *, references=None, blo
     result = review(root/"work/manuscript-review",tex,inventory(record,scope),track,mode)
     if references is not None:
         from . import framing, prose, publications
-        gaps = publications.audit(root,output,tex,references,track,mode)
+        gaps = publications.audit(root,output,tex,references,track,mode,literature_search)
         if not gaps:
             gaps = framing.gate(root,output,tex,track,mode)
             gaps.extend(prose.review(root,output,tex,track,mode))

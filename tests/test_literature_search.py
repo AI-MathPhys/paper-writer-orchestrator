@@ -1,0 +1,198 @@
+"""Public API shapes are exercised offline. No search or model credentials required."""
+import json
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+from urllib.parse import urlsplit
+
+from pwo import agents, archives, discovery, evidence, framing, mathphys, paper, publications
+from pwo.common import Stop, read, write
+from pwo.mathphys import literature, supervise
+
+
+TITLE = "A public study of optimal quantum memory"
+ARXIV = "2610.13951"
+NATIVE = "2612.quantum-memory-example"
+ZEN = "doi:10.5281/zenodo.1001"
+ALPHA = dict(type="public", sourceName="alphaXiv AI Track", sourceId=NATIVE, versionLabel="v3",
+             isCurrent=True, title=TITLE, citationBibtex="@misc{example,\n author={A. Smith and B. Lee},\n year={2026},\n}")
+RECORD = dict(id=1001, doi=ZEN[4:], metadata=dict(title=TITLE, creators=[dict(name="Smith, Amy")],
+              resource_type=dict(type="publication", subtype="preprint"), publication_date="2026-12-01"),
+              files=[dict(key="main paper.pdf",links={"self":"https://untrusted.invalid/file"})])
+ATOM = f"""<feed xmlns="http://www.w3.org/2005/Atom"><entry>
+<id>http://arxiv.org/abs/{ARXIV}v2</id><title>Predictive holonomy and minimal completion</title>
+<published>2026-10-01</published><author><name>A. Example</name></author></entry></feed>"""
+
+
+def response(url):
+    host = urlsplit(url).hostname
+    if host == "export.arxiv.org":
+        return ATOM.encode()
+    if host == "api.crossref.org":
+        item = {"DOI":"10.1234/a", "published":{"date-parts":[[2024]]}, "publisher":"Journal",
+                "title":["Earlier study"], "author":[dict(family="Smith")]}
+        return json.dumps(dict(message=dict(items=[item]))).encode()
+    if host == "api.archives-ouvertes.fr":
+        return json.dumps(dict(response=dict(docs=[dict(title_s=["Earlier study"], docType_s="ART",
+                                                        doiId_s="10.1234/A")]))).encode()
+    if host == "zenodo.org":
+        dataset = dict(RECORD,metadata=dict(resource_type=dict(type="dataset")))
+        return json.dumps(dict(hits=dict(hits=[dataset, RECORD]))).encode()
+    if host == "api.alphaxiv.org":
+        return json.dumps([dict(paperId=code, title=TITLE, publicationDate="2026-12-01")
+                           for code in (ARXIV,"2612.10001","2612.10002","2612.10003","2612.10004",NATIVE)]).encode()
+    raise AssertionError(url)
+
+
+class Discovery(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def search(self):
+        with patch.object(evidence,"fetch",side_effect=response):
+            return discovery.search("quantum memory")
+
+    def test_five_indexes_and_mirrors_preserve_native_records(self):
+        data = self.search()
+        self.assertEqual(tuple(data["sources"]), discovery.INDEXES)
+        self.assertEqual(data["sources"]["Zenodo"]["retained"],1)
+        self.assertTrue(all(r["status"]=="ok" for r in data["sources"].values()))
+        leads = {row["id"]:row["indexes"] for row in data["leads"]}
+        self.assertEqual(leads["doi:10.1234/a"],["Crossref","HAL"])
+        self.assertEqual(leads["arxiv:"+ARXIV+"v2"],["arXiv","alphaXiv"])
+        self.assertNotIn("arxiv:"+ARXIV,leads)
+        self.assertEqual(leads[ZEN], ["Zenodo"])
+        self.assertEqual(leads["alphaxiv:"+NATIVE], ["alphaXiv"])
+
+    def test_partial_search_cannot_masquerade_as_no_prior_work(self):
+        def broken(url):
+            if "crossref" in url:
+                raise TimeoutError("sensitive details")
+            if "alphaxiv" in url:
+                return b'{"error":"bad gateway"}'
+            if "archives-ouvertes" in url:
+                return b'{"response":{"docs":[]}}'
+            if "zenodo" in url:
+                return b'{"hits":{"hits":[{"metadata":{"resource_type":{"type":"software"}}}]}}'
+            return response(url)
+        with patch.object(evidence,"fetch",side_effect=broken):
+            data = discovery.search("quantum memory")
+        self.assertEqual([source["status"] for source in data["sources"].values()],
+                         ["unavailable","ok","empty","filtered","unavailable"])
+        self.assertNotIn("sensitive details",json.dumps(data))
+
+    def test_no_external_project_text_and_cache_bound_to_query(self):
+        cfg = dict(brief="secret", author_instructions="secret")
+        with patch.object(evidence,"fetch",side_effect=response) as fetch:
+            self.assertIsNone(discovery.for_project(self.root,cfg,live=True,outline="private"))
+            self.assertRaises(Stop,discovery.for_project,self.root,cfg,live=True,required=True)
+            cfg["public_query"] = "quantum memory"
+            self.assertIsNone(discovery.for_project(self.root,cfg,live=False))
+            fetch.assert_not_called()
+            first = discovery.for_project(self.root,cfg,live=True,outline="private")
+            self.assertEqual(discovery.for_project(self.root,cfg,live=True),first)
+            self.assertEqual(fetch.call_count,5)
+            cfg["public_query"] = "coarse dynamics"
+            discovery.for_project(self.root,cfg,live=True)
+            self.assertEqual(fetch.call_count,10)
+            self.assertNotRegex(str(fetch.call_args_list),"secret|private")
+            self.assertRaises(Stop,discovery.search,"name@example.org")
+            for file in self.root.glob("work/literature/discovery/*.json"):
+                receipt = read(file)
+                receipt["search"]["leads"] = []
+                write(file,receipt)
+            self.assertRaises(Stop,discovery.for_project,self.root,cfg,live=True)
+
+    def test_shared_journal_inputs_never_add_hits_to_registry(self):
+        cfg = dict(references={}, public_query="quantum memory")
+        write(self.root/"intake/sources.json",dict(artifacts={"a":dict(file="a.txt")}))
+        write(self.root/"inputs/a.txt","unpublished material")
+        with patch.object(mathphys.background,"context",return_value={}), \
+                patch.object(evidence,"fetch",side_effect=response) as fetch:
+            for track in ("mathematical-physics","nature-portfolio"):
+                packet = mathphys.sources(self.root,dict(cfg,profile=track),dict(live=True))
+                self.assertEqual(packet["references"],{})
+                self.assertEqual(len(packet["literature_search"]["sources"]),5)
+            self.assertNotIn("unpublished",str(fetch.call_args_list))
+            self.assertEqual(fetch.call_count,5)
+
+    def test_refresh_seeds_only_from_remotely_resolved_titles(self):
+        config = dict(references={"prior":dict(id=ZEN,title="Secret manuscript title")})
+        with patch.object(evidence,"resolve",return_value={"title":"Quantum memory channels"}), \
+                patch.object(evidence,"fetch",side_effect=response) as fetch:
+            data = discovery.for_project(self.root,config,live=True,lookup=True)
+            self.assertEqual(data["query"],"quantum memory channels")
+            self.assertNotIn("secret",str(fetch.call_args_list).lower())
+            self.assertEqual(fetch.call_count,5)
+            disabled = dict(config,public_query=False)
+            self.assertIsNone(discovery.for_project(self.root,disabled,live=True,lookup=True))
+            self.assertRaises(Stop,discovery.for_project,self.root,disabled,live=True,required=True)
+            self.assertEqual(fetch.call_count,5)
+
+    def test_versioned_identifiers_and_verified_zenodo_file(self):
+        with patch.object(evidence, "fetch",return_value=json.dumps(ALPHA)):
+            ref = evidence.resolve("alphaxiv:"+NATIVE)
+        self.assertEqual(ref["id"],"alphaxiv:"+NATIVE+"v3")
+        self.assertIn("https://www.alphaxiv.org/abs/"+NATIVE+"v3", paper.bibliography(["p"],{"p":ref}))
+        self.assertEqual(ref["authors"],["A. Smith","B. Lee"])
+        for invalid in ("alphaxiv:"+NATIVE,"alphaxiv:2610.13951v2","alphaxiv:2612.bad/evilv3","hal:hal-12345678"):
+            self.assertRaises(Stop,publications.edition, dict(ref,id=invalid))
+        self.assertRaises(Stop,archives.resolve,"alphaxiv:"+NATIVE+"v2",Mock(return_value=json.dumps(ALPHA)))
+        self.assertRaises(Stop,publications.edition,dict(ref,public_url="https://example.org/x"))
+        record = json.dumps(RECORD)
+        ref, url = archives.resolve(ZEN,Mock(return_value=record))
+        self.assertEqual(url,"https://zenodo.org/api/records/1001/files/main%20paper.pdf/content")
+        self.assertEqual(ref["authors"],["Amy Smith"])
+        with patch.object(literature,"fetch",side_effect=[record,b"%PDF-fixture"]) as fetch, \
+                patch.object(literature,"pages_of",return_value={"1":"verified"}):
+            receipt,_ = literature.acquire(self.root,ref,publications.edition(ref)[0])
+            self.assertEqual(receipt["url"],url)
+            self.assertEqual(fetch.call_args.args[0],url)
+        self.assertRaises(Stop,archives.resolve,ZEN,Mock(return_value=json.dumps(dict(RECORD,id=555))))
+        multi = dict(RECORD,files=[dict(key="one.pdf"),dict(key="two.pdf")])
+        self.assertIsNone(archives.resolve(ZEN,Mock(return_value=json.dumps(multi)))[1])
+
+    def test_scout_requires_hit_and_page_evidence(self):
+        packet = dict(literature_search=self.search(),question="private question",references={})
+        valid = dict(papers=[dict(id=ZEN,title=TITLE)])
+        supervise.validate_answer("source-scout",packet,valid)
+        self.assertRaises(Stop,supervise.validate_answer,"source-scout",packet,
+                          dict(papers=[dict(id="doi:10.1234/unknown",title=TITLE)]))
+        answer = dict(results=[],limits="No support")
+        session = SimpleNamespace(root=self.root, ask=Mock(side_effect=[valid,answer]))
+        record = dict(edition="Zenodo preprint",url="https://zenodo.org/records/1001",sha256="fixture")
+        with patch.object(evidence,"fetch",return_value=json.dumps(RECORD)), \
+                patch.object(literature,"acquire",return_value=(record,{"1":"some text"})):
+            literature.collect(session,packet,[])
+        self.assertEqual(packet["references"],{})
+        self.assertIn("literature_search",session.ask.call_args_list[0].args[1])
+
+    def test_audit_checks_each_index_and_passes_assessments_to_both_writers(self):
+        data = self.search()
+        rows = {k:dict(keys=["p"],assessment="Direct comparison",gap="") for k in publications.AREAS}
+        reviews = {name:dict(lead_id="",assessment="No matching claim") for name in discovery.INDEXES}
+        rows["closest"]["index_review"] = reviews
+        reviews["alphaXiv"]["lead_id"] = ZEN
+        tex = r"\section{Introduction}Opening prose with the prior theorem.\section{Discussion}Closing prose about the implications."
+        with patch.object(agents,"invoke",return_value=rows) as call:
+            self.assertRaises(Stop,publications.coverage,self.root,tex,"CMP",{"p":{}},data)
+            reviews["alphaXiv"]["lead_id"] = "alphaxiv:"+NATIVE
+            for track in ("CMP","ATMP","nature-portfolio","machine-learning"):
+                self.assertEqual(publications.coverage(self.root,tex,track,{"p":{}},data),rows)
+                self.assertIn(ZEN,call.call_args.args[1])
+        from pwo.formal import fingerprint
+        audit = dict(status="PASS", manuscript=fingerprint(tex),sources={"p":{}},areas=rows,literature_search=data)
+        drafts = framing.passages(tex)
+        def writer(model,role,task,prompt,*args):
+            self.assertIn("alphaXiv",prompt)
+            self.assertIn(ZEN,prompt)
+            self.assertIn("index_review",prompt)
+            text = drafts[task["section"]]
+            return dict(quote=text,keys=["p"],assessment="Specific",task="",paragraphs=[text])
+        with patch.object(agents,"assigned_call",side_effect=writer) as call:
+            framing.assess(self.root,tex,"CMP","codex-only",audit,drafts=drafts)
+            self.assertEqual(call.call_count,2)

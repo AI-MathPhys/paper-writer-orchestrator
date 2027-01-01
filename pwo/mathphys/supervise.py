@@ -16,12 +16,11 @@ def validate_answer(role,task,reply):
         from .. import companions
         return companions.validate(reply,task)
     if role == "source-scout":
-        import re
-        from .literature import ARXIV
+        from .literature import scout_id
         rows = reply["papers"]
-        check(isinstance(rows,list) and len(rows)<=4 and all(
-            isinstance(r,dict) and re.fullmatch(ARXIV,r["arxiv"]) and nonempty(r["title"])
-            for r in rows), "Return up to four public arXiv identifiers and titles")
+        check(isinstance(rows,list) and len(rows)<=4, "Return up to four public paper candidates")
+        for row in rows:
+            scout_id(row, task.get("literature_search"))
         return
     if role == "source-reader":
         from .literature import validate

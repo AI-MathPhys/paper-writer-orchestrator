@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import uuid
 
-from .. import cycle, evidence, ingest, prior as background, provenance
+from .. import cycle, discovery, evidence, ingest, prior as background, provenance
 from ..common import check, git, manifest, nonempty, read, write
 from ..formal import fingerprint
 from .engine import PROFILE, VENUES, Session
@@ -70,9 +70,13 @@ def sources(root, config, opts):
         packet["documents"][key] = content
     packet.update(background.context(root,index,opts.get("live"),packet["documents"],
                                      share=opts.get("share_notes",False)))
-    if opts.get("discover"):
-        check(nonempty(config.get("public_query")), "Set an explicitly public literature query in project.json")
-        packet["literature_leads_only"] = evidence.discover(config["public_query"])
+    links = root/"work/literature/links.json"
+    scout = opts.get("supervised") and links.is_file() and read(links).get("_discover") is True
+    search = discovery.for_project(root, config, live=opts.get("live"), required=opts.get("discover"),
+                                   verified=locked.values() if refs and opts.get("refresh") else (),
+                                   lookup=scout)
+    if search:
+        packet["literature_search"] = search
     return packet
 
 
@@ -276,6 +280,7 @@ def run(root, command="run", **opts):
             from .. import manuscript_review
             feedback.extend(manuscript_review.gate(root, output, packet["retrospective"],
                                                     config["venue"], session.mode, references=packet["references"],
+                                                    literature_search=packet.get("literature_search"),
                                                     blocked=bool(feedback)))
             if (session.mode == "mixed" or opts.get("supervised")) and not read(output / "paper/citations.json"):
                 feedback.append("Register, verify and cite the relevant literature.")

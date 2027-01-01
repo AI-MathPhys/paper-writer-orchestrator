@@ -150,11 +150,13 @@ After the public literature audit passes, two independent section reviews revisi
 
 For existing TeX manuscripts, `pwo.framing.assess` accepts the passing audit and an optional `drafts` mapping of introduction and discussion to their original text. This produces proposed paragraphs for editorial integration. The writer's proposals cannot approve a release. Run the literature and framing checks again on the revised manuscript before obtaining the final referee reports.
 
-Live manuscript consolidation checks every cited work, including appendix citations, across all profiles. Use a DOI or arXiv ID. A DOI record alone cannot establish access. The reader tries to locate an arXiv copy. Set the registry entry's `public_url` to an arXiv abstract page or a direct open paper on an approved scholarly host (PMLR, NeurIPS, ACL, CVF, OpenReview or Berkeley Digital Collections). Private notes can establish attribution internally. Credit their contributors and supply self-contained proofs in the manuscript.
+Live manuscript consolidation checks every cited work, including appendix citations, across all profiles. Use a DOI (including a Zenodo paper version), an arXiv ID, or a versioned native alphaXiv or HAL ID. A DOI record alone cannot establish access. The reader tries to locate an arXiv copy. Set the registry entry's `public_url` to an arXiv abstract page or a direct open paper on an approved scholarly host (PMLR, NeurIPS, ACL, CVF, OpenReview or Berkeley Digital Collections). Private notes can establish attribution internally. Credit their contributors and supply self-contained proofs in the manuscript.
 
 The check retrieves public PDFs by identifier or approved URL, checks title and author, and records the edition and checksum. A separate reviewer checks coverage of closest alternatives, foundations, adjacent work and recent developments. Missing evidence or a material gap requires revision. See `literature-audit.json` beside the manuscript coverage record. This is a coverage assessment, not a proof of priority or a substitute for checking the cited passage. Offline examples and fixtures make no access claims.
 
-Record completed searches in `work/literature/searches.json` as an array of objects with `query`, `finding` and `keys` (a list of cited keys). Only send public search terms to external indexes. The reviewer reads this record to distinguish a missing comparison from an optional lead. It does not search the web. The supervised mathematical physics reader can scout additional preprints when `_discover` is true in `work/literature/links.json`.
+[Public literature discovery](docs/literature-search.md) checks **Crossref, arXiv, HAL, Zenodo and alphaXiv** together across all three tracks. Set `public_query` in the project for a focused live search. A live `--refresh` can also use public terms from verified reference titles. Set `public_query` to `false` to disable discovery. The novelty review and the introduction and discussion writers use the same search evidence.
+
+Record additional manual searches in `work/literature/searches.json` as an array of objects with `query`, `finding` and `keys` (a list of cited keys). Only send public search terms to external indexes. The reviewer reads this record to distinguish a missing comparison from an optional lead. It does not search the web. The supervised mathematical physics reader can scout additional preprints when `_discover` is true in `work/literature/links.json`.
 
 The orchestrator combines model-assisted interpretation with deterministic checks performed by the host program. It does not treat plausible generated text or agreement between model reviewers as proof.
 
@@ -163,7 +165,7 @@ The orchestrator combines model-assisted interpretation with deterministic check
 | Versioned evidence | Source revision, declared inputs, parameter settings, selection rules, raw/displayed values and file fingerprints. |
 | Numerical bindings | CSV selectors must resolve uniquely, JSON pointers must resolve, and values must be finite. Unknown metric and citation keys and unbound raw numbers in structured manuscript text are rejected. |
 | Artifact consistency | Frozen inputs, rendered tables, snapshot hashes and layout checks help identify changed or mismatched release artifacts. |
-| Citation records | DOI/arXiv identity and bibliographic metadata can be refreshed; existence of a reference does **not** prove it supports a scientific claim. |
+| Citation records | Public metadata can be refreshed. Check the cited passage against the scientific claim. |
 | Theory | Proof inventories, optional Lean 4 checking and axiom inspection distinguish machine-checked declarations from still-open mathematical statements. |
 | Independent review | Isolated reviews, claim traces, competing explanations and decision records make disagreements visible; human evaluation of science remains essential. |
 
@@ -239,7 +241,7 @@ python -m pwo run local/study --live --allow-agy --refresh
 python -m pwo verify local/study
 ```
 
-`--live` explicitly permits sending selected workspace material to the configured providers; check confidentiality and data-use permissions first. `--refresh` verifies registered DOI/arXiv metadata, while `--discover` separately uses a declared public query for literature leads. Configure provider roles and review scope in [model assignments](docs/visual-workflow.md#assigned-models); [the CLI authentication and provider controls in the current technical workflow notes](https://github.com/AI-MathPhys/paper-writer-orchestrator/blob/d156dbe43aa710ad79b8273dac0a37ee67a3681c/README.md#use-signed-in-clis) explain settings, pause/resume and usage limitations.
+`--live` explicitly permits sending selected workspace material to the configured providers; check confidentiality and data-use permissions first. `--refresh` verifies registered metadata and can seed a [public literature search](docs/literature-search.md). `--discover` requests a public search and also permits the ML outline's public terms. Configure provider roles and review scope in [model assignments](docs/visual-workflow.md#assigned-models); [the CLI authentication and provider controls in the current technical workflow notes](https://github.com/AI-MathPhys/paper-writer-orchestrator/blob/d156dbe43aa710ad79b8273dac0a37ee67a3681c/README.md#use-signed-in-clis) explain settings, pause/resume and usage limitations.
 
 ### Optional experiments and formalization
 

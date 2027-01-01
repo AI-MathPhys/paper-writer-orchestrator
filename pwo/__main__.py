@@ -276,8 +276,8 @@ def main():
         "resume": "Continue the latest interrupted panel at its unchanged Git tag.",
         "codex-only": "Advisory model profile. Journal Lean checks are configured separately.",
         "allow-agy": "Confirm you have checked the Google account and billing settings.",
-        "refresh": "Recheck registered references via Crossref or arXiv before writing.",
-        "discover": "Send the outline's search terms to Crossref.",
+        "refresh": "Recheck registered references and search by public title keywords unless public_query is false.",
+        "discover": "Search Crossref, arXiv, HAL, Zenodo and alphaXiv using public_query or the ML outline's public terms.",
         "experiments": "Run trusted argv lists from the local project configuration.",
         "retry": "Retry a quota failure once after 15 to 30 minutes.",
         "review-only": "Use an operator-supplied draft.json instead of calling a writer."

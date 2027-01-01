@@ -209,6 +209,8 @@ def build(session, packet, thesis, claims, folder, feedback):
                           references=packet["references"])
             if focus:
                 target["literature_focus"] = focus
+                if "literature_search" in packet:
+                    target["literature_search"] = packet["literature_search"]
                 if (kind=="conclusion" or spec.get("integrated_discussion")) and full:
                     target["opening"] = full["introduction"]
             if spec.get("guide"):

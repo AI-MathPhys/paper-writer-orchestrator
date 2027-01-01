@@ -4,12 +4,11 @@ from pathlib import Path
 import re
 import subprocess
 
-from . import agents, editorial_reading
+from . import agents, archives, editorial_reading
+from .archives import ARXIV, IDENTIFIER
 from .common import Stop, check, nonempty, read, slug, strings, write
 from .formal import fingerprint
 
-ARXIV = r"(?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?/\d{7})(?:v\d+)?"
-IDENTIFIER = rf"(?:arxiv:{ARXIV}|doi:10\.\d{{4,9}}/[-A-Za-z0-9._;()/:%+]+)"
 PRIVATE = re.compile(r"\b(?:unpublished|private (?:notes|communication|manuscript)|personal communication|"
                      r"internal (?:notes|report|draft)|in preparation)\b|github(?:usercontent)?\.com|github\.io", re.I)
 # Only fetch direct PDFs from known scholarly hosts. Never follow links from a manuscript.
@@ -21,10 +20,15 @@ EDITION = (r"https://(?:(?:digicoll\.lib\.berkeley\.edu/record/\d+/files|proceed
 def edition(row):
     """Return a safe acquisition pin and a reader-facing link. A DOI alone is metadata."""
     ident = row.get("id", "")
-    check(isinstance(ident, str) and re.fullmatch(IDENTIFIER, ident), "Expected a DOI or arXiv identifier")
+    check(isinstance(ident, str) and re.fullmatch(IDENTIFIER, ident),
+          "Expected a DOI, arXiv ID or versioned alphaXiv or HAL ID")
     check(not PRIVATE.search(" ".join(str(row.get(k, "")) for k in ("venue","public_url","url"))),
           "Private notes and repository links are not public scholarly editions")
     url = row.get("public_url") or row.get("consulted_edition", {}).get("url")
+    if re.fullmatch(archives.ARCHIVE, ident):
+        link = archives.landing(ident)
+        check(not url or url == link, "Conflicting archive edition")
+        return {"archive":ident}, link
     if url:
         match = re.fullmatch(r"https://arxiv\.org/(?:abs|pdf)/("+ARXIV+r")(?:\.pdf)?", url)
         if match:
@@ -67,16 +71,29 @@ cited keys actually discussed), "assessment" (specific comparison or reason for 
 for closest and foundations requires cited evidence. No quota. Do not require irrelevant citations."""
 
 
-def coverage(base, tex, track, sources):
+SCREEN = """
+In closest, also return an index_review object with exactly one entry per supplied index.
+For each entry give lead_id (one exact candidate id from that index, or an empty string
+when none is material) and assessment (explain overlap, irrelevance or search limitation).
+Check Zenodo and alphaXiv independently even if the same paper appeared elsewhere. Use
+the deduplicated lead's indexes. Flag material unresolved comparisons in the area's gap.
+Do not require a citation per index. An outage by itself is not a scientific objection."""
+
+
+def coverage(base, tex, track, sources, literature_search=None):
     log = base/"searches.json"
     searches = read(log) if log.is_file() else []
     check(isinstance(searches,list) and len(json.dumps(searches)) <= 32000 and all(
         isinstance(r,dict) and nonempty(r.get("query")) and nonempty(r.get("finding"))
         and strings(r.get("keys")) and set(r["keys"]) <= sources.keys() for r in searches),
         "Use a bounded search log with query, finding and cited keys")
+    data = dict(track=track,sources=sources,searches=searches,manuscript=tex)
+    rules = PROMPT + agents.literature_guidance()
+    if literature_search:
+        data["literature_search"] = literature_search
+        rules += SCREEN
     prompt, key, delivery = editorial_reading.packet(
-        base/"coverage","astra","audit",{"stage":"literature"},PROMPT,
-        dict(track=track,sources=sources,searches=searches,manuscript=tex),
+        base/"coverage","astra","audit",{"stage":"literature"},rules,data,
         {"manuscript":(85_000,"Identify prior comparisons and unsupported priority claims. "
                        "Preserve citation keys and verbatim passages for each material gap.")})
     file = base/"coverage"/(key+".json")
@@ -93,12 +110,21 @@ def coverage(base, tex, track, sources):
               and set(row["keys"]) <= sources.keys() and isinstance(row.get("gap"),str)
               and (row["keys"] or nonempty(row["gap"]) or area in ("adjacent","recent")),
               "Missing or unregistered evidence for "+area)
+    if literature_search:
+        reviews = rows["closest"].get("index_review")
+        check(isinstance(reviews,dict) and reviews.keys() == literature_search["sources"].keys(),
+              "Review each searched literature index")
+        for index, item in reviews.items():
+            ids = [r["id"] for r in literature_search["leads"] if index in r["indexes"]]
+            check(isinstance(item,dict) and nonempty(item.get("assessment"))
+                  and item.get("lead_id") in ["", *ids], "Untraceable literature assessment for "+index)
     write(file,dict(input=key, output=fingerprint(rows), model=agents.MODELS["astra"], areas=rows,
                     reading=delivery))
     return rows
 
 
-def audit(root, output, tex, refs, track, mode):
+def audit(root, output, tex, refs, track, mode, literature_search=None):
+    from .discovery import identity
     from .mathphys import literature
     base = root/"work/literature"
     sources, tasks, areas = {}, [], {}
@@ -117,7 +143,7 @@ def audit(root, output, tex, refs, track, mode):
             receipt, pages = literature.acquire(base,row,pin)
             checksum = receipt["sha256"]
             check(row.get("public_sha256",checksum)==checksum, "Changed public edition")
-            identifiers = {row["id"].casefold(), checksum, re.sub(r"v\d+$","",receipt["url"])}
+            identifiers = {identity(row["id"]), checksum, re.sub(r"v\d+$","",receipt["url"])}
             check(not seen.intersection(identifiers), "Duplicate public work or edition")
             seen.update(identifiers)
             sources[key] = dict(id=row["id"], url=url or receipt["url"], sha256=checksum,
@@ -126,8 +152,9 @@ def audit(root, output, tex, refs, track, mode):
             reason = str(exc) if isinstance(exc,Stop) else type(exc).__name__
             tasks.append(f"Verify a public scholarly edition for [@{key}] ({reason}).")
     if not tasks:
-        areas = coverage(base,tex,track,sources)
+        areas = coverage(base,tex,track,sources,literature_search)
         tasks.extend("Literature "+k+": "+v["gap"] for k,v in areas.items() if v["gap"].strip())
     write(output/"literature-audit.json",dict(manuscript=fingerprint(tex),sources=sources,areas=areas,
+                                              literature_search=literature_search or {"status":"not_run"},
                                               tasks=tasks,status="REVISE" if tasks else "PASS"))
     return tasks
