@@ -91,7 +91,7 @@ def scientific_audit(session, task, *, claims=None):
 
 def guidelines(venue, role, target=None):
     page = "writing" if role in (*WRITERS, "outline", "review", "reader", "alignment",
-                                  "director", "figure", "figure-review") else "research"
+                                  "transitions", "director", "figure", "figure-review") else "research"
     def load(name):
         return (GUIDES / (name + ".md")).read_text(encoding="utf8")
     parts = re.split(r"^## (.+)$", load(page), flags=re.M)
@@ -153,7 +153,7 @@ class Session:
             model = ("astra-max" if role == "figure" else "astra-math" if role in
                      ("branch", "investigate", "synthesis") else "opus" if role in
                      ("architect", "formalizer", "debugger", "audit", "review", "equivalence") else
-                     "neon" if role in WRITERS else "astra")
+                     "neon" if role in (*WRITERS, "transitions") else "astra")
         if model == "neon" and not (agents.GEMINI_SELECTIVE and agents.selective_assignment(role, task)):
             model = agents.IMPLEMENTER
         if self.mode == "codex-only" and model in ("neon", "opus"):

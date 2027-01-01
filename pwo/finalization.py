@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 
-from . import displays, layout, lengths, policy, release, venue as constraints
+from . import displays, hygiene, layout, lengths, policy, release, venue as constraints
 from .common import Stop, check, clean_env, digest, manifest, read, write
 from .formal import fingerprint
 from .venue import FAIL, PASS, UNKNOWN, overall, result
@@ -230,6 +230,9 @@ def finalize(source, output, *, trusted=False, venue=None, revision=None, visual
     pending = any(t in tex for t in (policy.AI_USE,policy.PLACEHOLDER,"Link pending"))
     checks["declarations"] = (result(FAIL,"Replace the pending publication declarations or links.") if pending else
                               result(PASS,"No built-in pending declarations found. Verify factual accuracy separately."))
+    hygiene_report = hygiene.audit(tex)
+    checks["hygiene"] = (result(FAIL, " ".join(hygiene_report["blockers"])[:320]) if hygiene_report["blockers"] else
+                         result(PASS, "No leaked internal artifacts, workflow labels, or inline URLs detected."))
     output.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         working = Path(tmp)

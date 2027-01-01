@@ -119,6 +119,11 @@ def bindings(key, item, actions):
             for i, node in enumerate(scene["nodes"], 1):
                 for axis,limit in (("x",10),("y",5)):
                     bind(f"node.{i}.{axis}",node,axis,f"number from 0 to {limit}")
+    elif scene.get("kind") == "plot":
+        bind("caption", scene, "caption")
+        if actions != {"caption"}:
+            for i, p in enumerate(scene["panels"], 1):
+                bind(f"panel.{i}.title", p, "title")
     elif "rows" in job:
         bind("caption",scene,"title")
         for k,p in scene["panels"].items():

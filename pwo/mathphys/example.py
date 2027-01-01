@@ -56,6 +56,8 @@ def answer(role, p):
                     consequence="Repeated updates preserve the observation.", uncertainty="Scripted example.")
     if role in ("review","figure-review","alignment"):
         return dict(verdict="PASS", assessment="Scripted review only.", improvement="Keep the order of updates.", edits=[])
+    if role == "transitions":
+        return dict(edits=[])
     if role == "director":
         return dict(reason="Compare time evolution with observation.",
                     figures=[dict(section=1, claim="step", purpose="Two successive updates."),

@@ -81,6 +81,15 @@ def validate_answer(role,task,reply):
             check(valid_unit and job.get("claim") in units[i].get("claims", []) and nonempty(job.get("purpose")),
                   f"Ground each figure in a claim belonging to that body section (got section={i}, claim={job.get('claim') if isinstance(job, dict) else None!r}; valid section claims: "
                   + ", ".join(f"{idx}:{u.get('claims', [])}" for idx, u in enumerate(units) if u.get("kind") == "mathematics" and u.get("claims")) + ")")
+    elif role=="transitions":
+        edits = reply.get("edits")
+        check(isinstance(edits, list), "Return edits as a list")
+        valid_idx = {j["index"] for j in task.get("joins", []) if isinstance(j, dict) and "index" in j}
+        for item in edits:
+            check(isinstance(item, dict) and type(item.get("index")) is int
+                  and (not valid_idx or item["index"] in valid_idx)
+                  and nonempty(item.get("closing")) and nonempty(item.get("opening")),
+                  "Each transition edit needs a supplied join index and nonempty closing and opening paragraphs")
     elif role=="figure":
         import re
         blob = json.dumps(task, ensure_ascii=False)
@@ -90,7 +99,10 @@ def validate_answer(role,task,reply):
         known_refs = set(re.findall(r"\[@([a-z][a-z0-9_-]*)\]", blob))
         prose = lambda s: render.text(s, task.get("claims") or known, task.get("references") or known_refs, [])
         prose(reply["lead"])
-        render.diagram(reply, 1, prose)
+        if render.is_plot(reply):
+            render.plot_figure(reply, 1, prose)
+        else:
+            render.diagram(reply, 1, prose)
     elif role=="audit":
         check(reply["verdict"] in ("PASS","RESEARCH","REVISE") and strings(reply["tasks"]),"Invalid audit")
         check(isinstance(reply["claims"],dict) and all(nonempty(v) for v in reply["claims"].values())

@@ -1,6 +1,6 @@
 """Separate writing sessions, local critical readings and rendered figure checks."""
 import re
-from .. import displays, layout, lengths
+from .. import displays, hygiene, layout, lengths, tone
 from ..common import Stop, check, nonempty, strings, write, read
 from ..policy import reserved_heading
 from . import render
@@ -157,6 +157,66 @@ def layout_task(target, claims, feedback):
                 claims={**linked, **target["claims"]})
 
 
+def smooth_transitions(session, body, keys, claims, refs, folder, *, shared=None, affected=None, targets=None):
+    """Polish cross-section closing/opening joins while locking all math, citations, and quantifiers."""
+    if session.mode == "example" or not session.cfg.get("transition_pass", True) or len(body) < 2:
+        return dict(applied=[], rejected=[])
+    joins = []
+    for idx in range(1, len(body)):
+        left_key, right_key = keys[idx - 1], keys[idx]
+        if affected is not None and left_key not in affected and right_key not in affected:
+            continue
+        closing, opening = body[idx - 1]["paragraphs"][-1], body[idx]["paragraphs"][0]
+        if closing.lstrip().startswith("{{") or opening.lstrip().startswith("{{"):
+            continue
+        joins.append(dict(index=idx, left_key=left_key, left_heading=body[idx - 1]["heading"],
+                          closing=closing, right_key=right_key, right_heading=body[idx]["heading"],
+                          opening=opening))
+    if not joins:
+        return dict(applied=[], rejected=[])
+    task = dict(shared or {}, joins=joins)
+    reply = session.ask("transitions", task, model="neon")
+    edits = reply.get("edits") if isinstance(reply, dict) else None
+    if not isinstance(edits, list):
+        return dict(applied=[], rejected=[dict(reason="Invalid transition response")])
+    applied, rejected = [], []
+    by_idx = {j["index"]: j for j in joins}
+    for item in edits:
+        if not isinstance(item, dict) or item.get("index") not in by_idx:
+            continue
+        idx = item["index"]
+        left_u, right_u = body[idx - 1], body[idx]
+        old_close, old_open = left_u["paragraphs"][-1], right_u["paragraphs"][0]
+        new_close = item.get("closing", old_close)
+        new_open = item.get("opening", old_open)
+        if new_close == old_close and new_open == old_open:
+            continue
+        try:
+            cand_left = dict(left_u, paragraphs=[*left_u["paragraphs"][:-1], new_close])
+            cand_right = dict(right_u, paragraphs=[new_open, *right_u["paragraphs"][1:]])
+            validate_unit(cand_left)
+            validate_unit(cand_right)
+            layout.preserve([old_close], [new_close])
+            layout.preserve([old_open], [new_open])
+            check(not list(tone.questions(new_close)) and not list(tone.questions(new_open)),
+                  "Transition edit introduced a rhetorical question")
+            render.text(new_close, claims, refs, [])
+            render.text(new_open, claims, refs, [])
+        except (Stop, KeyError, TypeError, ValueError) as exc:
+            rejected.append(dict(index=idx, left=keys[idx - 1], right=keys[idx], reason=str(exc)))
+            continue
+        body[idx - 1] = cand_left
+        body[idx] = cand_right
+        if targets is not None:
+            for k, u in ((keys[idx - 1], cand_left), (keys[idx], cand_right)):
+                if k in targets:
+                    targets[k] = dict(targets[k], section=u, section_budget=lengths.math_counts(u, claims))
+        applied.append(dict(index=idx, left=keys[idx - 1], right=keys[idx]))
+    record = dict(applied=applied, rejected=rejected)
+    write(folder / "transitions.json", record)
+    return record
+
+
 def build(session, packet, thesis, claims, folder, feedback, *, repair=None):
     from .. import milestones
     context = dict(packet, thesis=thesis, claims=claims, feedback=feedback)
@@ -298,6 +358,8 @@ def build(session, packet, thesis, claims, folder, feedback, *, repair=None):
                       closing=drafts[j]["paragraphs"][-1]) for j in sorted(drafts)]
         drafts[i] = compose(units[i], "appendix-guide", joins)
     body = [drafts[i] for i in range(len(units))]
+    smooth_transitions(session, body, keys, claims, packet["references"], folder,
+                       shared=shared, affected=affected_sections, targets=targets)
     abstract = compose(dict(kind="abstract", heading="Abstract", claims=[], purpose=thesis), "abstract", body)
     article = dict(title=plan["title"], keywords=plan["keywords"], abstract=abstract["paragraphs"][0],
                    units=body, figures=[])
@@ -329,8 +391,11 @@ def build(session, packet, thesis, claims, folder, feedback, *, repair=None):
             key = f"figure-{i+1}"
             if i not in affected_figures and prior_reviews.get(key, {}).get("verdict") == "PASS":
                 try:
-                    render.diagram(prior_figures[i]["scene"], i+1,
-                                   lambda s: render.text(s, claims, packet["references"], []), prior_figures[i])
+                    prose_fn = lambda s: render.text(s, claims, packet["references"], [])
+                    if render.is_plot(prior_figures[i]["scene"]):
+                        render.plot_figure(prior_figures[i]["scene"], i+1, prose_fn, prior_figures[i])
+                    else:
+                        render.diagram(prior_figures[i]["scene"], i+1, prose_fn, prior_figures[i])
                     figs[i] = dict(prior_figures[i])
                     preserved_figs.add(i)
                     targets[key] = dict(tasks[i], scene=figs[i]["scene"])
@@ -416,7 +481,11 @@ def build(session, packet, thesis, claims, folder, feedback, *, repair=None):
 
     def prepare(key, item, previous):
         if "scene" in item:
-            render.diagram(item["scene"], 1, lambda s: render.text(s,claims,packet["references"],[]), item)
+            prose_fn = lambda s: render.text(s, claims, packet["references"], [])
+            if render.is_plot(item["scene"]):
+                render.plot_figure(item["scene"], 1, prose_fn, item)
+            else:
+                render.diagram(item["scene"], 1, prose_fn, item)
 
     def evidence(key, item):
         return claims[item["job"]["claim"]] if "job" in item else item["source"]
@@ -451,10 +520,21 @@ def build(session, packet, thesis, claims, folder, feedback, *, repair=None):
     targets = {k:targets[k] for k in sequence if k in targets}
     write(folder / "targets.json", targets)
     write(folder / "reviews.json", reports)
+    hygiene_edits = []
+    tex_path = paper_dir / "main.tex"
+    if tex_path.is_file():
+        plot_pdfs = [paper_dir / f"figure-{i}.pdf" for i, fig in enumerate(article["figures"], 1)
+                     if render.is_plot(fig["scene"]) and (paper_dir / f"figure-{i}.pdf").is_file()]
+        hygiene_report = hygiene.audit(tex_path.read_text(encoding="utf8"),
+                                       abstract=article["abstract"], plan=plan, claims=claims,
+                                       figure_pdfs=plot_pdfs)
+        write(folder / "hygiene.json", hygiene_report)
+        if session.mode != "example":
+            hygiene_edits = hygiene_report["blockers"]
     lines = ["# Independent section and figure reviews", ""]
     for k in targets:
         row = reports[k]
         lines += ["## " + k + " · " + row["verdict"], "", row["assessment"], "", row["improvement"], ""]
         lines.extend("- " + edit for edit in row["edits"])
     write(folder / "feedback.md", "\n".join(lines) + "\n")
-    return article, issues + [edit for r in reports.values() for edit in r["edits"]]
+    return article, issues + hygiene_edits + [edit for r in reports.values() for edit in r["edits"]]

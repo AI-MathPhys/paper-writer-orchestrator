@@ -103,6 +103,21 @@ def text(s, claims, refs, order, *, journal=False):
     return "".join(parts) + escape(s[last:])
 
 
+def is_plot(scene):
+    return isinstance(scene, dict) and scene.get("kind") == "plot"
+
+
+def plot_figure(scene, index, prose, item=None):
+    from . import plots
+    plots.validate(scene)
+    return "\n".join([
+        displays.begin(f"figure-{index}", item or {}, "htbp"),
+        r"\includegraphics[width=0.96\linewidth]{figure-" + str(index) + ".pdf}",
+        r"\caption{" + prose(scene["caption"]) + r"}\label{mpfig" + str(index) + "}",
+        r"\end{figure}",
+    ])
+
+
 def _label_length(label):
     """Estimate visible rendered length of a short diagram label containing LaTeX math."""
     visible = re.sub(r"\\[a-zA-Z]+", "X", label)
@@ -182,7 +197,14 @@ def article(article, claims, refs):
     else:
         author, pdfauthor = byline(article.get("byline", {}))
     title = prose(article["title"])
-    fields = dict(GRAPHICS=r"\usepackage{tikz}" if article["figures"] else "",
+    has_tikz = any(not is_plot(fig["scene"]) for fig in article["figures"])
+    has_plot = any(is_plot(fig["scene"]) for fig in article["figures"])
+    graphics_pkgs = []
+    if has_tikz:
+        graphics_pkgs.append(r"\usepackage{tikz}")
+    if has_plot:
+        graphics_pkgs.append(r"\usepackage{graphicx}")
+    fields = dict(GRAPHICS="\n".join(graphics_pkgs),
                   TITLE=title, PDFTITLE=escape(article["title"].replace("$", "")),
                   AUTHOR=author, PDFAUTHOR=pdfauthor, ABSTRACT=prose(article["abstract"]), KEYWORDS="")
     if article.get("keywords"):
@@ -225,7 +247,10 @@ def article(article, claims, refs):
             for i, fig in enumerate(article["figures"], 1):
                 if fig["job"]["claim"] == key:
                     out.append(prose(fig["scene"]["lead"]).rstrip(".") + r" (Figure~\ref{mpfig" + str(i) + "}).")
-                    out.append(diagram(fig["scene"], i, prose, fig))
+                    if is_plot(fig["scene"]):
+                        out.append(plot_figure(fig["scene"], i, prose, fig))
+                    else:
+                        out.append(diagram(fig["scene"], i, prose, fig))
         if article.get("tables"):
             tables = displays.tables_after(article,article["section_ids"][index-1],escape)
             if tables:
@@ -250,6 +275,11 @@ def article(article, claims, refs):
 
 
 def compile_paper(folder, article_data, claims, refs):
+    from . import plots
+    folder.mkdir(parents=True, exist_ok=True)
+    for i, fig in enumerate(article_data["figures"], 1):
+        if is_plot(fig["scene"]):
+            plots.draw(fig["scene"], folder / f"figure-{i}.pdf")
     tex, cited = article(article_data, claims, refs)
     write(folder / "main.tex", tex)
     write(folder / "citations.json", cited)
