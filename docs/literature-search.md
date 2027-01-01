@@ -2,6 +2,16 @@
 
 All three tracks check journal and proceedings metadata through Crossref, preprints on arXiv, HAL deposits, Zenodo publications and alphaXiv papers. The host queries the indexes in parallel. The reviewers read a record of what came back. They have no independent browsing access.
 
+## Grand Tensor working results
+
+During live Grand Tensor research and planning, the host checks the [working index](https://github.com/AI-MathPhys/grand-tensor-theory/tree/main/research-exchange) at the first eligible task and refreshes on demand after 15 minutes per process. The request uses a fixed public URL. Matching by publication manuscript ID or Grand Tensor paper URL happens locally. Offline examples, blind panels and projects with `public_query` set to `false` skip this step.
+
+Exploration and literature tasks also screen the public registry and paper folders, including work in progress. The host ranks titles by overlap with the current title and public query, prioritizing shared leads and adding a series bonus. It reads up to four projects starting with the current one. It checks both the latest numbered exploration source and the manuscript when available, falling back to archive summaries or project scopes. Only public paths are fetched. No local search text goes to GitHub. Excerpts include the Git blob ID. This bounded screen can miss related work. See the full folder before drawing conclusions.
+
+The `public_research_exchange` field carries that screen and up to three working leads, with corrections and withdrawals first. Check each argument and the full index before reuse, especially if the fetch failed or results were omitted. Incorporate verified in-house results directly. Keep the source ID, revision, checks and disposition in the paper's existing research archive. No automatic bibliography entry is needed. Preserve credit for published and third-party work. Continue the usual reviewed upload to the paper folder.
+
+After updating this checkout, start a fresh process for the next cycle. The process logs a successful check or an unavailable feed to standard error. A failed check discards cached results and retries at the next eligible task after a minute.
+
 ## Choosing public terms
 
 For a specific topic, add a field such as `"public_query": "quantum memory channels"` to the existing project.json or imported TeX review config. Live runs can then search before novelty assessment and reuse the results for writing. Keep the terms public and concise. Avoid unpublished claims and project names.

@@ -281,6 +281,9 @@ def screen(root, config, mode, providers, prior, rounds=3, retry=False, applicat
             print(f"[{root.name}/explore {packet['round']}] {route}", flush=True)
             if mode == "fixture":
                 return fixture(role, task)
+            if not applications_only:
+                from .research_exchange import attach
+                task = attach(config, mode, role, task)
             return agents.ask(role, folder, task, providers[route], retry)
 
         if applications_only:

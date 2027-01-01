@@ -278,6 +278,8 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                                          "refresh": refresh, "experiments": experiments, "review_only": review_only})
         try:
             def ask(role, context=None):
+                from .research_exchange import attach
+                context = attach(config, mode, role, context)
                 print(f"[{root.name}/{cycle}] {role}", flush=True)
                 if retrospect and context is not None and role in ("storyline","math","outline","writer",*agents.PANEL):
                     context["retrospective"] = retrospect

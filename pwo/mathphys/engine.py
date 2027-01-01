@@ -135,7 +135,17 @@ class Session:
                 agents.auth(provider)
 
     def ask(self, role, task, *, model=None, image=None):
+        from ..research_exchange import attach
         from .supervise import validate_answer
+        enriched = attach(self.cfg, self.mode, role, task)
+        if enriched is not task:
+            try:
+                packet_text(role, enriched, codex_only=self.mode == "codex-only",
+                            max_bytes=600000 if self.mode == "mixed" else 240000)
+            except Stop:
+                print("[research-exchange] omitted to preserve the original packet size limit")
+            else:
+                task = enriched
         for attempt in range(3):
             reply, provider, key, cached = self._ask(role,task,model=model,image=image)
             try:
