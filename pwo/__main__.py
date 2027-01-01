@@ -389,7 +389,7 @@ def main():
         check(not args.local_runners or (args.live and not args.story_only and not args.stop_after_review),
               "Local runners require a live scientific review with research enabled")
         pub = provenance.choose(read(args.config).get("publication", {}), args)
-        review_tex.run(args.config, args.output, live=args.live, resume=args.resume,
+        review_tex.run(args.config, args.output, live=args.live, resume=args.resume,publication=pub,
                        story_only=args.story_only, codex_only=args.codex_only, allow_agy=args.allow_agy,
                        local_runners=args.local_runners, rounds=args.rounds, stop_after_review=args.stop_after_review,
                        registered_only=args.registered_only)

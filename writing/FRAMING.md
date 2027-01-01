@@ -13,6 +13,11 @@ Prefer the primary edition that supports the comparison. Give the closest altern
 space to make the gap intelligible, then revisit it where a result changes the interpretation.
 Keep search logistics and unverified leads out of the prose.
 
+When a paper builds on a research programme, cite relevant public companion studies where
+they clarify the open problem or the implications. Explain the precise connection in the
+introduction or discussion. A reader should understand the advance without knowing the series.
+Preserve independent comparisons and omit papers connected only by affiliation.
+
 ## Introduction
 
 Build the introduction in this order, even when the abstract has already given

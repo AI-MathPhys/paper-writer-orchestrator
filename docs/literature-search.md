@@ -19,6 +19,14 @@ Search receipts live under `work/literature/discovery/`. The same public query r
 
 The novelty reviewer looks for results that change the claimed advance. The introduction explains the unresolved problem relative to verified prior approaches. The discussion describes what the new results change under comparable assumptions. A coverage assessment must account for each queried index even when it recommends no citations. The same evidence reaches both section reviewers.
 
+## Grand Tensor companion papers
+
+For a [Grand Tensor project](publication-statements.md#grand-tensor-ai), a live run also checks the [public programme registry](https://github.com/AI-MathPhys/grand-tensor-theory/blob/main/registry.json). The host fetches a fixed catalogue and matches papers locally across series. Set the full manuscript ID or its paper folder to exclude the current work and its known versions. The host can check the catalogue without topic keywords. Setting `public_query` to false disables this lookup too.
+
+The shortlist prioritizes shared topic keywords and related series. It includes up to twelve public companion papers plus matches already found by the external indexes. The [programme citation instructions](../skills/grand-tensor-citations.md) ask the reviewer to account for the closest connection or explain why none warrants citation.
+
+For instance, when a new theorem removes an assumption, the introduction can credit the earlier theorem and name that restriction. When a result changes how an earlier finding should be interpreted, the discussion can explain the consequence. Cite the verified public paper at the relevant passage. Keep independent prior work in view. Proposed papers, private notes and the registry itself cannot support scientific claims.
+
 ## Verifying a lead
 
 Use the primary publication when it supports the claim. Register a Zenodo paper by its version DOI, for example `doi:10.5281/zenodo.23143705`. Native alphaXiv and HAL records require pinned versions such as `alphaxiv:2612.quantum-memory-optimal-reset-timesv4` and `hal:hal-04679797v1`. Use the arXiv ID for an arXiv mirror. The reader verifies the public metadata, checks the PDF title and byline and records a content hash. It declines ambiguous Zenodo file lists. Public hosting makes no guarantee of peer review.

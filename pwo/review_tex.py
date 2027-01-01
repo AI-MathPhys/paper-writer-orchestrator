@@ -118,7 +118,7 @@ def continue_research(config, root, *, local_runners, rounds, codex_only, allow_
 
 
 def run(config, root, *, live=False, resume=False, story_only=False, codex_only=False, allow_agy=False,
-        local_runners=False, rounds=None, stop_after_review=False, registered_only=False):
+        local_runners=False, rounds=None, stop_after_review=False, registered_only=False, publication=None):
     config, root = config.resolve(), root.resolve()
     check(resume or not root.exists(), "Use a new output directory or --resume")
     if not resume:
@@ -144,7 +144,7 @@ def run(config, root, *, live=False, resume=False, story_only=False, codex_only=
               and read(root / "decision.json")["verdict"] == PIVOT, "This review is complete")
     else:
         with exclusive(root):
-            _live(config, root, snap, resume, story_only, codex_only, allow_agy)
+            _live(config, root, snap, resume, story_only, codex_only, allow_agy, publication)
     if follow and read(root / "decision.json")["verdict"] == PIVOT:
         if not read(root / "decision.json")["open"]:
             print("No scientific objection to test. Resolve the review guards.")
@@ -153,7 +153,7 @@ def run(config, root, *, live=False, resume=False, story_only=False, codex_only=
                                  codex_only=codex_only, allow_agy=allow_agy, registered_only=registered_only)
 
 
-def _live(config, root, snap, resume, story_only, codex_only, allow_agy):
+def _live(config, root, snap, resume, story_only, codex_only, allow_agy, publication=None):
     check(not (root / "decision.json").exists(), "This review is complete")
     routes = team.schedule(codex_only)
     mode = "codex-only" if codex_only else "live"
@@ -175,10 +175,10 @@ def _live(config, root, snap, resume, story_only, codex_only, allow_agy):
     if not (root/"effective-policy.json").is_file():
         from . import policies
         policies.freeze(root, {"ml_article":read(config).get("ml_article",{})}, mode, routes)
-    review(config, root, snap, resume, story_only, routes, mode)
+    review(config, root, snap, resume, story_only, routes, mode, publication)
 
 
-def review(config, root, snap, resume, story_only, routes, mode):
+def review(config, root, snap, resume, story_only, routes, mode, publication=None):
     article = read(snap / "manuscript.json")
     anchors = list(read(snap / "evidence/metrics.json"))
     story_path = snap / "narrative/storyline.json"
@@ -206,8 +206,11 @@ def review(config, root, snap, resume, story_only, routes, mode):
     proofs = read(snap / "paper/obligations.json")
     # The imported snapshot may already have been frozen offline. Keep it byte-identical.
     receipt = root/"reviews/literature-search.json"
+    settings = read(config)
+    if publication is not None:
+        settings["publication"] = publication
     search = (read(receipt) if receipt.is_file() else
-              discovery.for_project(root, read(config), live=True))
+              discovery.for_project(root, settings, live=True))
     if search and not receipt.is_file():
         write(receipt, search)
 

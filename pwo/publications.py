@@ -72,10 +72,10 @@ for closest and foundations requires cited evidence. No quota. Do not require ir
 
 
 SCREEN = """
-In closest, also return an index_review object with exactly one entry per supplied index.
+In closest, also return an index_review object keyed exactly by literature_search.sources.
 For each entry give lead_id (one exact candidate id from that index, or an empty string
 when none is material) and assessment (explain overlap, irrelevance or search limitation).
-Check Zenodo and alphaXiv independently even if the same paper appeared elsewhere. Use
+When supplied, check Zenodo and alphaXiv independently even if a paper appeared elsewhere. Use
 the deduplicated lead's indexes. Flag material unresolved comparisons in the area's gap.
 Do not require a citation per index. An outage by itself is not a scientific objection."""
 
@@ -88,7 +88,7 @@ def coverage(base, tex, track, sources, literature_search=None):
         and strings(r.get("keys")) and set(r["keys"]) <= sources.keys() for r in searches),
         "Use a bounded search log with query, finding and cited keys")
     data = dict(track=track,sources=sources,searches=searches,manuscript=tex)
-    rules = PROMPT + agents.literature_guidance()
+    rules = PROMPT + agents.literature_guidance(literature_search)
     if literature_search:
         data["literature_search"] = literature_search
         rules += SCREEN

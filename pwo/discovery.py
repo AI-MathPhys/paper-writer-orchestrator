@@ -8,11 +8,13 @@ import re
 from urllib.parse import urlencode
 from xml.etree import ElementTree as ET
 
-from . import archives, evidence
+from . import archives, evidence, grand_tensor, provenance
 from .common import Stop, check, nonempty, read, write
 from .formal import fingerprint
 
 INDEXES = ("Crossref", "arXiv", "HAL", "Zenodo", "alphaXiv")
+PROGRAMME = "Grand Tensor Theory"
+REGISTRY = "https://raw.githubusercontent.com/AI-MathPhys/grand-tensor-theory/main/registry.json"
 
 
 def urls(query):
@@ -124,6 +126,60 @@ def identity(ident):
     return ident if ident.startswith("doi:") else re.sub(r"v\d+$", "", ident)
 
 
+def _programme_ids(row):
+    """Prefer a publication DOI while recognizing other editions of the same work."""
+    codes = ["doi:"+str(row.get("doi", "")).lower(), "arxiv:"+str(row.get("arxiv", "")),
+             "hal:"+str(row.get("hal", ""))]
+    version = str(row.get("version", ""))
+    if row.get("alphaxiv") and version.startswith(str(row["alphaxiv"])):
+        codes.append(("arxiv:" if re.fullmatch(archives.ARXIV, version) else "alphaxiv:")+version)
+    return [code for code in codes if re.fullmatch(archives.IDENTIFIER, code)]
+
+
+def _programme(data, current):
+    # Fetch the same public catalogue for every GTT project. All matching is local.
+    try:
+        papers = json.loads(evidence.fetch(REGISTRY))["papers"]
+        check(isinstance(papers,dict), "Invalid public programme registry")
+    except (OSError, HTTPException, *BAD) as exc:
+        data["sources"][PROGRAMME] = dict(status="unavailable", error=type(exc).__name__)
+        return
+    words = set(re.findall(r"\w{4,}", data["query"].casefold()))
+    candidates = []
+    excluded = set()
+    for pid, row in papers.items():
+        if not (grand_tensor.ID.fullmatch(pid) and isinstance(row,dict) and row.get("id")==pid):
+            continue
+        codes = _programme_ids(row)
+        aliases = {identity(code) for code in codes}
+        if pid == current or row.get("publication_status") in ("withdrawn","retracted"):
+            excluded.update(aliases)
+            continue
+        if not (codes and row.get("publication_status") in grand_tensor.PUBLIC and nonempty(row.get("title"))):
+            continue
+        title = " ".join(row["title"].split())[:300]
+        score = len(words.intersection(re.findall(r"\w{4,}",title.casefold())))
+        secondary = row.get("secondary_series")
+        related = pid[4:7] == current[4:7] or (isinstance(secondary,list) and current[4:7] in secondary)
+        candidates.append((score, related, pid, codes[0], title, aliases))
+    leads = [row for row in data["leads"] if identity(row["id"]) not in excluded]
+    # Merge known mirrors into a single lead. Never pass private notes or planned titles.
+    retained = 0
+    for _, _, pid, code, title, aliases in sorted(candidates, reverse=True):
+        if aliases & excluded:
+            continue
+        matches = [row for row in leads if identity(row["id"]) in aliases]
+        if retained >= 12 and not matches:
+            continue
+        indexes = list(dict.fromkeys(index for row in matches for index in row["indexes"] if index != PROGRAMME))
+        leads = [row for row in leads if row not in matches]
+        leads.append(dict(id=code,title=title,programme_id=pid,indexes=[*indexes,PROGRAMME]))
+        retained += 1
+    data["leads"] = leads
+    data["sources"][PROGRAMME] = dict(status="ok" if retained else "empty",
+                                       eligible=len(candidates),retained=retained)
+
+
 def search(query):
     endpoints = urls(query)
     sources, leads = {}, {}
@@ -172,11 +228,22 @@ def for_project(root, config, *, live, required=False, outline=None, verified=()
                 continue
     if not query and verified:
         query = public_terms(verified)
-    if not query and not required:
+    pub = config.get("publication", {})
+    programme = provenance.grand_tensor(pub)
+    if not query and not required and not programme:
         return None
-    check(nonempty(query), "Set an explicitly public literature query in project.json")
-    query = query.strip()
-    key = fingerprint([1, urls(query)])
+    check(nonempty(query) or (programme and not required and not query),
+          "Set an explicitly public literature query in project.json")
+    query = (query or "").strip()
+    current = str(pub.get("manuscript_id",""))
+    if programme and not grand_tensor.ID.fullmatch(current):
+        for key in ("paper_folder_url","project_url"):
+            match = re.search(r"/([A-Z]{3}-\d{3,})(?:-|/|$)", str(pub.get(key,"")))
+            if match:
+                current = "GTT-"+match[1]
+                break
+    endpoints = urls(query) if query else {}
+    key = fingerprint([1, endpoints, REGISTRY, current] if programme else [1, endpoints])
     file = root/"work/literature/discovery"/(key+".json")
     if file.is_file():
         record = read(file)
@@ -187,6 +254,9 @@ def for_project(root, config, *, live, required=False, outline=None, verified=()
         incomplete = any(r["status"] in ("unavailable","partial") for r in data["sources"].values())
         if 0 <= age < (900 if incomplete else 86400):
             return data
-    data = search(query)
+    data = search(query) if query else dict(query="",checked_utc=datetime.now(timezone.utc).isoformat(
+        timespec="seconds"),sources={},leads=[])
+    if programme:
+        _programme(data, current)
     write(file, dict(search=data,digest=fingerprint([key,data])))
     return data

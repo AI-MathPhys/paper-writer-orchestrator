@@ -90,8 +90,11 @@ def manuscript_tone(role):
     return policies.assemble(role)
 
 
-def literature_guidance():
-    return "\n"+(SKILLS/"literature-search.md").read_text(encoding="utf8")
+def literature_guidance(search=None):
+    rules = "\n"+(SKILLS/"literature-search.md").read_text(encoding="utf8")
+    if search and "Grand Tensor Theory" in search.get("sources",{}):
+        rules += "\n"+(SKILLS/"grand-tensor-citations.md").read_text(encoding="utf8")
+    return rules
 
 
 def prior_guidance(task):
@@ -507,7 +510,11 @@ def ask(role, source, context, provider, retry=False, *, images=()):
         check(len(images) == 1, "One rendered figure per review")
     skill = (SKILLS / f"paper-{role}" / "SKILL.md").read_text(encoding="utf-8")
     if role in ("literature","writer","novelty","story-pitch","research-review","research-panel"):
-        skill += literature_guidance()
+        search = (context or {}).get("literature_search")
+        record = source/"evidence/literature-search.json"
+        if role in ("literature","writer","novelty") and record.is_file():
+            search = read(record)
+        skill += literature_guidance(search)
     if role == "lean-repair" and "checked_prefix" in context:
         skill += ("\nExtension mode overrides the standalone module and empty-source rules. "
                   "The host supplies imports and every definition and theorem in checked_prefix. "

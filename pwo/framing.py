@@ -83,7 +83,7 @@ def assess(root, tex, track, mode, audit, *, drafts=None, guidance="", previous=
               "Supply both original sections from the audited text")
     model = "astra" if drafts is not None or mode=="codex-only" else "opus"
     def one(section):
-        instruction = RULE+"\n"+LENSES[section]+agents.literature_guidance()
+        instruction = RULE+"\n"+LENSES[section]+agents.literature_guidance(audit.get("literature_search"))
         if drafts is None:
             instruction += agents.framing_guidance()
             if section == "introduction":

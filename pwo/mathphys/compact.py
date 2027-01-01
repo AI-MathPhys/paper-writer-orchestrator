@@ -239,9 +239,11 @@ def overflow_context(paper):
 def draft(session,snap,last,decision,directory,context):
     packet=read(snap/"sources.json")
     from .. import discovery
-    search = discovery.for_project(session.root, session.cfg, live=session.mode not in ("example","fixture"))
-    if search:
-        packet["literature_search"] = search
+    # A registry-only fallback must not replace the public keyword results from exploration.
+    if session.cfg.get("public_query") or not packet.get("literature_search"):
+        search = discovery.for_project(session.root, session.cfg, live=session.mode not in ("example","fixture"))
+        if search:
+            packet["literature_search"] = search
     refs=packet["references"]
     extra=context.get("references",{})
     check(not refs.keys() & extra.keys(),"Additional references must have unique keys")

@@ -120,6 +120,59 @@ class Discovery(unittest.TestCase):
             self.assertNotIn("unpublished",str(fetch.call_args_list))
             self.assertEqual(fetch.call_count,5)
 
+    def test_programme_screen_filters_self_versions_plans_and_withdrawals(self):
+        def paper_row(pid, **fields):
+            return dict(dict(id=pid,title=TITLE,publication_status="preprint"),**fields)
+        rows = [paper_row("GTT-QIN-001",alphaxiv=NATIVE,version=NATIVE+"v3"),
+                paper_row("GTT-GEO-002",hal="hal-05755431v1",secondary_series=["QIN"]),
+                paper_row("GTT-REN-003",title="Proposed study",publication_status="proposed"),
+                paper_row("GTT-QIN-004",doi=ZEN[4:],publication_status="withdrawn"),
+                paper_row("GTT-GEO-005",title="Published study",doi="10.1234/A",publication_status="published")]
+        def fetch(url):
+            if url == discovery.REGISTRY:
+                return json.dumps(dict(papers={r["id"]:r for r in rows}))
+            return response(url)
+        pub = dict(manuscript_id="GTT-QIN-001")
+        with patch.object(evidence,"fetch",side_effect=fetch) as request:
+            data = discovery.for_project(self.root,dict(publication=pub,public_query="quantum memory"),live=True)
+            self.assertEqual(request.call_count,6)
+            self.assertNotIn("GTT-QIN",str(request.call_args_list))
+            self.assertNotIn("Proposed study",str(data))
+            self.assertNotIn(NATIVE,str(data))
+            self.assertNotIn(ZEN,str(data))
+            peers = {r["programme_id"]:r for r in data["leads"] if "programme_id" in r}
+            self.assertEqual(set(peers),{"GTT-GEO-002","GTT-GEO-005"})
+            self.assertEqual(peers["GTT-GEO-005"]["indexes"],["Crossref","HAL",discovery.PROGRAMME])
+            self.assertEqual(sum(r["id"]=="doi:10.1234/a" for r in data["leads"]),1)
+            other = discovery.for_project(self.root,dict(publication={"manuscript_id":"GTT-QIN-008"}),live=True)
+            self.assertIn(NATIVE+"v3",str(other))
+            self.assertEqual(set(other["sources"]),{discovery.PROGRAMME})
+            self.assertEqual(request.call_count,7)
+
+    def test_programme_guidance_is_conditional_and_never_requires_a_citation(self):
+        cfg = dict(publication={"programme":"Grand Tensor Theory"})
+        with patch.object(evidence,"fetch",side_effect=OSError("registry offline")) as get:
+            self.assertIsNone(discovery.for_project(self.root,dict(cfg,public_query=False),live=True))
+            self.assertIsNone(discovery.for_project(self.root,cfg,live=False))
+            self.assertIsNone(discovery.for_project(self.root,{"publication":{"mode":"ai-only"}},live=True))
+            get.assert_not_called()
+            data = discovery.for_project(self.root,cfg,live=True)
+            self.assertEqual(data["sources"][discovery.PROGRAMME]["status"],"unavailable")
+        self.assertNotIn("Grand Tensor",agents.literature_guidance(self.search()))
+        write(self.root/"evidence/literature-search.json",data)
+        with patch.object(agents,"assigned_call",return_value={}) as ask:
+            for role, task in (("literature",{}),("novelty",None),("writer",{"guide":{"STYLE":"","RUBRICS":""}})):
+                agents.ask(role,self.root,task,"astra")
+                prompt = ask.call_args.args[3]
+                self.assertIn("Grand Tensor Theory",prompt)
+                self.assertIn("No quota",prompt)
+        rows = {k:dict(keys=["p"],assessment="Direct comparison",gap="") for k in publications.AREAS}
+        rows["closest"]["index_review"] = {}
+        with patch.object(agents,"invoke",return_value=rows):
+            self.assertRaises(Stop,publications.coverage,self.root,"Text","CMP",{"p":{}},data)
+            rows["closest"]["index_review"][discovery.PROGRAMME] = dict(lead_id="",assessment="Index unavailable")
+            self.assertEqual(publications.coverage(self.root,"Updated","CMP",{"p":{}},data),rows)
+
     def test_refresh_seeds_only_from_remotely_resolved_titles(self):
         config = dict(references={"prior":dict(id=ZEN,title="Secret manuscript title")})
         with patch.object(evidence,"resolve",return_value={"title":"Quantum memory channels"}), \
