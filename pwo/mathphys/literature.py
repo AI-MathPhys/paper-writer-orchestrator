@@ -295,3 +295,88 @@ def attach(session, packet, feedback, snapshot):
     session.tracker.event("literature",read=[k for k,v in selected.items() if v["status"]=="read"],
                           unavailable=[k for k,v in reports.items() if v["status"]=="unavailable"],
                           condensed=[k for k,v in selected.items() if v.get("condensed")])
+
+
+_REQUESTED_ID = re.compile(
+    r"\b(?:arXiv\s*[: ]+\s*(" + ARXIV + r")"
+    r"|doi\s*:\s*(10\.\d{4,9}/[^\s,;<>\"'()\[\]{}]+)"
+    r"|hal\s*:\s*(" + archives.HAL + r"(?:" + archives.VERSION + r")?)"
+    r"|alphaxiv\s*:\s*(" + archives.ALPHA + r"(?:" + archives.VERSION + r")?))",
+    re.I,
+)
+
+
+def extract_requested_identifiers(texts, existing_refs=None, *, limit=6):
+    """Extract explicit public scholarly identifiers mentioned in referee objections."""
+    from ..discovery import identity
+    existing = {identity(r["id"]) for r in (existing_refs or {}).values() if isinstance(r, dict) and r.get("id")}
+    found, seen = [], set()
+    for text in texts or ():
+        if not isinstance(text, str):
+            continue
+        for match in _REQUESTED_ID.finditer(text):
+            arxiv_code, doi_code, hal_code, alpha_code = match.groups()
+            if arxiv_code:
+                ident = "arxiv:" + arxiv_code
+            elif doi_code:
+                ident = "doi:" + doi_code.rstrip(".,;:)]}").lower()
+            elif hal_code:
+                ident = "hal:" + hal_code
+            else:
+                ident = "alphaxiv:" + alpha_code
+            if not (re.fullmatch(archives.IDENTIFIER, ident) or re.fullmatch(archives.ARCHIVE, ident)):
+                continue
+            key = identity(ident)
+            if key in existing or key in seen:
+                continue
+            seen.add(key)
+            found.append(ident)
+            if len(found) >= limit:
+                return found
+    return found
+
+
+def fetch_requested(session, packet, texts):
+    """Resolve and optionally read referee-requested public identifiers during repair."""
+    if session.mode in ("example", "fixture"):
+        return [], []
+    candidates = extract_requested_identifiers(texts, packet.get("references", {}))
+    if not candidates:
+        return [], []
+    from .. import evidence
+    from ..discovery import identity
+    refs = dict(packet.get("references", {}))
+    existing_ids = {identity(r["id"]) for r in refs.values() if isinstance(r, dict) and r.get("id")}
+    existing_titles = {normalized(r["title"]) for r in refs.values() if isinstance(r, dict) and r.get("title")}
+    added, failed = {}, []
+    for ident in candidates:
+        try:
+            ref = evidence.resolve(ident)
+            public_edition(ref)
+            if identity(ref["id"]) in existing_ids or normalized(ref["title"]) in existing_titles:
+                continue
+            key = "lit" + fingerprint(ref)[:10]
+            while key in refs or key in added:
+                key = "lit" + fingerprint([ref, key])[:10]
+            added[key] = ref
+            existing_ids.add(identity(ref["id"]))
+            existing_titles.add(normalized(ref["title"]))
+        except (OSError, Stop, KeyError, TypeError, ValueError, AttributeError, IndexError) as exc:
+            failed.append(dict(identifier=ident, error=str(exc)[:140] if isinstance(exc, Stop) else type(exc).__name__))
+    if added:
+        refs.update(added)
+        packet["references"] = refs
+    reports = {}
+    if added and (session.cfg.get("public_literature") or (session.root/"work/literature/links.json").is_file()):
+        reports = collect(session, packet, list(texts), keys=list(added))
+        reviews = dict(packet.get("source_reviews", {}))
+        for k, v in reports.items():
+            if len(json.dumps(dict(reviews, **{k: v}), ensure_ascii=False).encode()) <= 49000:
+                reviews[k] = v
+            else:
+                reviews[k] = dict(status=v["status"], condensed=True)
+        packet["source_reviews"] = reviews
+    write(session.work/"fetched-citations.json", dict(requested=candidates, added=added, failed=failed, reports=reports))
+    if getattr(session, "tracker", None):
+        session.tracker.event("citation-fetch", added=list(added), failed=[f["identifier"] for f in failed])
+    return list(added), failed

@@ -157,7 +157,7 @@ def layout_task(target, claims, feedback):
                 claims={**linked, **target["claims"]})
 
 
-def build(session, packet, thesis, claims, folder, feedback):
+def build(session, packet, thesis, claims, folder, feedback, *, repair=None):
     from .. import milestones
     context = dict(packet, thesis=thesis, claims=claims, feedback=feedback)
     guidance = milestones.brief(session.root,folder,session.cfg,"mathematical-physics",session.mode,
@@ -180,7 +180,60 @@ def build(session, packet, thesis, claims, folder, feedback):
     keys, units = list(specs), list(specs.values())
     reports, targets = {}, {}
     shared = dict(thesis=thesis, title=plan["title"], notation=plan["notation"])
+    # Scoped repair: carry forward untouched, previously passed sections and approved figures.
+    prior_units, prior_abstract, prior_figures = {}, None, None
+    prior_reviews, prior_targets, prior_director = {}, {}, None
+    affected_sections, affected_figures = None, None
+    if repair and isinstance(repair.get("article"), dict):
+        prev_art = repair["article"]
+        prev_list = prev_art.get("units") or []
+        if (len(prev_list) == len(units) and
+                all(a.get("heading") == b["heading"] and a.get("claims") == b["claims"]
+                    and a.get("kind") == b["kind"] for a, b in zip(prev_list, units))):
+            prior_units = dict(zip(keys, prev_list))
+            prior_abstract = prev_art.get("abstract")
+            prior_reviews = repair.get("reviews") or {}
+            prior_targets = repair.get("targets") or {}
+            prior_director = repair.get("director")
+            prior_figures = prev_art.get("figures")
+            affected_sections = set(repair.get("affected_sections") or ())
+            affected_figures = set(repair.get("affected_figures") or ())
+
+    def can_preserve_unit(key, spec):
+        if affected_sections is None or key in affected_sections:
+            return False
+        if prior_reviews.get(key, {}).get("verdict") != "PASS":
+            return False
+        unit = (dict(spec, paragraphs=[prior_abstract]) if key == "abstract" and isinstance(prior_abstract, str)
+                else prior_units.get(key))
+        if not unit:
+            return False
+        try:
+            validate_unit(unit)
+            for p in unit["paragraphs"]:
+                if not p.startswith("{{"):
+                    render.text(p, claims, packet["references"], [])
+        except (Stop, KeyError, TypeError, ValueError):
+            return False
+        return True
+
+    def preserve_unit(key, spec):
+        unit = dict(spec, paragraphs=[prior_abstract]) if key == "abstract" else dict(prior_units[key])
+        target = dict(shared, target=key, kind=spec["kind"], section=unit,
+                      claims={k: claims[k] for k in spec["claims"]},
+                      section_budget=lengths.math_counts(unit, claims),
+                      references=packet["references"])
+        if key in prior_targets:
+            for extra in ("literature_focus", "literature_search", "opening", "completed", "neighbors"):
+                if extra in prior_targets[key]:
+                    target[extra] = prior_targets[key][extra]
+        targets[key] = target
+        reports[key] = dict(prior_reviews[key], preserved=True)
+        return unit
+
     def compose(spec, key, full=None, neighbors=None):
+        if can_preserve_unit(key, spec):
+            return preserve_unit(key, spec)
         kind = spec["kind"]
         # The abstract forbids citations and reads the completed manuscript body directly.
         base = ({k: v for k, v in context.items() if k not in ("documents", "source_reviews")}
@@ -250,7 +303,13 @@ def build(session, packet, thesis, claims, folder, feedback):
                    units=body, figures=[])
     if session.cfg.get("manuscript_tables"):
         article.update(tables=displays.register(session.cfg,keys),section_ids=keys)
-    director = session.ask("director", dict(article=article, claims=claims, feedback=feedback))
+    reuse_director = (prior_director is not None and isinstance(prior_figures, list)
+                      and len(prior_figures) == len(prior_director.get("figures", []))
+                      and not (repair and repair.get("replan_figures")))
+    if reuse_director:
+        director = prior_director
+    else:
+        director = session.ask("director", dict(article=article, claims=claims, feedback=feedback))
     jobs = director["figures"]
     check(nonempty(director["reason"]) and isinstance(jobs, list) and len(jobs) <= 3, "Select up to three figures")
     write(folder / "figures.json", director)
@@ -260,15 +319,39 @@ def build(session, packet, thesis, claims, folder, feedback):
         check(type(i) is int and 1 <= i <= len(plan["sections"]) and job["claim"] in units[i]["claims"]
               and nonempty(job["purpose"]), "Ground the illustration in a body result")
         tasks.append(dict(job=job, section=body[i], claim=claims[job["claim"]]))
+    preserved_figs = set()
     def make(i):
         return dict(job=jobs[i], scene=session.ask("figure", tasks[i]))
-    article["figures"] = list(parallel(range(len(tasks)), make).values())
+    if reuse_director and affected_figures is not None:
+        figs = {}
+        to_build = []
+        for i in range(len(tasks)):
+            key = f"figure-{i+1}"
+            if i not in affected_figures and prior_reviews.get(key, {}).get("verdict") == "PASS":
+                try:
+                    render.diagram(prior_figures[i]["scene"], i+1,
+                                   lambda s: render.text(s, claims, packet["references"], []), prior_figures[i])
+                    figs[i] = dict(prior_figures[i])
+                    preserved_figs.add(i)
+                    targets[key] = dict(tasks[i], scene=figs[i]["scene"])
+                    reports[key] = dict(prior_reviews[key], preserved=True)
+                    continue
+                except (Stop, KeyError, TypeError, ValueError):
+                    pass
+            to_build.append(i)
+        if to_build:
+            figs.update(parallel(to_build, make))
+        article["figures"] = [figs[i] for i in range(len(tasks))]
+    else:
+        article["figures"] = list(parallel(range(len(tasks)), make).values())
     for attempt in range(2):
         printable = dict(article, byline=session.cfg.get("byline", {}),
                          publication=session.cfg.get("publication", {}))
         images = render.compile_paper(folder / "paper", printable, claims, packet["references"])
         rejected = []
         for i, image in enumerate(images):
+            if i in preserved_figs:
+                continue
             key = f"figure-{i+1}"
             target = dict(tasks[i], scene=article["figures"][i]["scene"])
             review = reviewed(session.ask("figure-review", target, image=image))

@@ -7,7 +7,7 @@ from pathlib import Path
 from .. import cycle, provenance, supervision
 from ..common import Stop, check, git, manifest, nonempty, read, strings, write
 from ..formal import fingerprint
-from . import engine, render, research, telemetry, writing
+from . import engine, literature, render, research, telemetry, writing
 
 REPAIRS = 2
 
@@ -236,6 +236,115 @@ def overflow_context(paper):
     return excerpts
 
 
+def repair_scope(prev_graph, new_graph, prev_article, outline, thesis, issues, overflow=(), added_refs=()):
+    """Identify only the sections and figures affected by claim revisions or referee issues."""
+    specs = writing.assignments(outline, thesis)
+    keys = list(specs)
+    closing_key = "conclusion" if outline.get("conclusion") else f"math-{len(outline['sections'])}"
+    changed_claims = {
+        k for k in new_graph
+        if k not in prev_graph or new_graph[k].get("revision") != prev_graph[k].get("revision")
+    }
+    affected_sections = set()
+    affected_figures = set()
+    unmatched = []
+    # 1. Sections owning or explicitly citing changed claims.
+    unit_map = dict(zip(keys, prev_article.get("units", [])))
+    for key, spec in specs.items():
+        if set(spec["claims"]) & changed_claims:
+            affected_sections.add(key)
+        unit = unit_map.get(key)
+        if unit and any(f"[[{c}]]" in p for c in changed_claims for p in unit.get("paragraphs", [])):
+            affected_sections.add(key)
+    if set(outline.get("central_claims", [])) & changed_claims:
+        affected_sections.add("abstract")
+    # 2. Figures whose anchored claim changed.
+    prev_figs = prev_article.get("figures", [])
+    for idx, fig in enumerate(prev_figs):
+        if fig.get("job", {}).get("claim") in changed_claims:
+            affected_figures.add(idx)
+    # 3. Overflow excerpts mapped to sections containing matching snippets.
+    for item in overflow or ():
+        src = (item.get("source") or "").casefold()
+        if not src:
+            continue
+        for key, unit in unit_map.items():
+            if any(p[:40].casefold() in src or src[:40] in p.casefold() for p in unit.get("paragraphs", []) if len(p) >= 20):
+                affected_sections.add(key)
+    # 4. Newly fetched citations should be available to introduction/discussion.
+    if added_refs:
+        affected_sections.add("introduction")
+    # 5. Match every referee issue to concrete targets; fall back conservatively on global objections.
+    for raw_issue in issues or ():
+        if not isinstance(raw_issue, str) or not raw_issue.strip():
+            continue
+        low = raw_issue.casefold()
+        matched = False
+        if re.search(r"\babstract\b", low):
+            affected_sections.add("abstract")
+            matched = True
+        if re.search(r"\b(introduction|opening)\b", low):
+            affected_sections.add("introduction")
+            matched = True
+        if re.search(r"\b(conclusion|discussion|outlook|interpretation|closing)\b", low):
+            affected_sections.add(closing_key)
+            matched = True
+        for key, spec in specs.items():
+            heading = spec["heading"].casefold()
+            if re.search(r"\b" + re.escape(key) + r"\b", low) or (len(heading) >= 5 and heading in low):
+                affected_sections.add(key)
+                matched = True
+        for sec_num in re.findall(r"\bsection\s+(\d+)\b", low):
+            idx = int(sec_num)
+            if 1 <= idx <= len(outline["sections"]):
+                affected_sections.add(f"math-{idx}")
+                matched = True
+        for c in new_graph:
+            if re.search(r"(?:\[\[|\b)" + re.escape(c) + r"(?:\]\]|\b)", raw_issue):
+                for key, spec in specs.items():
+                    if c in spec["claims"]:
+                        affected_sections.add(key)
+                        matched = True
+                    elif key in unit_map and any(f"[[{c}]]" in p for p in unit_map[key].get("paragraphs", [])):
+                        affected_sections.add(key)
+                        matched = True
+                for idx, fig in enumerate(prev_figs):
+                    if fig.get("job", {}).get("claim") == c:
+                        affected_figures.add(idx)
+                        matched = True
+        for fig_num in re.findall(r"\bfig(?:ure)?[.\-\s]+(\d+)\b", low):
+            idx = int(fig_num) - 1
+            if 0 <= idx < len(prev_figs):
+                affected_figures.add(idx)
+                matched = True
+        if re.search(r"\b(diagram|illustration|caption|plot)\b", low) and prev_figs and not matched:
+            affected_figures.update(range(len(prev_figs)))
+            matched = True
+        if re.search(r"\b(cit(?:e|ation|ations)|literature|attribute|inherited|bibliography)\b", low) or "[@" in raw_issue:
+            affected_sections.add("introduction")
+            affected_sections.add(closing_key)
+            matched = True
+        if re.search(r"\b(overfull|overflow)\b", low):
+            matched = True
+            if not affected_sections:
+                affected_sections.update(k for k in keys if k.startswith(("math-", "appendix-")))
+        if not matched:
+            unmatched.append(raw_issue)
+    if unmatched:
+        # Never silently skip a global or unlocated referee objection.
+        affected_sections.update(k for k in keys if k.startswith("math-") or k in ("introduction", closing_key))
+        affected_sections.add("abstract")
+    all_sections = ["abstract", *keys]
+    return dict(
+        changed_claims=sorted(changed_claims),
+        affected_sections=sorted(affected_sections),
+        preserved_sections=[k for k in all_sections if k not in affected_sections],
+        affected_figures=sorted(affected_figures),
+        preserved_figures=[i for i in range(len(prev_figs)) if i not in affected_figures],
+        unmatched_issues=unmatched,
+    )
+
+
 def draft(session,snap,last,decision,directory,context):
     packet=read(snap/"sources.json")
     from .. import discovery
@@ -290,24 +399,44 @@ def draft(session,snap,last,decision,directory,context):
             continue
         out=folder/"manuscript"
         unresolved=[]
+        repair_plan=None
         if attempt:
             article=read(prev/"article.json")
-            packet["overflow_context"]=overflow_context(prev/"paper")
+            prev_graph=read(prev.parent/"graph.json") if (prev.parent/"graph.json").is_file() else research.graph(list(raw.values()))
+            added_refs, failed_refs = literature.fetch_requested(session, packet, issues)
+            refs = packet["references"]
+            overflow = overflow_context(prev/"paper")
+            packet["overflow_context"]=overflow
             work=dict({k:v for k,v in packet.items() if k not in ("prior_draft_for_revision","repair_response")},
                       claims=raw,article=article,objections=issues)
+            if added_refs:
+                work["newly_verified_citations"] = {k: refs[k] for k in added_refs}
             patch=ask_checked(session,"core-repair",work,lambda row:corrected(raw,row,refs),"astra-math")
             raw=corrected(raw,patch,refs)
             unresolved=patch["unresolved"]
             write(folder/"response.json",patch)
-            session.outline=read(prev/"outline.json")
+            prev_outline=read(prev/"outline.json")
+            session.outline=prev_outline
             packet.update(prior_draft_for_revision=article,repair_response=patch["response"])
         graph=research.graph(list(raw.values()))
         write(folder/"graph.json",graph)
+        if attempt:
+            scope_plan = repair_scope(prev_graph, graph, article, prev_outline, decision["thesis"],
+                                      issues, overflow=overflow, added_refs=added_refs)
+            write(folder/"repair-scope.json", scope_plan)
+            repair_plan = dict(
+                article=article,
+                reviews=read(prev/"reviews.json") if (prev/"reviews.json").is_file() else {},
+                targets=read(prev/"targets.json") if (prev/"targets.json").is_file() else {},
+                director=read(prev/"figures.json") if (prev/"figures.json").is_file() else None,
+                affected_sections=scope_plan["affected_sections"],
+                affected_figures=scope_plan["affected_figures"],
+            )
         if session.cfg["formalization"]=="full":
             from . import lean
             coverage=lean.verify(session,graph,folder/"lean")
             unresolved += ["Lean pending for "+k for k in coverage["pending"]]
-        article,edits=writing.build(session,packet,decision["thesis"],graph,out,issues)
+        article,edits=writing.build(session,packet,decision["thesis"],graph,out,issues,repair=repair_plan)
         session.tracker.event("draft",title=article["title"],edits=edits)
         review_packet={k:v for k,v in packet.items() if k not in ("prior_draft_for_revision","repair_response","overflow_context")}
         reports=research.audit(session,review_packet,graph,out,article)
