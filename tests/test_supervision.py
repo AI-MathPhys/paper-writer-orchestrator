@@ -79,6 +79,8 @@ class Supervision(unittest.TestCase):
                 row["editor_outcome"]=dict(result=self.editor_outcome,evidence="Tested the second iterate.")
             return row
         if role=="core-repair":
+            self.assertNotIn("prior_draft_for_revision", task)
+            self.assertNotIn("repair_response", task)
             return dict(response="Tightened hypotheses.",changes=[],unresolved=[])
         if self.persistent and role=="audit" and task["lens"]=="rigor" and "article" in task:
             return dict(verdict="RESEARCH",findings="Missing limit",tasks=["Check the limit"],

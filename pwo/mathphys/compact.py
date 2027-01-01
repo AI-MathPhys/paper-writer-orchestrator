@@ -293,7 +293,7 @@ def draft(session,snap,last,decision,directory,context):
         if attempt:
             article=read(prev/"article.json")
             packet["overflow_context"]=overflow_context(prev/"paper")
-            work=dict({k:v for k,v in packet.items() if k!="prior_draft_for_revision"},
+            work=dict({k:v for k,v in packet.items() if k not in ("prior_draft_for_revision","repair_response")},
                       claims=raw,article=article,objections=issues)
             patch=ask_checked(session,"core-repair",work,lambda row:corrected(raw,row,refs),"astra-math")
             raw=corrected(raw,patch,refs)

@@ -68,8 +68,29 @@ def validate_answer(role,task,reply):
         for p in unit["paragraphs"]:
             if not p.startswith("{{"):
                 render.text(p,task["claims"],task["references"],[])
+    elif role=="layout":
+        from .. import layout
+        return layout.validate(reply, task)
+    elif role=="director":
+        jobs = reply.get("figures")
+        check(nonempty(reply.get("reason")) and isinstance(jobs, list) and len(jobs) <= 3, "Select up to three figures")
+        units = (task.get("article") or {}).get("units", [])
+        for job in jobs:
+            i = job.get("section") if isinstance(job, dict) else None
+            valid_unit = (type(i) is int and 1 <= i < len(units) and units[i].get("kind") == "mathematics")
+            check(valid_unit and job.get("claim") in units[i].get("claims", []) and nonempty(job.get("purpose")),
+                  f"Ground each figure in a claim belonging to that body section (got section={i}, claim={job.get('claim') if isinstance(job, dict) else None!r}; valid section claims: "
+                  + ", ".join(f"{idx}:{u.get('claims', [])}" for idx, u in enumerate(units) if u.get("kind") == "mathematics" and u.get("claims")) + ")")
     elif role=="figure":
-        render.diagram(reply,1,lambda s: render.text(s,{}, {},[]))
+        import re
+        blob = json.dumps(task, ensure_ascii=False)
+        known = {k: {"kind": "result"} for k in set(re.findall(r"(?:\[\[|\{\{)([a-z][a-z0-9_]*)(?:\]\]|\}\})", blob))
+                 | ({task["job"]["claim"]} if isinstance(task.get("job"), dict) and task["job"].get("claim") else set())
+                 | set((task.get("claim") or {}).get("depends", []))}
+        known_refs = set(re.findall(r"\[@([a-z][a-z0-9_-]*)\]", blob))
+        prose = lambda s: render.text(s, task.get("claims") or known, task.get("references") or known_refs, [])
+        prose(reply["lead"])
+        render.diagram(reply, 1, prose)
     elif role=="audit":
         check(reply["verdict"] in ("PASS","RESEARCH","REVISE") and strings(reply["tasks"]),"Invalid audit")
         check(isinstance(reply["claims"],dict) and all(nonempty(v) for v in reply["claims"].values())

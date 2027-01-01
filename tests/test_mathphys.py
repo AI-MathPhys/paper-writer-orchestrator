@@ -110,6 +110,67 @@ class Contracts(unittest.TestCase):
         with self.assertRaises(Stop):
             render.diagram(scene,1,str)
 
+    def test_extended_math_commands_and_diagram_bounds(self):
+        expr = r"\bm{A} \coloneqq \bigsqcup_{i} X_i \xleftarrow{\phi} \varsubsetneq \coprod_j Y_j"
+        self.assertEqual(render.math_text(expr), expr)
+        # Math-heavy label (>40 raw chars, <=48 rendered chars), >32 paths, close nodes >0.25.
+        scene = dict(
+            nodes=[dict(x=1.0, y=2.0, label=r"$\mathcal{L}_{\mathrm{sym}} + \Delta(i\omega)$", style="box"),
+                   dict(x=1.4, y=2.0, label=r"$\mathcal{M}(s)$", style="box")],
+            edges=[[0, 1, "arrow"]],
+            paths=[dict(kind="line", points=[[0, i/10], [1, i/10]]) for i in range(45)],
+            lead="Compare operators.", caption="Schematic."
+        )
+        self.assertIn("tikzpicture", render.diagram(scene, 1, lambda s: render.text(s, {}, {}, [])))
+        scene["nodes"][1]["x"] = 1.1
+        with self.assertRaisesRegex(Stop, "Node collision"):
+            render.diagram(scene, 1, str)
+
+    def test_supervise_validators_for_figure_director_and_layout(self):
+        from pwo.mathphys import supervise
+        claims = research.graph(example.CLAIMS)
+        fig_task = dict(job=dict(section=2, claim="pair", purpose="Show orbit"),
+                        claim=claims["pair"],
+                        section=dict(paragraphs=["From [[step]] and [@ref1]."]))
+        scene = dict(nodes=[dict(x=1, y=2, label="A"), dict(x=5, y=2, label="B")],
+                     edges=[[0, 1, "arrow"]], paths=[],
+                     lead="Illustrates [[pair]] using [[step]] and [@ref1].",
+                     caption="Matches [[step]].")
+        supervise.validate_answer("figure", fig_task, scene)
+        dir_task = dict(article=dict(units=[
+            dict(kind="introduction", claims=[]),
+            dict(kind="mathematics", claims=["step"]),
+            dict(kind="mathematics", claims=["pair"]),
+        ]))
+        supervise.validate_answer("director", dir_task, dict(
+            reason="Two steps.", figures=[dict(section=2, claim="pair", purpose="Orbit")]))
+        with self.assertRaisesRegex(Stop, "Ground each figure"):
+            supervise.validate_answer("director", dir_task, dict(
+                reason="Wrong section.", figures=[dict(section=1, claim="pair", purpose="Orbit")]))
+        supervise.validate_answer("layout", dict(pages={1: ["abstract"]}), dict(pages=[1], issues=[]))
+        with self.assertRaises(Stop):
+            supervise.validate_answer("layout", dict(pages={1: ["abstract"]}), dict(pages=[2], issues=[]))
+
+    def test_abstract_strips_documents_and_source_reviews(self):
+        seen = {}
+        original = example.answer
+        def respond(role, task):
+            if role == "abstract":
+                seen["abstract"] = set(task)
+            elif role == "introduction":
+                seen["introduction"] = set(task)
+            return original(role, task)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sess = engine.Session(root, dict(venue="CMP", example=True), root/"work")
+            packet = dict(references={}, documents={"big": "x"*1000}, source_reviews={"r": {"status": "read"}})
+            with patch.object(example, "answer", side_effect=respond), patch.object(render, "compile_paper", return_value=[]):
+                writing.build(sess, packet, "Question", research.graph(example.CLAIMS), root/"out", [])
+        self.assertNotIn("documents", seen["abstract"])
+        self.assertNotIn("source_reviews", seen["abstract"])
+        self.assertIn("completed", seen["abstract"])
+        self.assertIn("documents", seen["introduction"])
+
     def test_imported_sections(self):
         s = r"\begin{abstract}Summary.\end{abstract}\section{Introduction}Question.\section{Proof}Argument.\section{Outlook}Implication."
         parts = writing.split_existing(s)

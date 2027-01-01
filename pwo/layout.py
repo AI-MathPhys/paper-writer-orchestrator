@@ -80,8 +80,11 @@ def validate(reply, task):
     check(isinstance(issues, list) and len(issues) <= 6, "Invalid layout review")
     for issue in issues:
         check(isinstance(issue, dict) and type(issue.get("page")) is int and issue["page"] in task["pages"]
-              and all(nonempty(issue.get(k)) and len(issue[k]) <= 750 for k in ("reason", "instruction")),
-              "Layout finding needs a supplied page number and a local correction")
+              and all(nonempty(issue.get(k)) and len(issue[k]) <= 1500 for k in ("reason", "instruction")),
+              f"Layout finding needs a supplied page number and a local correction "
+              f"(page={issue.get('page') if isinstance(issue, dict) else None!r}, "
+              f"reason_len={len(issue['reason']) if isinstance(issue, dict) and isinstance(issue.get('reason'), str) else None}, "
+              f"instruction_len={len(issue['instruction']) if isinstance(issue, dict) and isinstance(issue.get('instruction'), str) else None})")
         if "display" in issue:
             key = issue["display"]
             item = task.get("displays", {}).get(key) if isinstance(key, str) else None

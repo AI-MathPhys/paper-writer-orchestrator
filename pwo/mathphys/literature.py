@@ -1,4 +1,5 @@
 """Read public papers for supervised journal reviews. Never search with project text."""
+from concurrent.futures import ThreadPoolExecutor
 import copy
 from difflib import SequenceMatcher
 from html.parser import HTMLParser
@@ -227,6 +228,7 @@ def collect(session, packet, feedback, *, keys=None):
     mentioned = list(dict.fromkeys(re.findall(r"\[@([a-z0-9_-]+)\]", " ".join(feedback))))
     order = list(dict.fromkeys([*(k for k in mentioned if k in refs), *refs]))
     reports = {}
+    acquired = []
     for k in (order if keys is None else keys):
         slug(k)
         ref = refs[k]
@@ -236,22 +238,39 @@ def collect(session, packet, feedback, *, keys=None):
         except (OSError, Stop, KeyError, TypeError, ValueError, AttributeError, subprocess.TimeoutExpired) as exc:
             reports[k] = dict(status="unavailable", reason=str(exc)[:140] if isinstance(exc,Stop) else type(exc).__name__)
             continue
+        acquired.append((k, ref, record, pages))
+
+    def read_one(item):
+        k, ref, record, pages = item
+        worker = copy.copy(reader)
+        worker.contributions = []
         report = dict(status="read", edition=record["edition"], url=record["url"],
                       sha256=record["sha256"], pages_extracted=len(pages), readings=[])
         for batch in list(chunks(pages))[:4]:
             task = dict(lens="source "+k, question=scope["question"], citation=k,
                         objections=[s[:750] for s in scope["objections"] if "[@"+k+"]" in s][:3],
                         source=record, pages=batch)
-            answer = reader.ask("source-reader",task,model="astra")
+            answer = worker.ask("source-reader",task,model="astra")
             validate(task,answer)
             report["readings"].append(dict(first=min(map(int,batch)), last=max(map(int,batch)),
                                             results=answer["results"], limits=answer["limits"]))
         if report["readings"][-1]["last"] < max(map(int,pages)) or max(map(int,pages)) >= 300:
             report["status"]="partial"
-        reports[k] = report
-        if k not in original and any(r["results"] for r in report["readings"]):
-            packet["references"] = dict(packet["references"], **{k:ref})
-        write(base/"reports"/(k+".json"), report)
+        return k, ref, report, worker.contributions
+
+    if acquired:
+        workers = min(4, len(acquired))
+        if workers == 1:
+            results = [read_one(acquired[0])]
+        else:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                results = list(pool.map(read_one, acquired))
+        for k, ref, report, contribs in results:
+            reports[k] = report
+            if k not in original and any(r["results"] for r in report["readings"]):
+                packet["references"] = dict(packet["references"], **{k:ref})
+            write(base/"reports"/(k+".json"), report)
+            reader.contributions.extend(contribs)
     if hasattr(session,"contributions"):
         session.contributions.extend(reader.contributions)
     return reports

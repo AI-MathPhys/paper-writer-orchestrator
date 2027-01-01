@@ -33,6 +33,11 @@ class Layout(unittest.TestCase):
             with self.assertRaises(Stop):
                 layout.validate(response, task)
         self.assertEqual(layout.validate(dict(pages=[3,4],issues=[]),task), [])
+        detailed = dict(issue(3, "result-1"), reason="R"*1200, instruction="I"*1200)
+        self.assertEqual(len(layout.validate(dict(pages=[3,4],issues=[detailed]), task)), 1)
+        too_long = dict(issue(3, "result-1"), reason="R"*1600)
+        with self.assertRaisesRegex(Stop, "reason_len=1600"):
+            layout.validate(dict(pages=[3,4],issues=[too_long]), task)
         spans = layout.ranges({"abstract":1,"methods":4,"supplementary":11}, 15, 8, ["supplementary"])
         self.assertEqual(spans["methods"],[4,8])
 

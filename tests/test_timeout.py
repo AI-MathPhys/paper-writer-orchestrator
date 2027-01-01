@@ -153,3 +153,37 @@ class TimeoutTest(unittest.TestCase):
         for invalid in (markers[1:],markers[::-1],[*markers,"extra"],["missing"]+markers[1:]):
             with self.assertRaises(Stop):
                 agents._agy_result(stream(invalid),markers)
+
+    def test_json_reply_handles_latex_preamble_and_invalid_escapes(self):
+        latex_preamble = 'Checked $\\mathcal{L}_{\\mathrm{sym}}$ for $x \\in \\{0,1\\}$.\n```json\n{"eq": "\\alpha + \\gamma"}\n```'
+        self.assertEqual(agents._json_reply(latex_preamble), {"eq": r"\alpha + \gamma"})
+        # Still rejects ambiguous adjacent JSON objects.
+        for bad in ('{"a":1}\n```json\n{"b":2}\n```', '```json\n{"a":1}\n```\n{"b":2}'):
+            with self.assertRaises(json.JSONDecodeError):
+                agents._json_reply(bad)
+
+    def test_neon_uses_auto_mode_with_readonly_permissions(self):
+        payload = b'{"event":"result","result":{"status":"SUCCESS","response":"{\\"ok\\":true}"}}'
+        self.run.return_value = subprocess.CompletedProcess([], 0, payload, b"")
+        self.assertEqual(agents.invoke("neon", "check", self.root), {"ok": True})
+        cmd = self.run.call_args.args[0]
+        self.assertEqual(cmd[cmd.index("--mode")+1], "auto")
+        settings = json.loads(cmd[cmd.index("--settings")+1])
+        self.assertIn("write_file", settings["permissions"]["deny"])
+        self.assertIn("run_command", settings["permissions"]["deny"])
+        self.assertNotIn("allow", settings["permissions"])
+        (self.root/"page-001.png").touch()
+        agents.invoke("neon", "inspect", self.root)
+        cmd = self.run.call_args.args[0]
+        settings = json.loads(cmd[cmd.index("--settings")+1])
+        self.assertEqual(settings["permissions"]["allow"], ["read_file"])
+
+    def test_json_decode_error_retries_once_and_includes_head_preview(self):
+        bad = subprocess.CompletedProcess([], 0, stream("not valid json payload"), b"")
+        self.run.side_effect = [bad, self.ok]
+        with patch("pwo.agents.time.sleep") as sleep:
+            self.assertEqual(agents.invoke("astra", "test", self.root, retry=True), {"ok": True})
+        sleep.assert_called_once_with(2)
+        self.run.side_effect = [bad]
+        with self.assertRaisesRegex(Stop, r"invalid JSON.*head='not valid json payload'"):
+            agents.invoke("astra", "test", self.root, retry=False)

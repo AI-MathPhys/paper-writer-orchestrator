@@ -337,9 +337,20 @@ def _json_reply(raw):
     raw = raw.strip().lstrip("\ufeff")
     fence = re.fullmatch(r"[^`{}\[\]]*`{3}(?:json)?\s*(\{.*\})\s*`{3}[^`{}\[\]]*",raw,
                          flags=re.I|re.S)
-    if fence:
-        return json.loads(fence[1])
-    return json.loads(raw)
+    text = fence[1] if fence else raw
+    if not fence:
+        blocks = list(re.finditer(r"`{3}(?:json)?\s*(\{.*?\})\s*`{3}", raw, flags=re.I|re.S))
+        if len(blocks) == 1:
+            outside = raw[:blocks[0].start()] + "\n" + raw[blocks[0].end():]
+            if not re.search(r"\{\s*(?:\}|\"[^\"]+\"\s*:)", outside):
+                text = blocks[0][1]
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as exc:
+        if "Invalid \\escape" not in exc.msg:
+            raise
+        fixed = re.sub(r'(?<!\\)((?:\\\\)*)\\(?!["\\/bfnrtu])', r'\1\\\\', text)
+        return json.loads(fixed)
 
 
 def invoke(provider, prompt, cwd, retry=False, timeout=CALL_TIMEOUT, *, assignment=None):
@@ -362,8 +373,11 @@ def invoke(provider, prompt, cwd, retry=False, timeout=CALL_TIMEOUT, *, assignme
         cmd = [path, *flags, "-p", "--tools", "Read", "--no-session-persistence",
                "--permission-mode", "dontAsk", "--output-format", "text"]
     else:
-        cmd = [path, *flags, "--mode", "plan", "--input-format", "stream-json",
-               "--output-format", "stream-json", "--print="]
+        perms = {"deny": ["run_command", "write_file", "edit_file", "delete_file", "apply_patch"]}
+        if any(cwd.glob("page-*.png")):
+            perms["allow"] = ["read_file"]
+        cmd = [path, *flags, "--mode", "auto", "--settings", json.dumps({"permissions": perms}),
+               "--input-format", "stream-json", "--output-format", "stream-json", "--print="]
     for attempt in range(2):
         recovered = False
         try:
@@ -384,7 +398,13 @@ def invoke(provider, prompt, cwd, retry=False, timeout=CALL_TIMEOUT, *, assignme
             try:
                 data = _json_reply(raw)
             except json.JSONDecodeError as exc:
-                raise Stop(f"{provider} returned invalid JSON at offset {exc.pos}") from exc
+                if not recovered and not attempt and retry:
+                    time.sleep(2)
+                    continue
+                raise Stop(
+                    f"{provider} returned invalid JSON at offset {exc.pos} "
+                    f"(len={len(raw)}, head={raw[:120]!r})"
+                ) from exc
             check(isinstance(data, dict), f"{provider} must return one object")
             return data
         diagnostic = (proc.stderr + proc.stdout).decode(errors="replace")

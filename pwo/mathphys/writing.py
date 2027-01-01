@@ -182,7 +182,10 @@ def build(session, packet, thesis, claims, folder, feedback):
     shared = dict(thesis=thesis, title=plan["title"], notation=plan["notation"])
     def compose(spec, key, full=None, neighbors=None):
         kind = spec["kind"]
-        task = dict(context, outline=plan, assigned=spec, target=key)
+        # The abstract forbids citations and reads the completed manuscript body directly.
+        base = ({k: v for k, v in context.items() if k not in ("documents", "source_reviews")}
+                if kind == "abstract" else context)
+        task = dict(base, outline=plan, assigned=spec, target=key)
         focus = None
         if kind in ("introduction","conclusion") or spec.get("integrated_discussion"):
             from ..framing import LENSES

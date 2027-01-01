@@ -23,7 +23,29 @@ COMMANDS = paper.MATH | set(("mathfrak mathbf operatorname mathsf mathrm mathit 
     "propto mapsto hookrightarrow Leftrightarrow rightarrow leftarrow longmapsto "
     "downarrow uparrow prime top bot ddagger vert Vert lbrace rbrace lbrack rbrack "
     "parallel limits nolimits dots dotsb dotsc overrightarrow mod pmod bmod "
-    "boldsymbol triangleq triangle diamond smallsetminus Re Im ln biggl biggr Biggl Biggr space").split())
+    "boldsymbol triangleq triangle diamond smallsetminus Re Im ln biggl biggr Biggl Biggr space "
+    "Biggm Bigm Cap Cup Downarrow Longleftarrow Longleftrightarrow Longrightarrow Subset Supset "
+    "Uparrow Updownarrow Vdash Vvdash acute amalg angle approxeq arccos arcsin arctan arg backsim "
+    "backsimeq barwedge because biggm bigm bigtriangledown bigtriangleup blacklozenge blacksquare "
+    "bm bowtie boxdot boxminus boxplus boxtimes breve bumpeq cfrac check checkmark circeq circledast "
+    "circledcirc circleddash coloneqq complement cot csc curlyeqprec curlyeqsucc curlyvee curlywedge "
+    "curvearrowleft curvearrowright dashv dbinom ddots diagdown diagup doteq doublebarwedge eqqcolon "
+    "eqslantgtr eqslantless flat gcd gg ggg grave gtrdot gtrsim hom hookleftarrow hslash idotsint "
+    "iiiint iiint injlim intercal leftharpoondown leftharpoonup leftrightarrow leftrightsquigarrow "
+    "leftthreetimes lessdot lesssim lg ll llcorner lll longleftarrow longleftrightarrow looparrowleft "
+    "looparrowright lozenge lrcorner ltimes mathring measuredangle mho middle models nLeftarrow "
+    "nLeftrightarrow nRightarrow nVDash nVdash natural ncong nearrow nexists ngtr nleftarrow "
+    "nleftrightarrow nless nmid nparallel nprec npreceq nrightarrow nsim nsubseteq nsucc nsucceq "
+    "nsupseteq ntriangleleft ntrianglelefteq ntriangleright ntrianglerighteq nvDash nvdash nwarrow "
+    "odot ominus overbrace overleftarrow overset pitchfork preccurlyeq projlim rightharpoondown "
+    "rightharpoonup rightleftharpoons rightsquigarrow rightthreetimes rtimes searrow sec sharp "
+    "shortmid sphericalangle sqcap sqcup sqsubset sqsubseteq sqsupset sqsupseteq square stackrel "
+    "subsetneq subsetneqq substack succcurlyeq supsetneq supsetneqq swarrow tbinom therefore "
+    "triangledown triangleleft trianglelefteq triangleright trianglerighteq twoheadleftarrow "
+    "twoheadrightarrow ulcorner underbrace underset updownarrow uplus urcorner vDash varinjlim "
+    "varkappa varliminf varlimsup varprojlim varsubsetneq varsupsetneq vartriangle vartriangleleft "
+    "vartriangleright vdash vdots veebar wr xleftarrow xrightarrow "
+    "bigsqcup biguplus bigodot bigwedge bigvee coprod").split())
 TOKENS = re.compile(r"\$\$([^$\n]+)\$\$|\$([^$\n]+)\$|\[@([a-z][a-z0-9_-]*)\]|\[\[([a-z][a-z0-9_]*)\]\]")
 RESULT = re.compile(r"\{\{([a-z][a-z0-9_]*)\}\}")
 HEADING = re.compile(r"\{\{(subsection|paragraph):([^{}\\$\[\]\r\n]{1,140})\}\}")
@@ -73,7 +95,7 @@ def text(s, claims, refs, order, *, journal=False):
                 order.append(cite)
             parts.append(r"\cite{" + cite + "}")
         else:
-            check(ref in claims, "Unknown result reference")
+            check(ref in claims, "Unknown result reference: " + ref)
             parts.append(r"\Cref{cl:" + ref + "}" if journal else
                          claims[ref]["kind"].capitalize() + r"~\ref{cl:" + ref + "}")
         last = token.end()
@@ -81,37 +103,53 @@ def text(s, claims, refs, order, *, journal=False):
     return "".join(parts) + escape(s[last:])
 
 
+def _label_length(label):
+    """Estimate visible rendered length of a short diagram label containing LaTeX math."""
+    visible = re.sub(r"\\[a-zA-Z]+", "X", label)
+    visible = re.sub(r"[{}$^_]", "", visible)
+    return len(" ".join(visible.split()))
+
+
 def diagram(scene, index, prose, item=None):
     nodes = scene["nodes"]
     paths = scene.get("paths", [])
-    check(2 <= len(nodes) <= 8 and (scene["edges"] or paths) and len(paths) <= 32, "Expected a small illustration")
+    check(2 <= len(nodes) <= 8 and (scene["edges"] or paths) and len(paths) <= 160,
+          f"Expected a small illustration: need 2<=nodes<=8 (got {len(nodes)}), paths<=160 (got {len(paths)}), and nonempty edges or paths")
     out = [displays.begin(f"figure-{index}", item or {}, "htbp"),
            r"\begin{tikzpicture}[x=0.87cm,y=0.72cm,>=stealth]"]
-    for path in paths:
+    for p_idx, path in enumerate(paths):
         kind = path["kind"]
         points = path["points"]
         check(kind in ("line", "region", "dashed", "curve") and 2 <= len(points) <= 100
               and (kind != "curve" or len(points) == 4) and (kind != "region" or len(points) >= 3),
-              "Invalid geometric path")
+              f"Invalid geometric path[{p_idx}]: kind={kind!r} (allowed line/region/dashed/curve), len(points)={len(points)} (curve needs 4, region needs >=3)")
         for x, y in points:
             check(all(type(v) in (float, int) and math.isfinite(v) for v in (x,y))
-                  and 0 <= x <= 10 and 0 <= y <= 5, "Invalid path coordinate")
+                  and 0 <= x <= 10 and 0 <= y <= 5,
+                  f"Invalid path[{p_idx}] coordinate ({x}, {y}): need 0<=x<=10 and 0<=y<=5")
         pts = [f"({x},{y})" for x,y in points]
         drawing = ("{} .. controls {} and {} .. {}".format(*pts) if kind == "curve" else " -- ".join(pts))
         style = dict(region="fill=blue!9", dashed="dashed", curve="thick", line="thick")[kind]
         out.append(r"\draw[blue!45!black," + style + "] " + drawing + (" -- cycle" if kind == "region" else "") + ";")
     for i, node in enumerate(nodes):
         x, y = node["x"], node["y"]
+        label = node["label"]
+        visible_len = _label_length(label) if isinstance(label, str) else 999
         check(all(type(z) in (float, int) and math.isfinite(z) for z in (x,y))
-              and 0 <= x <= 10 and 0 <= y <= 5 and len(node["label"]) <= 40, "Invalid node")
-        check(all(math.hypot(x-p["x"], y-p["y"]) > .75 for p in nodes[:i]), "Node collision")
+              and 0 <= x <= 10 and 0 <= y <= 5 and isinstance(label, str)
+              and visible_len <= 48 and len(label) <= 96,
+              f"Invalid node[{i}]: x={x} (need [0,10]), y={y} (need [0,5]), visible_len={visible_len} (need <=48), raw_len={len(label) if isinstance(label, str) else None} (need <=96)")
+        for j, p in enumerate(nodes[:i]):
+            d = math.hypot(x-p["x"], y-p["y"])
+            check(d > .25, f"Node collision between node[{j}] ({p['x']},{p['y']}) and node[{i}] ({x},{y}): dist={d:.2f}<=0.25")
         style = ("draw=blue!45!black,rounded corners=2pt,fill=blue!4,inner sep=4pt" if node.get("style","box") == "box"
                  else "inner sep=1pt")
         out.append(r"\node[" + style + r",font=\small] "
-                   + f"(v{i}) at ({x},{y}) " + "{" + prose(node["label"]) + "};")
+                   + f"(v{i}) at ({x},{y}) " + "{" + prose(label) + "};")
     for a,b,kind in scene["edges"]:
         check(type(a) is int and type(b) is int and 0 <= a < len(nodes) and 0 <= b < len(nodes)
-              and a != b and kind in ("arrow", "line", "dashed"), "Invalid diagram edge")
+              and a != b and kind in ("arrow", "line", "dashed"),
+              f"Invalid diagram edge ({a}, {b}, {kind!r}) for {len(nodes)} nodes")
         style = dict(arrow="->", line="-", dashed="dashed,->")[kind]
         out.append(r"\draw[thick,blue!50!black," + style + f"] (v{a}) -- (v{b});")
     out.extend([r"\end{tikzpicture}", r"\caption{" + prose(scene["caption"]) + "}"

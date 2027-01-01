@@ -124,3 +124,16 @@ class PublicReading(unittest.TestCase):
         key, = set(self.packet["references"])-{"ref"}
         self.assertEqual(self.packet["references"][key]["authors"],["Firstname Surname"])
         self.assertEqual(self.packet["source_reviews"][key]["status"],"read")
+
+    def test_parallel_source_reader_preserves_order_and_contributions(self):
+        self.packet["references"] = {f"ref{i}":REF for i in range(6)}
+        self.session.contributions = []
+        def fake_ask(role, task, model=None):
+            return ANSWER
+        self.session.ask = Mock(side_effect=fake_ask)
+        receipt = dict(edition="preprint",url="https://arxiv.org/pdf/1112.3853",sha256="fixture")
+        with patch.object(lit,"acquire",return_value=(receipt,PAGES)):
+            reviews = lit.collect(self.session,self.packet,[])
+        self.assertEqual(list(reviews), [f"ref{i}" for i in range(6)])
+        self.assertTrue(all(r["status"] == "read" for r in reviews.values()))
+        self.assertEqual(self.session.ask.call_count, 6)
