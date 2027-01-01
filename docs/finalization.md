@@ -15,6 +15,8 @@ The output directory contains the deliverable `paper/`, its `submission.zip`, a 
 
 For a [Grand Tensor manuscript](publication-statements.md#grand-tensor-ai), use the generated paper directory as input. Revisions, bundled reviews and final handoffs carry the ordered author names in `alphaxiv/metadata.json` outside the article ZIP. Complete the remaining submission fields for the current version. The handoff never uploads a manuscript.
 
+For an authorized Grand Tensor publication or revision, include the [confirmed deposit record](publication-statements.md#grand-tensor-release-sync) in the paper's repository update. The Grand Tensor Pages workflow runs the orchestrator's registry sync automatically. Keep the original research snapshot and referee package intact.
+
 The second command checks the original files, finalization record, delivered files and ZIP against the recorded hashes. It runs offline and performs no edits. A successful integrity check can reproduce an incomplete or failed assessment. Read the individual results before sharing anything.
 
 ## Exact-source build

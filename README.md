@@ -10,6 +10,8 @@ Start from a research question, an experiment archive, a collection of notes, a 
 
 The project is developed within [AI-MathPhys](https://github.com/AI-MathPhys), alongside scientific software and reproducibility work in [AI-SysBio](https://github.com/AI-SysBio). Version 0.36.0 is a research prototype. Human scientific review, independent replication and responsibility for publication remain essential.
 
+For [Grand Tensor AI](https://ai-mathphys.github.io/grand-tensor-theory/), the [publication synchronizer](docs/publication-statements.md#grand-tensor-release-sync) updates the public catalogue and RSS feed from confirmed deposits across all three tracks.
+
 **[Quick start](#quick-start-no-model-account-required) · [Publication profiles](#supported-publication-profiles) · [Workflow](#how-it-works) · [Verification](#evidence-and-verification) · [Documentation](#documentation)**
 
 ## What's new in 0.36

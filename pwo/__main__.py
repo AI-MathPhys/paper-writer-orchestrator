@@ -80,6 +80,9 @@ def main():
     # Redirected Windows output may otherwise fail after a successful mathematical review.
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
+    if sys.argv[1:2] == ["grand-tensor-sync"]:
+        from . import grand_tensor
+        return grand_tensor.main(sys.argv[2:])
     if sys.argv[1:2] == ["release"]:
         from . import release
         return release.main(sys.argv[2:])
@@ -93,6 +96,7 @@ def main():
     commands = parser.add_subparsers(required=True, dest="command")
     commands.add_parser("doctor")
     commands.add_parser("release",help="Build or verify an independent review package. Use release --help.")
+    commands.add_parser("grand-tensor-sync",help="Check or update the public Grand Tensor registry from confirmed releases.")
     commands.add_parser("revise",help="Revise an approved TeX manuscript in a new folder. Use revise --help.")
     commands.add_parser("editorial",help="Offline personal library and benchmarking. Use editorial --help.")
     inventory = commands.add_parser("inventory",help="Inspect a manuscript offline for overlap and supplement size")

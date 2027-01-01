@@ -76,6 +76,19 @@ Set the following fields inside `publication` in project.json. Replace the illus
 
 The autonomous statement replaces the ordinary AI use paragraph, including any custom human-review text. The **Research and review record** follows immediately. Each row groups recorded roles by configured model version. Reports distinguish a shared model from different models and overlapping teams. Provider builds remain unknown when the CLI does not return them. A separate agent session does not establish independence. An advisory verdict remains advisory. No route publishes the manuscript.
 
+### Grand Tensor release sync
+
+The [Grand Tensor Pages workflow](https://github.com/AI-MathPhys/grand-tensor-theory/actions/workflows/website.yml) runs the orchestrator after a release reaches the public repository. This applies to ML, mathematical physics and Nature papers. The workflow checks the deposit, updates `registry.json`, tests the website and builds the catalogue and RSS from that same registry. It commits only a changed registry. A normal publication needs no separate registry edit or build command.
+
+For an authorized first publication or revision, the publishing agent must deliver the exact public files together under `papers/<series>/<paper>/`. Preserve the same manuscript ID across versions. Keep credentials, private delivery logs and pending submissions out of this folder. Use one of these sources of publication evidence.
+
+- **alphaXiv confirmation.** Save only the successful `publish_paper` response fields `status` and `url` in `alphaxiv/result.json` beside the complete submitted `alphaxiv/metadata.json`, `paper/main.pdf` and the project's `provenance.json`. The synchronizer checks the public version, title, abstract, author order and hosted PDF bytes without an API key. Preserve the previous public release while approval is pending.
+- **Recorded deposit.** A versioned release such as GTT-QIN-001 can use its existing provenance alone. Record the programme, manuscript ID, title, publication status, ordered authors, public URL, version, release date and PDF digest. The release must confirm submission with a public status, or explicitly record a published result. A completed review or a manuscript draft is insufficient. Keep the latest history entry consistent with the release. HAL deposits use the archived file and checksum from the deposit record.
+
+Only the current paper folder supplies evidence. The synchronizer ignores nested snapshots and creates a missing registry entry only for an ID in a known series. It preserves planning fields and cross-links and rejects conflicting IDs, older versions and mismatched files. An inconsistent batch leaves the registry untouched. Resolve the conflicting release files in the repository rather than resubmitting the paper.
+
+For local diagnostics, `python -m pwo grand-tensor-sync PATH_TO_GRAND_TENSOR` reports pending changes with exit status 1. Add `--write` to update that local registry. The command never pushes, submits a paper or alters an author profile.
+
 ### Inspect a version
 
 - For CMP, ATMP and Nature, open `cycles/NNNN/snapshot/round-N/manuscript/`. All tracks place the disclosure before the references. Any appendix begins on a new page after the references, with an introduction explaining its connection to the main argument. Nature retains its data and code statements before the disclosure.
