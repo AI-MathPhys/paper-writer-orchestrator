@@ -39,7 +39,7 @@ def graph(claims):
     return ordered
 
 
-def numerical(job, folder):
+def numerical(job, folder, *, data=None):
     """Generated code stays inside the existing disposable numerical worker."""
     from .. import numerics
     n, labels, src = job["n"], job["metrics"], job["source"]
@@ -49,8 +49,9 @@ def numerical(job, folder):
     seed = int(fingerprint(job)[:8], 16)
     record = dict(job=job, seed=seed, runtime=numerics.engine()[1])
     write(folder / "plan.json", record)
-    rows = numerics.execute(src, n, seed, seconds=15)
-    check(rows == numerics.execute(src, n, seed, seconds=15), "Numerical replay mismatch")
+    kwargs = {} if data is None else {"data": data}
+    rows = numerics.execute(src, n, seed, seconds=15, **kwargs)
+    check(rows == numerics.execute(src, n, seed, seconds=15, **kwargs), "Numerical replay mismatch")
     result = numerics.summarize(rows, job, n)
     write(folder / "observations.json", dict(rows=rows, summary=result))
     return dict(labels=labels, result=result, scope="Diagnostic only, no theorem follows.")

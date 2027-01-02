@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import sys
 
-from . import agents, editorial, intake, provenance
+from . import agents, editorial, goals, intake, provenance
 from .agents import auth
 from .common import Stop, check, git, manifest, read
 from .cycle import initialize, run
@@ -220,6 +220,8 @@ def main():
         parser_.add_argument("--grand-tensor",type=Path,help="Pin a monograph file or select the highest version in a directory")
         parser_.add_argument("--share-notes",action="store_true",help="Allow retrieved excerpts from an auto-detected monograph for live review")
         parser_.add_argument("--goal", choices=intake.GOALS)
+        parser_.add_argument("--study-data", type=Path, help="Local numeric tables for a live manuscript goal")
+        parser_.add_argument("--review-only", action="store_true", help="Report once without editing or research")
         parser_.add_argument("--live", action="store_true", help="Ask the intake agent and start the selected workflow")
         parser_.add_argument("--codex-only", action="store_true", help="Single-provider advisory profile")
         parser_.add_argument("--allow-agy", action="store_true", help="Enable mixed-provider work")
@@ -227,6 +229,7 @@ def main():
     verify_cmd = commands.add_parser("verify")
     verify_cmd.add_argument("root", type=Path)
     verify_cmd.add_argument("--cycle")
+    verify_cmd.add_argument("--goals", action="store_true", help="Verify the imported manuscript checkpoint chain")
     replay = commands.add_parser("replay-study", help="Check a completed numerical study offline")
     replay.add_argument("root", type=Path)
     replay.add_argument("number", type=int)
@@ -240,6 +243,8 @@ def main():
     review.add_argument("--codex-only", action="store_true")
     review.add_argument("--allow-agy", action="store_true")
     execute = commands.add_parser("run")
+    execute.add_argument("--goal", choices=goals.GOALS, help="Choose the scientific and editorial scope")
+    execute.add_argument("--study-data", type=Path, help="Local numeric tables for a live manuscript goal")
     execute.add_argument("--stop-after-review", action="store_true", help="Skip pivot experiments")
     execute.add_argument("--until-final",action="store_true",
                          help="Supervise a live CMP or ATMP paper until reviewed completion or sustained stagnation")
@@ -283,7 +288,7 @@ def main():
         "discover": "Search Crossref, arXiv, HAL, Zenodo and alphaXiv using public_query or the ML outline's public terms.",
         "experiments": "Run trusted argv lists from the local project configuration.",
         "retry": "Retry a quota failure once after 15 to 30 minutes.",
-        "review-only": "Use an operator-supplied draft.json instead of calling a writer."
+        "review-only": "Review an imported manuscript or draft.json once, without editing or research."
     }.items():
         execute.add_argument("--" + flag, action="store_true", help=description)
         if flag in {"live", "allow-agy", "experiments", "retry"}:
@@ -296,6 +301,14 @@ def main():
     for command in (execute, explore, confirm):
         command.add_argument("--no-lean", action="store_true", help="Disable Lean for this mathematical physics invocation")
     args = parser.parse_args()
+    if getattr(args, "study_data", None):
+        check(args.live and args.goal in ("auto", "explore", "consolidate")
+              and len(getattr(args, "projects", [None])) == 1, "Use one live manuscript research goal per study")
+    if args.command in ("init", "intake") and args.review_only:
+        check(args.live and not args.assess_only and args.goal in (None, "finalize"),
+              "Use --review-only with --live and a manuscript")
+    if args.command == "run" and args.goal:
+        check(args.live, "Use --live for an explicit run goal")
     if args.command == "inventory":
         from .scientific_inventory import inspect
         print(json.dumps(inspect(args.tex.read_bytes().decode("utf8"),args.track),indent=2,ensure_ascii=False))
@@ -453,9 +466,16 @@ def main():
                               publication_args=args)
         print(result["stage"], "->", result["route"], result["mode"])
         print("Completed", ", ".join(result["actions"]))
-        print(args.root.resolve() / "intake/report.md")
+        if "outcome" not in result:
+            print(args.root.resolve() / "intake/report.md")
         return 0
     if args.command == "verify":
+        if args.goals:
+            check(not args.cycle, "Choose --goals or --cycle")
+            rows, _ = goals.history(args.root.resolve())
+            check(rows, "No manuscript goal checkpoints")
+            print(len(rows), "goal checkpoints verified")
+            return 0
         verify(args.root, args.cycle)
         return 0
     if args.command == "replay-study":
@@ -492,6 +512,23 @@ def main():
             check(not registered_only or opts.get("local_runners"), "--registered-only requires --local-runners")
             if args.command == "run":
                 provenance.configure(path, args)
+                requested = opts.pop("goal")
+                opts.pop("study_data")
+                if goals.dispatch(path, args) is not None:
+                    return True
+                if requested in ("explore", "consolidate"):
+                    check(not any((opts.get("until_final"), opts.get("auto_research"), opts.get("full"),
+                                   opts.get("review_only"), stop)), "Conflicting goal and run flags")
+                    from . import nature, mathphys
+                    if nature.selected(path) or mathphys.selected(path):
+                        track = nature if nature.selected(path) else mathphys
+                        result = track.run(path, requested, **opts)
+                    else:
+                        for name in ("no_lean", "until_final", "local_runners", "autonomous", "auto_research"):
+                            check(not opts.pop(name, False), "Unsupported flag for a native ML goal")
+                        result = run(path, **dict(opts, **{requested+"_only":True}))
+                    print(path.name, result.get("verdict", requested))
+                    return True
             if opts.pop("until_final",False):
                 from .mathphys.supervise import supervise
                 check(opts.get("live") and not any(opts.get(k) for k in

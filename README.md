@@ -227,6 +227,8 @@ Inspect `intake/report.md`, then follow the recommended route. [Intake](docs/int
 
 ### Live model-assisted mode
 
+For an existing manuscript on any of the three tracks, [choose a goal and resume from the last checkpoint](docs/manuscript-goals.md). Use `run --live --goal auto` to let the editor choose when to explore, consolidate and finalize. Use `--goal finalize` to restrict work to editorial corrections and renewed review.
+
 Live workflows use signed-in **OpenAI Codex, Anthropic Claude Code and Google Antigravity** CLIs. They can use independently assigned reviewers from multiple model families. Check installed versions, access, subscription limits and model availability before starting. There is no automatic paid API fallback.
 
 ```sh

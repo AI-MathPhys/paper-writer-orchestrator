@@ -1,0 +1,40 @@
+# Resume an existing paper
+
+An explicit live goal sets the limits of the editor's authority across machine learning, mathematical physics and Nature Portfolio. Use the dedicated workspace created by intake. No new import is needed to change the goal.
+
+```sh
+python -m pwo intake local/paper --source manuscript.tex --profile nature-portfolio
+python -m pwo run local/paper --live --goal auto --allow-agy --rounds 8
+python -m pwo verify local/paper --goals
+```
+
+The mixed profile uses Astra for scientific direction and revision and Opus for independent checks. The retrospective uses the configured panel. Pass `--allow-agy` only when Gemini is authorized. Omit that flag when Gemini is paused locally. With `--codex-only`, separate calls provide an advisory assessment from one model family.
+
+| Goal | Authority and stopping condition |
+|---|---|
+| `auto` | Start from the saved assessment, available studies and manuscript. Choose one consequential test or core repair at a time. Consolidate when the claim is defensible. A substantive finding during review can reopen research. An editorial objection returns to revision and another review. |
+| `explore` | Test ambitious claims, perform critical checks and record negative results. Stop at a recommendation to consolidate. Leave the text unchanged. |
+| `consolidate` | Review prior work and confirm the existing claim. Allow targeted scientific repairs. Defer optional extensions. Stop before drafting. |
+| `finalize` | Review the manuscript, stage scoped prose corrections, verify protected content and review the updated copy. A missing result returns `NEEDS_EVIDENCE`. No experiment or new derivation runs. |
+| `--review-only` | Produce feedback and stop. With `--goal finalize` this runs just the review step. Used alone on journal workspaces it retains the original track-specific review command. |
+
+Explicit goals also work with live `init` and `intake`. Unflagged workflows, original `plan` and `polish` actions and assessment-only intake keep their existing routes. For the shared loop supply one complete TeX manuscript with a flattened body, or a text export with an abstract. Put background literature in `--notes`. Use the native workflows for ideas, partial evidence, or an orchestrator-generated project. A PDF or Word import produces a text working copy. Changes to layout, proofs, citations, data or figures require separate verification.
+
+## Checkpoints and outcomes
+
+A step is a studied question, a consolidation, a review, or a revision. The default allowance is eight steps. `run --rounds N` permits 1–24 steps per invocation. At `BUDGET_PAUSE`, repeat the same command with the same study file. This continues at the next step. It does not change the scientific decision. A completed command reuses its outcome. A new goal starts from the latest candidate for those inputs. Studies retain their input digest. A new study file with changed contents allows another attempt.
+
+Each numbered directory in `research/goals/` has a summary, call timings, a candidate, and a seal covering its files and the preceding checkpoint. `verify --goals` checks this local chain for changes. Existing tagged cycles and imported files stay intact. The local research archive collects the scientific records. Review them for privacy before any public export.
+
+`BLOCKED` records a dependency. `STALLED` records repeated work or a correction that could not safely be made. `TEXT_REVIEWED` covers the current text only. Rendering, figure inspection, release checks, applicable formal verification and author approval still apply. No goal publishes a paper or runs shell commands from the manuscript.
+
+## Optional local studies
+
+Pass `--study-data path/to/tables.json` to a single live research goal. Keep this file outside the public archive. Use small, approved numeric summaries. For example,
+
+```json
+{"study":{"description":"One row per site. Both losses use the frozen split.",
+          "rows":[{"baseline":0.6,"model":0.4},{"baseline":0.2,"model":0.3}]}}
+```
+
+Use matching numeric columns with explicit nulls. Table names, column names, descriptions, row counts, file digest, generated programs and summary statistics can enter model prompts. Local rows are supplied only to the disposable JavaScript worker. The worker replays the program with the same seed, checks the output schema and calculates aggregates. Derived statistics may still disclose sensitive information, especially for small groups. Use only data approved for this purpose. A reproduced calculation does not establish statistical independence or validate the inference. The reviewer checks the design, evidence, limitations and predeclared success criterion.

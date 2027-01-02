@@ -65,7 +65,10 @@ class TestBranches(unittest.TestCase):
         with patch.object(pool, "_refill", return_value=dict(reason="No evidence", leads=[])):
             self.assertEqual(self.launch()["phase"], "EXHAUSTED")
 
-    def test_no_network_without_opt_in_and_bounded_target(self):
+    @patch.object(pool.agents, "GEMINI_PAUSED", False)
+    @patch.object(pool, "_run_lead", side_effect=AssertionError("Unexpected online lead"))
+    @patch.object(pool, "_refill", side_effect=AssertionError("Unexpected online refill"))
+    def test_no_network_without_opt_in_and_bounded_target(self, refill, lead):
         for options in ({}, dict(live=True), dict(allow_agy=True)):
             with self.assertRaises(Stop):
                 pool.run(self.root, **options)
@@ -74,6 +77,8 @@ class TestBranches(unittest.TestCase):
             with self.assertRaises(Stop):
                 self.launch()
         self.auth.assert_not_called()
+        lead.assert_not_called()
+        refill.assert_not_called()
 
     def test_handoff_never_starts_a_second_copy_of_an_active_study(self):
         from concurrent.futures import Future

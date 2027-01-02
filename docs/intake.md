@@ -22,6 +22,8 @@ By default, local inspection looks at document structure, measured values and th
 
 ## Select the next step
 
+Explicit live goals on a complete imported paper use the [shared manuscript loop](manuscript-goals.md). Its research and editorial decisions are saved in `research/goals/`. The table below describes the initial assessment and the native workflows.
+
 Use the same workspace again without input flags. The goal defaults to `auto` for a new import and persists on subsequent runs. Pass `--goal auto` to lift an earlier override.
 
 ```sh

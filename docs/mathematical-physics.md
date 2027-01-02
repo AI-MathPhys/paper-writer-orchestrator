@@ -36,7 +36,9 @@ python -m pwo consolidate local/dynamics --live --allow-agy
 python -m pwo run local/dynamics --live --allow-agy --refresh
 ```
 
-For an existing manuscript, polish, finalize or run --review-only returns section-specific feedback in intake/section-reviews.json without altering the source. This path is an editorial review only. Prose extraction is heuristic. Long sections are chunked and source previews are capped at 56,000 characters divided across imported documents. A long or highly technical project may need focused inputs. Model packets are limited to 240 kB. New manuscripts use the shared author template below.
+Explicit live goals for imported articles follow the [shared manuscript loop](manuscript-goals.md). Finalization stages edits and rechecks the revised copy. A missing scientific result requires a research goal.
+
+For an existing manuscript, polish or run --review-only returns section-specific feedback in intake/section-reviews.json without altering the source. This path is an editorial review only. Prose extraction is heuristic. Long sections are chunked and source previews are capped at 56,000 characters divided across imported documents. A long or highly technical project may need focused inputs. Model packets are limited to 240 kB. New manuscripts use the shared author template below.
 
 For live citations, populate project.json references and references.lock.json using the existing bibliographic schema. A live `--refresh` verifies the references and can use keywords from the public records to search Crossref, arXiv, HAL, Zenodo and alphaXiv. Set `public_query` to focus the [search](literature-search.md) or use `false` to disable discovery. Metadata does not establish that a reference supports a claim. The scientific referee must check that separately.
 

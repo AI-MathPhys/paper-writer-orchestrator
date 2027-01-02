@@ -45,6 +45,9 @@ def initialize(args):
     if not args.live and args.goal in ("polish", "finalize"):
         provenance.polish(root/"intake", pub, "local")
     if args.live:
+        from .. import goals
+        if goals.dispatch(root, args) is not None:
+            return
         result = run(root, "intake", live=True, codex_only=args.codex_only, allow_agy=args.allow_agy,
                      share_notes=getattr(args,"share_notes",False),
                      assess_only=args.assess_only, goal=args.goal)

@@ -96,6 +96,9 @@ def initialize(args):
             if arch["needs_restructure"]:
                 print("Nature Portfolio structure warning:", arch["recommended_action"])
     if args.live:
+        from .. import goals
+        if goals.dispatch(root, args) is not None:
+            return
         result = run(root,"intake",live=True,codex_only=args.codex_only,allow_agy=args.allow_agy,
                      share_notes=getattr(args,"share_notes",False),
                      goal=args.goal,assess_only=args.assess_only)

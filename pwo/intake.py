@@ -268,6 +268,11 @@ def start(root, *, sources=(), idea="", goal=None, live=False, codex_only=False,
     mode = ("codex-only" if codex_only else "live") if live else "local"
     from . import provenance
     pub = provenance.configure(root, publication_args) if publication_args else {}
+    if publication_args is not None and live and not assess_only:
+        from . import goals
+        completed_goal = goals.dispatch(root, publication_args)
+        if completed_goal is not None:
+            return completed_goal
     with cycle.lock(root):
         index = read(root / "intake/sources.json")
         check(manifest(root / "inputs") == index["inputs"], "Imported inputs changed. Start a new assessment.")
