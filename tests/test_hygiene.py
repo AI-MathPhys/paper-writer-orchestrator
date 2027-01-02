@@ -56,6 +56,39 @@ class HygieneChecks(unittest.TestCase):
         self.assertIn("question mark", joined)
         self.assertIn("Abstract is short", joined)
 
+    def test_abstract_conciseness_tiers_and_p1_tightening_blocker(self):
+        from pwo import severity
+        ok_abs = " ".join(["word"] * 145) + " $a=b$ $c=d$."
+        ok_rep = hygiene.audit(CLEAN_TEX, abstract=ok_abs)
+        self.assertEqual(ok_rep["status"], "PASS")
+        self.assertEqual(ok_rep["metrics"]["abstract"]["words"], 147)
+
+        warn_abs = " ".join(["word"] * 168) + " $x=1$ $y=2$."
+        warn_rep = hygiene.audit(CLEAN_TEX, abstract=warn_abs)
+        self.assertEqual(warn_rep["status"], "WARN")
+        self.assertEqual(warn_rep["blockers"], [])
+        self.assertEqual(warn_rep["metrics"]["abstract"]["words"], 170)
+
+        # 176–200 words (including math spans): flagged as P1 tightening blocker.
+        p1_abs = " ".join(["word"] * 170) + " " + " ".join(["$x_i=1$"] * 12) + "."
+        p1_rep = hygiene.audit(CLEAN_TEX, abstract=p1_abs)
+        self.assertEqual(p1_rep["status"], "FAIL")
+        self.assertEqual(p1_rep["metrics"]["abstract"]["words"], 182)
+        self.assertEqual(p1_rep["metrics"]["abstract"]["severity"], "P1")
+        self.assertEqual(len(p1_rep["blockers"]), 1)
+        triaged = severity.triage([("hygiene", b) for b in p1_rep["blockers"]])
+        self.assertEqual(triaged["p0"], [])
+        self.assertEqual(len(triaged["p1"]), 1)
+        self.assertEqual(len(triaged["blocking"]), 1)
+
+        # > 200 words: hard P0 blocker.
+        p0_abs = " ".join(["word"] * 201) + "."
+        p0_rep = hygiene.audit(CLEAN_TEX, abstract=p0_abs)
+        self.assertEqual(p0_rep["status"], "FAIL")
+        self.assertEqual(p0_rep["metrics"]["abstract"]["severity"], "P0")
+        triaged_p0 = severity.triage([("hygiene", b) for b in p0_rep["blockers"]])
+        self.assertEqual(len(triaged_p0["p0"]), 1)
+
     def test_detects_appendix_placed_definition_used_in_body(self):
         plan = dict(
             sections=[dict(heading="Main", purpose="Prove theorem.", claims=["main_thm"])],

@@ -51,7 +51,7 @@ Plan by dependency and mathematical difficulty. Start around **18–32 main page
 
 | Part | Flexible allocation | Reader's question |
 | --- | --- | --- |
-| Abstract | 100–180 words | What is proved, under which decisive hypothesis, and why does it matter? |
+| Abstract | 110–165 words (tighten >175, max 200) | What is proved, under which decisive hypothesis, and why does it matter? |
 | Introduction | 2–4 pages, roughly 850–1,500 words | Where do existing arguments fail and which idea gets around the obstruction? |
 | Framework and statement | 3–5 pages | Which objects, regimes and hypotheses make the theorem precise? |
 | Central results and proofs | 8–15 pages combined, more as needed | How does the new argument work, and where does each hypothesis enter? |

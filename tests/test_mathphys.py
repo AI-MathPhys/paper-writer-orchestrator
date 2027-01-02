@@ -211,6 +211,17 @@ class Contracts(unittest.TestCase):
         self.assertIn("documents", seen["introduction"])
         self.assertIn("prior_draft_for_revision", seen["introduction"])
 
+    def test_validate_unit_hard_rejects_abstract_over_200_words(self):
+        from pwo import policies
+        ok_text = " ".join(["term"] * 195) + " " + " ".join(["$x_k=0$"] * 5) + "."
+        writing.validate_unit(dict(kind="abstract", claims=[], paragraphs=[ok_text]))
+        over_text = " ".join(["term"] * 195) + " " + " ".join(["$x_k=0$"] * 6) + "."
+        with self.assertRaisesRegex(Stop, r"201 words"):
+            writing.validate_unit(dict(kind="abstract", claims=[], paragraphs=[over_text]))
+        phrase = "Aim for ~150 words (target 110–165); drafts above 175 words require tightening, and drafts above 200 words are rejected."
+        self.assertIn(phrase, engine.guidelines("CMP", "abstract"))
+        self.assertIn(phrase, policies.guidance("ABSTRACT"))
+
     def test_abstract_compact_digest_and_polish_drops_completed(self):
         abstract_tasks = []
         original = example.answer

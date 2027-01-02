@@ -1,6 +1,6 @@
 # Abstract
 
-Write one self-contained paragraph of about 150 words, within any narrower venue range.
+Write one self-contained paragraph. Aim for ~150 words (target 110–165); drafts above 175 words require tightening, and drafts above 200 words are rejected. When adding a referee qualification, compress or cut elsewhere rather than appending. Follow any narrower venue range when applicable.
 Introduce the scientific topic through a capability, observation or problem a reader
 outside the specialty can understand. By the end of the opening, usually the first two sentences,
 make explicit what remains unresolved about that same capability or observation.

@@ -76,3 +76,12 @@ class Lengths(unittest.TestCase):
             self.assertIn("18–32",engine.guidelines(venue,"outline"))
             self.assertIn("850–1500",engine.guidelines(venue,"review","introduction"))
             self.assertNotIn("18–32",engine.guidelines(venue,"investigate"))
+
+    def test_abstract_words_counts_math_spans_and_band_exempts_over_175(self):
+        self.assertEqual(lengths.MATH["abstract"], [110, 165])
+        self.assertEqual(lengths.abstract_words("We prove $a = b + c$ for all $n \\ge 2$."), 6)
+        self.assertEqual(lengths.abstract_words("Plain prose only."), 3)
+        self.assertEqual(lengths.abstract_words(""), 0)
+        self.assertIn("except abstracts exceeding 175 words", lengths.ADVICE)
+        unit = dict(kind="abstract", paragraphs=["We prove $x^2 + y^2 = z^2$ holds."], claims=[])
+        self.assertEqual(lengths.math_counts(unit, {})["words"], 4)

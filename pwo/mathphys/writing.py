@@ -117,6 +117,10 @@ def validate_unit(unit):
     check(markers == unit["claims"], "Keep every assigned claim in the agreed position")
     if unit["kind"] == "abstract":
         check(len(paras) == 1 and not re.search(r"\[@|\[\[|\{\{", paras[0]), "Use a standalone abstract")
+        wc = lengths.abstract_words(paras[0])
+        check(wc <= lengths.ABSTRACT_MAX,
+              f"Abstract is too long ({wc} words; hard limit {lengths.ABSTRACT_MAX}, target 110–165). "
+              "Compress or cut elsewhere rather than appending so the abstract stays within 110–165 words.")
 
 
 def _abstract_digest(units):

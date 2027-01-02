@@ -3,8 +3,11 @@ import re
 
 from .policy import MIN_PAGES, MAX_PAGES
 
+ABSTRACT_TIGHTEN = 175
+ABSTRACT_MAX = 200
 ADVICE = ("Use these as planning ranges. Assess flow, missing reasoning and repetition. "
-          "Never require revision for length alone, pad, shrink type or cut a decisive argument.")
+          "Never require revision for length alone (except abstracts exceeding 175 words, which require tightening), "
+          "pad, shrink type or cut a decisive argument.")
 ML = {
     "abstract": [130, 170], "introduction": [550, 800], "methods": [1050, 1550],
     "experiments": [950, 1450], "discussion": [80, 160], "outlook": [100, 160],
@@ -20,7 +23,7 @@ ML_GUIDE = (
 )
 ML_KEYS = ("introduction", "methods", "experiments", "discussion")
 MATH = {
-    "abstract": [100, 180], "introduction": [850, 1500], "conclusion": [350, 750],
+    "abstract": [110, 165], "introduction": [850, 1500], "conclusion": [350, 750],
 }
 MATH_GUIDE = (
     "Aim for 18–32 main pages including figures and proofs, through the interpretation. A short "
@@ -41,6 +44,15 @@ def words(parts):
                   r"\{\{(?:subsection|paragraph):.*?\}\}|\\(?:cite|ref|label)\{[^{}]*\}", " ", text)
     text = re.sub(r"\{\{[\w-]+\}\}", " value ", text)
     return len(re.findall(r"[^\W_]+(?:[-'’][^\W_]+)*", text))
+
+
+def abstract_words(text):
+    """Count abstract prose words plus 1 per $...$ math span so dense formulas cannot evade limits."""
+    if not text:
+        return 0
+    raw = text if isinstance(text, str) else " ".join(text)
+    math_spans = len(re.findall(r"\$\$[^$]+\$\$|\$[^$\n]+\$", raw))
+    return words(raw) + math_spans
 
 
 def line(value, band):
@@ -116,7 +128,8 @@ def math_counts(unit, claims):
     assigned = unit.get("claims")
     if assigned is None:
         assigned = [p[2:-2] for p in unit["paragraphs"] if p.startswith("{{") and p[2:-2] in claims]
-    prose = words([p for p in unit["paragraphs"] if not p.startswith("{{")])
+    prose = (abstract_words(unit["paragraphs"]) if unit.get("kind") == "abstract"
+             else words([p for p in unit["paragraphs"] if not p.startswith("{{")]))
     statements = sum(words(claims[k]["statement"]) for k in assigned)
     proofs = sum(words(claims[k].get("proof", "")) for k in assigned)
     return dict(line(prose + statements + proofs, MATH.get(unit["kind"])),
@@ -124,7 +137,7 @@ def math_counts(unit, claims):
 
 
 def math_report(article, claims, starts):
-    sections = {"abstract": line(words(article["abstract"]), MATH["abstract"])}
+    sections = {"abstract": line(abstract_words(article["abstract"]), MATH["abstract"])}
     for i, unit in enumerate(article["units"], 1):
         sections[f"section-{i}"] = dict(math_counts(unit, claims), kind=unit["kind"],
             heading=unit["heading"], starts_on=starts.get(f"section-{i}"), claims=unit.get("claims", []))

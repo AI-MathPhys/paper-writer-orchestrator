@@ -83,16 +83,29 @@ def scan_tics(tex):
     return dict(need_not_count=need_not_count, need_not_per_1k=round(density, 2), advisories=advisories)
 
 
-def check_abstract_length(abstract, *, band=(110, 195)):
-    """Check whether the abstract falls within the target journal word-count band."""
-    count = lengths.words(abstract or "")
+def check_abstract_length(abstract, *, band=tuple(lengths.MATH["abstract"]),
+                          tighten_above=lengths.ABSTRACT_TIGHTEN, max_words=lengths.ABSTRACT_MAX):
+    """Check abstract conciseness: target 110–165, P1 tightening blocker for 176–200, P0 above 200."""
+    count = lengths.abstract_words(abstract or "")
     low, high = band
-    advisory = ""
+    advisory, blocker, severity = "", "", None
     if count and count < low:
         advisory = f"Abstract is short ({count} words; target {low}–{high} words)."
+        severity = "P2"
+    elif count > max_words:
+        blocker = (f"[P0] Abstract exceeds hard limit of {max_words} words ({count} words; "
+                   f"target {low}–{high}). Trim to <= {high} words.")
+        severity = "P0"
+    elif count > tighten_above:
+        blocker = (f"[P1] Abstract exceeds {tighten_above} words ({count} words; target {low}–{high}, "
+                   f"hard limit {max_words}). Tighten by compressing or cutting secondary clauses "
+                   "while preserving key hypotheses.")
+        severity = "P1"
     elif count > high:
-        advisory = f"Abstract is long ({count} words; target {low}–{high} words)."
-    return dict(words=count, band=list(band), ok=not advisory, advisory=advisory)
+        advisory = f"Abstract is slightly long ({count} words; target {low}–{high}, tighten above {tighten_above})."
+        severity = "P2"
+    return dict(words=count, band=list(band), tighten_above=tighten_above, max_words=max_words,
+                ok=not (advisory or blocker), severity=severity, advisory=advisory, blocker=blocker)
 
 
 def check_appendix_definitions(plan, claims):
@@ -198,7 +211,9 @@ def audit(tex, *, abstract=None, plan=None, claims=None, figure_pdfs=()):
     abstract_info = None
     if abstract is not None:
         abstract_info = check_abstract_length(abstract)
-        if abstract_info["advisory"]:
+        if abstract_info["blocker"]:
+            blockers.append(abstract_info["blocker"])
+        elif abstract_info["advisory"]:
             advisories.append(abstract_info["advisory"])
     font_checks = {}
     for pdf in figure_pdfs or ():
