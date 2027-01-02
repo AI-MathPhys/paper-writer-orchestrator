@@ -30,7 +30,9 @@ either, specify the criterion in advance. Check available tables and derivations
 Never repeat a completed test or treat an exploratory diagnostic as independent confirmation.
 CONSOLIDATE when the core is defensible or further opportunities are tangential. BLOCKED only for a concrete
 impediment after considering available alternatives. Respect negative findings. Explain what changed.
-Return JSON {action:"EXPLORE"|"REPAIR"|"CONSOLIDATE"|"BLOCKED",reason:"...",headline:"...",
+For the selected question, request up to three relevant excerpted sections in full by exact manuscript key.
+Use the current study inventory before repeating any earlier recommendation to obtain data.
+Return JSON {action:"EXPLORE"|"REPAIR"|"CONSOLIDATE"|"BLOCKED",reason:"...",headline:"...",read_sections:[],
 parked:"...",question:"precise test if any",criterion:"decisive observation if any",
 method:"analysis"|"numerical"}. Use analysis for derivations and source audits, numerical for isolated
 JavaScript with available numeric tables or justified simulations. No outside calls or invented data.
@@ -40,7 +42,9 @@ Independently assess the strongest single paper against the reviewed record. Res
 retrospective recoveries and exclusions, reproducibility, controls, sensitivity to assumptions, venue
 fit and tradeoffs. Distinguish proof, observation and hypothesis. Check unsupported generalization,
 conflicting evidence and the current manuscript's match to the results. Separate fixable prose from
-a gap requiring evidence. Never require an unrelated extension. Return JSON {verdict:"PASS"|"REPAIR"|
+a gap requiring evidence. This is the scientific gate before writing. An unchanged text hash is expected.
+Check the current study inventory and reviewed work, including new results that supersede older objections.
+Never require an unrelated extension. Return JSON {verdict:"PASS"|"REPAIR"|
 "BLOCKED",reason:"...",scope:"defensible headline, what belongs in main text and supplement, exclusions",
 next:"required specific repair or editorial priorities"}. PASS permits only editorial work to remain.
 """
@@ -172,7 +176,7 @@ def advance(ask, root, cfg, packet, parts, tex, stage, goal, folder, data, mode,
         stage, plan = decide(ask, packet, goal)
         write(folder/"decision.json", plan)
         row["decision"] = plan
-        packet = dict(packet, decision=plan)
+        packet = dict(packet, decision=plan, manuscript=briefing(parts, plan.get("read_sections", [])))
     if stage in ("EXPLORE", "REPAIR"):
         check(goal in ("auto", "explore") or (stage == "REPAIR" and goal == "consolidate"),
               "Research outside requested goal")
@@ -192,7 +196,13 @@ def advance(ask, root, cfg, packet, parts, tex, stage, goal, folder, data, mode,
         check(goal in ("auto", "consolidate"), "Consolidation outside requested goal")
         handoff = retrospective.gate(root, dict(track=packet["track"], headline=plan["headline"]),
                                     mode, allow_agy, save_to=folder)
-        result = ask(critic, "confirmation-review", CONSOLIDATE, dict(packet, retrospective=handoff))
+        derivations = {}
+        for item in packet["record"]:
+            proof = root/"research/goals"/item["number"]/"theory.json"
+            if proof.is_file() and item.get("audit", {}).get("status") == "SUPPORTED":
+                derivations[item["number"]] = read(proof)
+        result = ask(critic, "confirmation-review", CONSOLIDATE,
+                     dict(packet, retrospective=handoff, reviewed_derivations=derivations))
         check(result.get("verdict") in ("PASS", "REPAIR", "BLOCKED")
               and all(nonempty(result.get(k)) for k in ("reason", "scope", "next")), "Invalid consolidation")
         row["assessment"] = result
@@ -228,11 +238,16 @@ def advance(ask, root, cfg, packet, parts, tex, stage, goal, folder, data, mode,
 CONTINUE = ("PLAN", "REVIEW", "REVISE")
 
 
-def briefing(parts):
+def briefing(parts, requested=()):
+    """Preserve the main argument. Expose named supplements on demand without opening closed spans."""
     selected = {k:v for k,v in parts.items() if not k.startswith("!")}
+    check(isinstance(requested, (list, tuple)) and len(requested) <= 3
+          and all(isinstance(k, str) and k in selected for k in requested), "Unknown or protected reading scope")
     excerpts = {}
     for name, text in selected.items():
-        n = 3200 if name.startswith("supplement/") else 15000
+        n = 3200 if name.startswith("supplement/") else 120000
+        if name in requested:
+            n = max(n, 78000)
         if len(text) > n:
             text = text[:n//2] + "\n[Excerpt, middle omitted]\n" + text[-n//2:]
         excerpts[name] = text

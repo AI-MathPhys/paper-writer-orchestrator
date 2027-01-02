@@ -1,6 +1,5 @@
 """Goal contracts use scripted providers. Nothing here needs accounts or network."""
 from contextlib import ExitStack
-import json
 from pathlib import Path
 import sys
 import tempfile
@@ -100,6 +99,19 @@ class Goals(unittest.TestCase):
         with self.assertRaisesRegex(Stop, "Changed goal checkpoint"):
             self.go("auto", [])
         self.answer.assert_not_called()
+
+    def test_scientific_handoff_preserves_results_and_requested_evidence(self):
+        paper = {"results":"a"*20000+"critical finding"+"b"*20000,
+                 "supplement/proof":"c"*5000+"assumption"+"d"*5000, "!front":"closed"}
+        self.assertIn("critical finding", goals.briefing(paper)["results"])
+        self.assertEqual(goals.briefing(paper, ["supplement/proof"])["supplement/proof"],
+                         paper["supplement/proof"])
+        with self.assertRaises(Stop):
+            goals.briefing(paper, ["!front"])
+        self.project()
+        self.assertEqual(self.go("auto", [PLAN, PROOF, AUDIT, READY, OK, PASS]), "TEXT_REVIEWED")
+        confirmation = next(c.args[3] for c in self.answer.call_args_list if c.args[1]=="confirmation-review")
+        self.assertIn(PROOF["argument"], confirmation)
 
     def test_isolated_study_only_sends_schema_and_aggregates(self):
         self.project()
