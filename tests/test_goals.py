@@ -1,5 +1,6 @@
 """Goal contracts use scripted providers. Nothing here needs accounts or network."""
 from contextlib import ExitStack
+from io import BytesIO
 from pathlib import Path
 import sys
 import tempfile
@@ -133,6 +134,47 @@ class Goals(unittest.TestCase):
         bad = dict(changes=[dict(before="keeps a record of", after="records 100")])
         self.assertEqual(self.go("finalize", [REV, EDIT[0], bad, bad]), "STALLED")
         self.assertEqual(self.path.read_text(), TEXT)
+
+    def test_public_collection_reaches_numeric_worker_and_remains_local(self):
+        source = dict(id="uci_42", url="https://archive.ics.uci.edu/static/public/42/example.zip",
+                      terms="CC BY 4.0", citation="Study", description="Matched data")
+        payload = b"site,loss\n1,444333\n2,1\n"
+        def response(url):
+            self.assertEqual(url, source["url"])
+            result = BytesIO(payload)
+            result.headers = {"Content-Length":str(len(payload))}
+            result.status = 200
+            return result
+        plan = dict(PLAN, method="public", terms=["independent sites"], ids=[42])
+        choice = dict(id="uci_42", reason="independent comparison", split="by site")
+        code = "function run({n,data}){let t=data.public_sample;return Array(n).fill({m:(t[0].v1+t[1].v1)/2})}"
+        job = dict(method="numerical", design="two sites", n=2, source=code, metrics=dict(m="mean"))
+        with patch("pwo.datasets.CACHE", self.temp/"cache"), patch("pwo.datasets._open", side_effect=response) as get, \
+                patch("pwo.public_index.search", return_value=[source]) as find:
+            for track in policies.TRACKS:
+                self.project(track)
+                self.assertEqual(self.go("auto",[plan, choice, dict(index=0,reason="both sites"),
+                                                job, AUDIT, READY, OK, PASS]), "TEXT_REVIEWED")
+                record = goals.history(self.root)[0][0]
+                self.assertEqual(record["audit"]["public_source"]["bytes"], len(payload))
+                self.assertEqual(record["audit"]["public_rows"], 2)
+                sent = [c.args[3] for c in self.answer.call_args_list]
+                self.assertTrue(all("444333" not in p for p in sent))
+                self.assertTrue(any("222167" in p for p in sent))
+            self.assertEqual(find.call_count, 3)
+            get.assert_called_once_with(source["url"])
+
+    def test_public_data_privacy_and_authority(self):
+        self.project()
+        with patch("pwo.datasets._open") as get, patch("pwo.public_index.search") as find:
+            self.assertEqual(self.go("finalize", [GAP]), "NEEDS_EVIDENCE")
+            self.assertEqual(self.go("review-only", [GAP]), "REVIEWED")
+            write(self.root/"project.json", dict(profile="nature-portfolio",public_query=False))
+            plan = dict(PLAN, method="public", terms=["sites"], ids=[24], url="https://invalid.invalid")
+            self.assertEqual(self.go("explore", [plan], rounds=1), "PLAN")
+            self.assertEqual(goals.history(self.root)[0][-1]["audit"]["status"], "BLOCKED")
+            find.assert_not_called()
+            get.assert_not_called()
 
     def test_cli_existing_workspace_explicit_and_review_only(self):
         self.project()

@@ -32,9 +32,14 @@ CONSOLIDATE when the core is defensible or further opportunities are tangential.
 impediment after considering available alternatives. Respect negative findings. Explain what changed.
 For the selected question, request up to three relevant excerpted sections in full by exact manuscript key.
 Use the current study inventory before repeating any earlier recommendation to obtain data.
+Use method public to find, download and evaluate a relevant new dataset when existing data cannot resolve
+the test. Prefer a public test over declaring missing data if a credible independent sample exists.
+The host supports registered sources and public UCI tables when enabled. Supply short catalogue terms
+and optional numeric UCI IDs only. Never propose URLs, credentials or a live deployment. Only use public
+records whose reuse terms support the task. Do not treat a convenient unrelated benchmark as validation.
 Return JSON {action:"EXPLORE"|"REPAIR"|"CONSOLIDATE"|"BLOCKED",reason:"...",headline:"...",read_sections:[],
 parked:"...",question:"precise test if any",criterion:"decisive observation if any",
-method:"analysis"|"numerical"}. Use analysis for derivations and source audits, numerical for isolated
+method:"analysis"|"numerical"|"public",terms:[],ids:[]}. Use analysis for derivations and source audits, numerical for isolated
 JavaScript with available numeric tables or justified simulations. No outside calls or invented data.
 """
 CONSOLIDATE = """
@@ -163,7 +168,7 @@ def decide(ask, packet, goal):
     if action == "CONSOLIDATE" and goal == "explore":
         return "READY_TO_CONSOLIDATE", plan
     if action in ("EXPLORE", "REPAIR"):
-        check(plan.get("method") in ("analysis", "numerical") and nonempty(plan.get("question"))
+        check(plan.get("method") in ("analysis", "numerical", "public") and nonempty(plan.get("question"))
               and nonempty(plan.get("criterion")), "Missing predeclared test")
     return action, plan
 
@@ -173,6 +178,8 @@ def advance(ask, root, cfg, packet, parts, tex, stage, goal, folder, data, mode,
     row = {}
     text = "".join(parts.values())
     if stage == "PLAN":
+        from . import goal_data
+        packet = dict(packet, public_catalogue=goal_data.inventory(cfg))
         stage, plan = decide(ask, packet, goal)
         write(folder/"decision.json", plan)
         row["decision"] = plan
@@ -182,9 +189,20 @@ def advance(ask, root, cfg, packet, parts, tex, stage, goal, folder, data, mode,
               "Research outside requested goal")
         tests = [r for r in packet["record"] if "audit" in r]
         if any(r["decision"]["question"].strip().casefold() == plan["question"].strip().casefold()
-               for r in tests if r.get("study_hash") == packet["study"].get("sha256")):
+               for r in tests if r.get("study_hash") == packet["study"].get("sha256")
+               and r["decision"]["method"] == plan["method"]
+               and (plan["method"] != "public" or all(r["decision"].get(k)==plan.get(k) for k in ("terms","ids")))):
             return dict(row, stage=stage, outcome="STALLED", reason="Repeated test without new data"), text
-        audit = goal_studies.investigate(ask, packet, plan, folder, data, critic, packet["track"])
+        if plan["method"] == "public":
+            def process(table, metadata):
+                study = packet["study"]
+                tables = dict(study.get("tables", {}), public_sample=metadata)
+                enriched = dict(packet, study=dict(study, tables=tables))
+                return goal_studies.investigate(ask, enriched, plan, folder, dict(data, public_sample=table),
+                                                critic, packet["track"])
+            audit = goal_data.investigate(ask, critic, packet, plan, cfg, folder, process)
+        else:
+            audit = goal_studies.investigate(ask, packet, plan, folder, data, critic, packet["track"])
         row.update(audit=audit, study_hash=packet["study"].get("sha256"))
         failed = ("BLOCKED", "INVALID", "INCONCLUSIVE")
         # Two failed attempts on the same declared criterion require new evidence.

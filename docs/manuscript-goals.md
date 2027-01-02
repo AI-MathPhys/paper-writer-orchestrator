@@ -28,6 +28,14 @@ Each numbered directory in `research/goals/` has a summary, call timings, a cand
 
 `BLOCKED` records a dependency. `STALLED` records repeated work or a correction that could not safely be made. `TEXT_REVIEWED` covers the current text only. Rendering, figure inspection, release checks, applicable formal verification and author approval still apply. No goal publishes a paper or runs shell commands from the manuscript.
 
+## Public research data
+
+On all three tracks the editor can request a public study under `auto` or `explore`, and when repairing an existing claim under `consolidate`. No additional download flag is needed. `finalize` and review-only invocations never enter the acquisition path. A model proposes a scientific test, catalogue terms and optional numeric IDs. The host searches the [public catalogue](branch-pool.md) and any project `datasets` entries. Setting `public_query` to false disables UCI discovery. Only registered sources remain available in that case.
+
+The editor must state a falsifiable criterion. A separate ranking call checks the sampling unit, coverage, reuse terms and split. The host derives URLs from verified UCI records or the project catalogue. It rejects agent-supplied URLs, redirects, unknown hosts and credentials. Downloads use the existing shared 100 GB cache and ledger. The worker remains offline. The model selects one numeric member by inventory index. The reader preserves its inferred columns or transformations and supplies at most 64 numeric fields and 12 MB of serialized local observations as `data.public_sample`.
+
+Inspect `source.json`, `protocol.json` and the replayed diagnostic in the numbered checkpoint. The protocol records labels, missing values, source terms, digest and transformations. A missing source or unusable table records a blocker. Only an executed and reviewed calculation contributes findings. Public-data access does not authorize device reservations, deployments, cloud spending or physical experiments.
+
 ## Optional local studies
 
 Pass `--study-data path/to/tables.json` to a single live research goal. Keep this file outside the public archive. Use small, approved numeric summaries. For example,
