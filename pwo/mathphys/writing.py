@@ -295,9 +295,20 @@ def build(session, packet, thesis, claims, folder, feedback, *, repair=None):
         if can_preserve_unit(key, spec):
             return preserve_unit(key, spec)
         kind = spec["kind"]
-        # The abstract forbids citations and reads the completed manuscript body directly.
-        base = ({k: v for k, v in context.items() if k not in ("documents", "source_reviews")}
-                if kind == "abstract" else context)
+        if kind == "abstract":
+            # The abstract forbids citations and reads the completed manuscript body directly;
+            # drop redundant literature packets, proofs, and any full prior draft (keeping only prior_abstract).
+            drop = ("documents", "source_reviews", "literature_search",
+                    "prior_draft_for_revision", "challenges", "retrospective", "overflow_context")
+            base = {k: v for k, v in context.items() if k not in drop}
+            prior_draft = context.get("prior_draft_for_revision")
+            if isinstance(prior_draft, dict) and isinstance(prior_draft.get("abstract"), str):
+                base["prior_abstract"] = prior_draft["abstract"]
+            if isinstance(base.get("claims"), dict):
+                base["claims"] = {cid: {k: v for k, v in c.items() if k != "proof"}
+                                  for cid, c in base["claims"].items() if isinstance(c, dict)}
+        else:
+            base = context
         task = dict(base, outline=plan, assigned=spec, target=key)
         focus = None
         if kind in ("introduction","conclusion") or spec.get("integrated_discussion"):

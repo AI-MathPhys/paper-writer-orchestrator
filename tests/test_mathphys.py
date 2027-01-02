@@ -157,19 +157,34 @@ class Contracts(unittest.TestCase):
         def respond(role, task):
             if role == "abstract":
                 seen["abstract"] = set(task)
+                seen["abstract_task"] = task
             elif role == "introduction":
                 seen["introduction"] = set(task)
             return original(role, task)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             sess = engine.Session(root, dict(venue="CMP", example=True), root/"work")
-            packet = dict(references={}, documents={"big": "x"*1000}, source_reviews={"r": {"status": "read"}})
+            packet = dict(
+                references={"r1": {"id": "arxiv:0000.0000", "title": "Ref"}},
+                documents={"big": "x"*1000},
+                source_reviews={"r": {"status": "read"}},
+                literature_search={"hits": []},
+                challenges={"tasks": ["c"]},
+                retrospective={"notes": "old"},
+                overflow_context={"overfull": []},
+                prior_draft_for_revision={"title": "T", "abstract": "Earlier summary.", "units": [{"paragraphs": ["y"*1000]}]},
+            )
             with patch.object(example, "answer", side_effect=respond), patch.object(render, "compile_paper", return_value=[]):
                 writing.build(sess, packet, "Question", research.graph(example.CLAIMS), root/"out", [])
-        self.assertNotIn("documents", seen["abstract"])
-        self.assertNotIn("source_reviews", seen["abstract"])
+        for dropped in ("documents", "source_reviews", "literature_search",
+                        "prior_draft_for_revision", "challenges", "retrospective", "overflow_context"):
+            self.assertNotIn(dropped, seen["abstract"])
+        self.assertIn("references", seen["abstract"])
+        self.assertEqual(seen["abstract_task"].get("prior_abstract"), "Earlier summary.")
+        self.assertTrue(all("proof" not in c for c in seen["abstract_task"]["claims"].values()))
         self.assertIn("completed", seen["abstract"])
         self.assertIn("documents", seen["introduction"])
+        self.assertIn("prior_draft_for_revision", seen["introduction"])
 
     def test_imported_sections(self):
         s = r"\begin{abstract}Summary.\end{abstract}\section{Introduction}Question.\section{Proof}Argument.\section{Outlook}Implication."
