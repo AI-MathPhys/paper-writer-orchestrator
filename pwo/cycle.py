@@ -401,7 +401,7 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                     ]
                     for q in _mp_lit.extract_search_queries(prior_notes, existing_search=search):
                         try:
-                            search = _mp_lit.merge_literature_search(search, discovery.search(q))
+                            search = _mp_lit.merge_literature_search(search, discovery.cached_search(root, q))
                         except (OSError, Stop, KeyError, TypeError, ValueError):
                             pass
                 if search:

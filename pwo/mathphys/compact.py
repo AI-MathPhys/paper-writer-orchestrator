@@ -372,10 +372,9 @@ def _restore_fetched(packet, *paths):
         if fetched_path.is_file():
             fetched = read(fetched_path)
             packet["references"].update(fetched.get("added", {}))
-            if fetched.get("literature_search"):
+            if fetched.get("literature_search") is not None:
                 packet["literature_search"] = fetched["literature_search"]
-            if fetched.get("reports"):
-                packet.setdefault("source_reviews", {}).update(fetched["reports"])
+            literature._merge_source_reviews(packet, fetched.get("reports"))
             return fetched
     return None
 

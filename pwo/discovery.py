@@ -198,6 +198,24 @@ def search(query):
                 sources=sources, leads=list(leads.values()))
 
 
+def cached_search(root, query):
+    """Disk-cached topical discovery.search() so mid-draft restarts preserve checked_utc."""
+    if not root:
+        return search(query)
+    endpoints = urls(query)
+    key = fingerprint(["supplemental", 1, endpoints])
+    file = root / "work/literature/discovery" / (key + ".json")
+    if file.is_file():
+        record = read(file)
+        data = record["search"]
+        check(record["digest"] == fingerprint([key, data]) and data["query"] == query,
+              "Changed public literature search receipt")
+        return data
+    data = search(query)
+    write(file, dict(search=data, digest=fingerprint([key, data])))
+    return data
+
+
 def public_terms(records):
     """Use only public registry responses. Local titles can include unpublished working notes."""
     skip = set("from with using into that their this these through over under about study analysis method "

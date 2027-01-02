@@ -316,3 +316,73 @@ class Discovery(unittest.TestCase):
         self.assertEqual(set(saved["reports"]), set(added))
         # Calling again with the already-executed search texts skips duplicate queries.
         self.assertEqual(mp_lit.extract_search_queries(texts[:3], existing_search=packet["literature_search"]), [])
+
+    def test_fetch_requested_reuses_cached_file_on_restart_and_preserves_checked_utc(self):
+        from unittest.mock import Mock
+        from pwo.mathphys import literature as mp_lit
+        existing_ref = dict(id="arxiv:2401.00001", title="Already Cited Paper",
+                            authors=["A Author"], year=2024, venue="arXiv")
+        texts = ["Run targeted public literature searches across Crossref/arXiv for lamplighter-graph $L^2$-cutoff."]
+        ticks = [0]
+        def fake_search(q):
+            ticks[0] += 1
+            return dict(query=q, checked_utc=f"2026-01-01T00:00:0{ticks[0]}+00:00",
+                        sources={"arXiv": dict(status="ok", returned=1, retained=1, invalid=0)},
+                        leads=[dict(id="arxiv:2402.00009", title="Lamplighter Cutoff", year=2024,
+                                    venue="arXiv", authors=["C"], indexes=["arXiv"])])
+        def fake_resolve(ident):
+            return dict(id=ident, title="Lamplighter Cutoff", authors=["C"], year=2024, venue="arXiv")
+        def fake_collect(sess, pkt, fb, *, keys=None):
+            return {k: dict(status="read", edition="arXiv", readings=[dict(first=1, last=2, results=[], limits="None")])
+                    for k in (keys or ())}
+
+        sess = Mock(root=self.root, work=self.root / "work/draft-1", mode="mixed", cfg={}, tracker=None)
+        packet1 = dict(question="Cutoff", references={"old": existing_ref})
+        with patch.object(discovery, "search", side_effect=fake_search) as m_search, \
+                patch.object(evidence, "resolve", side_effect=fake_resolve) as m_resolve, \
+                patch.object(mp_lit, "collect", side_effect=fake_collect) as m_collect:
+            added1, failed1 = mp_lit.fetch_requested(sess, packet1, texts)
+        self.assertEqual(m_search.call_count, 1)
+        self.assertEqual(m_resolve.call_count, 1)
+        self.assertEqual(m_collect.call_count, 1)
+        ts1 = packet1["literature_search"]["checked_utc"]
+
+        # Simulate mid-draft restart with a fresh packet reconstructed from draft-0:
+        # fetch_requested() MUST hit fetched-citations.json with 0 network/reader calls and identical checked_utc.
+        packet2 = dict(question="Cutoff", references={"old": existing_ref})
+        with patch.object(discovery, "search", side_effect=AssertionError("must not re-search on restart")), \
+                patch.object(evidence, "resolve", side_effect=AssertionError("must not re-resolve on restart")), \
+                patch.object(mp_lit, "collect", side_effect=AssertionError("must not re-read on restart")):
+            added2, failed2 = mp_lit.fetch_requested(sess, packet2, texts)
+        self.assertEqual(added2, added1)
+        self.assertEqual(failed2, failed1)
+        self.assertEqual(packet2["literature_search"], packet1["literature_search"])
+        self.assertEqual(packet2["literature_search"]["checked_utc"], ts1)
+        self.assertEqual(packet2["references"], packet1["references"])
+        self.assertEqual(packet2["source_reviews"], packet1["source_reviews"])
+
+        # Backward compatibility: pre-existing fetched-citations.json without input_queries MUST also hit cache.
+        saved = read(sess.work / "fetched-citations.json")
+        saved.pop("input_queries", None)
+        write(sess.work / "fetched-citations.json", saved)
+        packet3 = dict(question="Cutoff", references={"old": existing_ref})
+        with patch.object(discovery, "search", side_effect=AssertionError("legacy cache must hit")), \
+                patch.object(evidence, "resolve", side_effect=AssertionError("legacy cache must hit")), \
+                patch.object(mp_lit, "collect", side_effect=AssertionError("legacy cache must hit")):
+            added3, _ = mp_lit.fetch_requested(sess, packet3, texts)
+        self.assertEqual(added3, added1)
+        self.assertEqual(packet3["literature_search"]["checked_utc"], ts1)
+
+        # discovery.cached_search() also preserves checked_utc across restarts (used by ML cycle.py and fallback).
+        with patch.object(discovery, "search", side_effect=AssertionError("cached_search must reuse disk receipt")):
+            again = discovery.cached_search(self.root, saved["queries"][0]["query"])
+        self.assertEqual(again["checked_utc"], ts1)
+
+        # Distinct new query in the same work dir must NOT falsely hit the prior cache.
+        new_texts = ["Search arXiv for discrete Hodge-Dirac operators on graphs."]
+        packet4 = dict(question="Cutoff", references={"old": existing_ref})
+        with patch.object(discovery, "search", side_effect=fake_search) as m_search4, \
+                patch.object(evidence, "resolve", side_effect=fake_resolve), \
+                patch.object(mp_lit, "collect", side_effect=fake_collect):
+            mp_lit.fetch_requested(sess, packet4, new_texts)
+        self.assertEqual(m_search4.call_count, 1)

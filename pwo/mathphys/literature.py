@@ -470,7 +470,19 @@ def _oa_priority(lead):
     return 2
 
 
-def fetch_requested(session, packet, texts):
+def _merge_source_reviews(packet, reports):
+    if not reports:
+        return
+    reviews = dict(packet.get("source_reviews", {}))
+    for k, v in reports.items():
+        if len(json.dumps(dict(reviews, **{k: v}), ensure_ascii=False).encode()) <= 49000:
+            reviews[k] = v
+        else:
+            reviews[k] = dict(status=v["status"], condensed=True)
+    packet["source_reviews"] = reviews
+
+
+def fetch_requested(session, packet, texts, *, cache_path=None):
     """Resolve explicit referee-requested IDs, with bounded topical public-search fallback."""
     if session.mode in ("example", "fixture"):
         return [], []
@@ -480,6 +492,24 @@ def fetch_requested(session, packet, texts):
                                            limit=MAX_SEARCH_QUERIES))
     if not candidates and not queries:
         return [], []
+    dest = Path(cache_path) if cache_path is not None else (session.work / "fetched-citations.json")
+    if dest.is_file():
+        cached = read(dest)
+        if isinstance(cached, dict):
+            saved_req = cached.get("requested")
+            saved_in_q = cached.get("input_queries")
+            saved_q = ([q.get("query") for q in cached.get("queries", []) if isinstance(q, dict) and q.get("query")]
+                       if saved_in_q is None else saved_in_q)
+            if saved_req == candidates and (saved_q == queries or (not saved_q and len(cached.get("added") or {}) >= 2)):
+                added_map = cached.get("added") or {}
+                if added_map:
+                    refs = dict(packet.get("references", {}))
+                    refs.update(added_map)
+                    packet["references"] = refs
+                if cached.get("literature_search") is not None:
+                    packet["literature_search"] = cached["literature_search"]
+                _merge_source_reviews(packet, cached.get("reports"))
+                return list(added_map), list(cached.get("failed", []))
     from .. import discovery, evidence
     from ..discovery import identity
     refs = dict(packet.get("references", {}))
@@ -513,7 +543,7 @@ def fetch_requested(session, packet, texts):
         search_added = 0
         for q in queries:
             try:
-                res = discovery.search(q)
+                res = discovery.cached_search(getattr(session, "root", None), q)
             except (OSError, Stop, KeyError, TypeError, ValueError) as exc:
                 search_records.append(dict(query=q, error=str(exc)[:140] if isinstance(exc, Stop) else type(exc).__name__, added=[]))
                 continue
@@ -544,15 +574,9 @@ def fetch_requested(session, packet, texts):
                   or (bool(search_records) and session.cfg.get("public_literature") is not False))
     if added and allow_read:
         reports = collect(session, packet, list(texts), keys=list(added))
-        reviews = dict(packet.get("source_reviews", {}))
-        for k, v in reports.items():
-            if len(json.dumps(dict(reviews, **{k: v}), ensure_ascii=False).encode()) <= 49000:
-                reviews[k] = v
-            else:
-                reviews[k] = dict(status=v["status"], condensed=True)
-        packet["source_reviews"] = reviews
-    write(session.work/"fetched-citations.json",
-          dict(requested=candidates, queries=search_records, added=added, failed=failed,
+        _merge_source_reviews(packet, reports)
+    write(dest,
+          dict(requested=candidates, input_queries=queries, queries=search_records, added=added, failed=failed,
                reports=reports, literature_search=packet.get("literature_search")))
     if getattr(session, "tracker", None):
         session.tracker.event("citation-fetch", added=list(added), failed=[f["identifier"] for f in failed],

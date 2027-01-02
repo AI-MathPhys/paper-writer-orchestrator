@@ -310,11 +310,11 @@ def run(root, command="run", **opts):
                 evidence_review = audit(session,context,folder)
                 tasks = evidence_review["tasks"]
                 if tasks and session.mode not in ("example", "fixture"):
-                    fetched_file = session.work / "fetched-citations.json"
-                    prev_queries = list(read(fetched_file).get("queries", ())) if fetched_file.is_file() else []
-                    added_refs, _ = mathphys.literature.fetch_requested(session, context, tasks)
-                    cur_queries = list(read(fetched_file).get("queries", ())) if fetched_file.is_file() else []
-                    if added_refs or cur_queries != prev_queries:
+                    fetched_file = session.work / f"fetched-citations-r{idx}-pre.json"
+                    added_refs, _ = mathphys.literature.fetch_requested(
+                        session, context, tasks, cache_path=fetched_file)
+                    has_queries = bool(fetched_file.is_file() and read(fetched_file).get("queries"))
+                    if added_refs or has_queries:
                         evidence_review = audit(session, context, folder)
                         tasks = evidence_review["tasks"]
                 pre_revise = evidence_review["verdict"] == "REVISE"
@@ -330,7 +330,9 @@ def run(root, command="run", **opts):
                 break
             if not tasks:
                 if context.get("objections") and session.mode not in ("example", "fixture"):
-                    mathphys.literature.fetch_requested(session, context, context["objections"])
+                    mathphys.literature.fetch_requested(
+                        session, context, context["objections"],
+                        cache_path=session.work / f"fetched-citations-r{idx}-draft.json")
                 defer = bool(pre_revise and idx < rounds)
                 article, edits = writing.build(session,context,data,folder/"manuscript",defer_polish=defer)
                 tasks = edits
