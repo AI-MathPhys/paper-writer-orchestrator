@@ -129,6 +129,22 @@ class MathphysPlotsAndTransitions(unittest.TestCase):
             self.assertEqual(body[2]["paragraphs"][0], "Now apply [[step]] to reach $q(x)$.")
             self.assertTrue((folder / "transitions.json").is_file())
 
+    def test_plot_normalizes_latex_mathtext_aliases_and_rejects_bad_math(self):
+        aliased = copy.deepcopy(PLOT_SCENE)
+        aliased["panels"][0]["title"] = "(a) Gap $\\ge (4/3)m$ and $|k|\\le m$"
+        aliased["panels"][0]["annotations"][0]["text"] = "Bound $\\lvert\\Delta\\rvert\\ge 1, \\text{ok}$"
+        aliased["panels"][0]["vlines"][0]["label"] = "$x\\to 0$, $y\\ne 1$"
+        plots.validate(aliased)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "aliased.pdf"
+            plots.draw(aliased, out)
+            self.assertTrue(out.is_file() and out.read_bytes().startswith(b"%PDF-"))
+
+        broken = copy.deepcopy(PLOT_SCENE)
+        broken["panels"][0]["annotations"][0]["text"] = "$\\nonexistentmacro{x}$"
+        with self.assertRaisesRegex(Stop, "unsupported Matplotlib mathtext"):
+            plots.validate(broken)
+
 
 if __name__ == "__main__":
     unittest.main()

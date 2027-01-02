@@ -1,5 +1,6 @@
 """Deterministic, declarative Matplotlib vector figures for mathematical physics articles."""
 import math
+import re
 from pathlib import Path
 from string import ascii_lowercase
 
@@ -11,6 +12,74 @@ STYLES = ("-", "--", "-.", ":")
 MARKERS = ("o", "s", "^", "D", "v", "P")
 KINDS = ("line", "scatter", "bar", "heatmap", "phase")
 WIDTH_IN = 6.46  # 11pt article with 1.02in margins (~465 pt textwidth)
+
+_MATH_SPAN = re.compile(r"\$([^$]+)\$")
+_PANEL_TAG = re.compile(r"^\([a-zA-Z]\)\s+")
+_MATH_ALIASES = (
+    (re.compile(r"\\ge(?![A-Za-z])"), r"\\geq"),
+    (re.compile(r"\\le(?![A-Za-z])"), r"\\leq"),
+    (re.compile(r"\\ne(?![A-Za-z])"), r"\\neq"),
+    (re.compile(r"\\to(?![A-Za-z])"), r"\\rightarrow"),
+    (re.compile(r"\\gets(?![A-Za-z])"), r"\\leftarrow"),
+    (re.compile(r"\\implies(?![A-Za-z])"), r"\\Rightarrow"),
+    (re.compile(r"\\iff(?![A-Za-z])"), r"\\Leftrightarrow"),
+    (re.compile(r"\\land(?![A-Za-z])"), r"\\wedge"),
+    (re.compile(r"\\lor(?![A-Za-z])"), r"\\vee"),
+    (re.compile(r"\\dots(?![A-Za-z])"), r"\\ldots"),
+    (re.compile(r"\\setminus(?![A-Za-z])"), r"\\backslash"),
+    (re.compile(r"\\coloneqq(?![A-Za-z])"), ":="),
+    (re.compile(r"\\lvert(?![A-Za-z])"), "|"),
+    (re.compile(r"\\rvert(?![A-Za-z])"), "|"),
+    (re.compile(r"\\lVert(?![A-Za-z])"), r"\\Vert"),
+    (re.compile(r"\\rVert(?![A-Za-z])"), r"\\Vert"),
+    (re.compile(r"\\(?:text|operatorname|textrm|mbox)\{"), r"\\mathrm{"),
+    (re.compile(r"\\(?:big|Big|bigg|Bigg)[lrm]?(?![A-Za-z])"), ""),
+    (re.compile(r"\\[,;:!]"), " "),
+)
+
+
+def _normalize_mathtext(text):
+    """Translate standard LaTeX aliases unsupported by Matplotlib's mathtext parser."""
+    if not isinstance(text, str) or "$" not in text:
+        return text
+    def repl(match):
+        expr = match.group(1)
+        for pattern, target in _MATH_ALIASES:
+            expr = pattern.sub(target, expr)
+        return "$" + expr + "$"
+    return _MATH_SPAN.sub(repl, text)
+
+
+def _safe_label(text):
+    """Normalize LaTeX math aliases and guard against unparseable mathtext at draw time."""
+    out = _normalize_mathtext(text)
+    if not isinstance(out, str) or "$" not in out:
+        return out
+    try:
+        from matplotlib.mathtext import MathTextParser
+        MathTextParser("agg").parse(out, dpi=72)
+        return out
+    except Exception:
+        return out.replace("$", "")
+
+
+def _iter_labels(panel):
+    for key in ("title", "xlabel", "ylabel", "colorbar_label"):
+        if nonempty(panel.get(key)):
+            yield key, panel[key]
+    for item in panel.get("series", []) if isinstance(panel.get("series"), list) else ():
+        if isinstance(item, dict) and nonempty(item.get("label")):
+            yield "series.label", item["label"]
+    for phase in panel.get("phases", []) if isinstance(panel.get("phases"), list) else ():
+        if nonempty(phase):
+            yield "phases", phase
+    for line_key in ("vlines", "hlines"):
+        for line in panel.get(line_key, []) if isinstance(panel.get(line_key), list) else ():
+            if isinstance(line, dict) and nonempty(line.get("label")):
+                yield f"{line_key}.label", line["label"]
+    for note in panel.get("annotations", []) if isinstance(panel.get("annotations"), list) else ():
+        if isinstance(note, dict) and nonempty(note.get("text")):
+            yield "annotations.text", note["text"]
 
 
 def _finite(v):
@@ -94,6 +163,19 @@ def validate(scene):
             check(isinstance(note, dict) and _finite(note.get("x")) and _finite(note.get("y"))
                   and nonempty(note.get("text")) and len(note["text"]) <= 80,
                   f"Panel[{idx}] annotations require finite x, y and short text")
+        try:
+            from matplotlib.mathtext import MathTextParser
+            parser = MathTextParser("agg")
+        except Exception:
+            parser = None
+        if parser is not None:
+            for field, text in _iter_labels(panel):
+                norm = _normalize_mathtext(text)
+                if "$" in norm:
+                    try:
+                        parser.parse(norm, dpi=72)
+                    except Exception as exc:
+                        check(False, f"Panel[{idx}] {field} has unsupported Matplotlib mathtext {text!r}: {str(exc).splitlines()[-1]}")
     return scene
 
 
@@ -131,10 +213,11 @@ def draw(scene, output_path):
         axes = fig.subplots(1, ncols, squeeze=False)[0]
         for idx, (ax, panel) in enumerate(zip(axes, panels)):
             kind = panel["kind"]
-            prefix = f"({ascii_lowercase[idx]}) " if ncols > 1 else ""
-            ax.set_title(prefix + panel["title"], loc="left", fontweight="bold" if ncols > 1 else "normal", pad=6)
-            ax.set_xlabel(panel["xlabel"])
-            ax.set_ylabel(panel["ylabel"])
+            title_txt = _safe_label(panel["title"])
+            prefix = "" if (ncols <= 1 or _PANEL_TAG.match(title_txt)) else f"({ascii_lowercase[idx]}) "
+            ax.set_title(prefix + title_txt, loc="left", fontweight="bold" if ncols > 1 else "normal", pad=6)
+            ax.set_xlabel(_safe_label(panel["xlabel"]))
+            ax.set_ylabel(_safe_label(panel["ylabel"]))
             if panel.get("xscale"):
                 ax.set_xscale(panel["xscale"])
             if panel.get("yscale"):
@@ -148,12 +231,12 @@ def draw(scene, output_path):
                     cmap = mpl.colors.ListedColormap(PALETTE[:n_phases])
                     im = ax.pcolormesh(x, y, grid, shading="nearest", cmap=cmap, vmin=-0.5, vmax=n_phases - 0.5)
                     cbar = fig.colorbar(im, ax=ax, ticks=range(n_phases), pad=0.03)
-                    cbar.ax.set_yticklabels(panel["phases"])
+                    cbar.ax.set_yticklabels([_safe_label(p) for p in panel["phases"]])
                 else:
                     im = ax.pcolormesh(x, y, grid, shading="nearest", cmap="viridis")
                     cbar = fig.colorbar(im, ax=ax, pad=0.03)
                     if nonempty(panel.get("colorbar_label")):
-                        cbar.set_label(panel["colorbar_label"])
+                        cbar.set_label(_safe_label(panel["colorbar_label"]))
             else:
                 ax.grid(True, linestyle=":", linewidth=0.5, color="#CBD5E1", alpha=0.85, zorder=0)
                 ax.set_axisbelow(True)
@@ -163,21 +246,22 @@ def draw(scene, output_path):
                     style = item.get("style", STYLES[s_idx % len(STYLES)])
                     marker = MARKERS[s_idx % len(MARKERS)]
                     x, y = item["x"], item["y"]
+                    lbl = _safe_label(item["label"])
                     if kind == "bar":
                         n = len(series)
                         step = min((abs(b - a) for a, b in zip(x, x[1:]) if b != a), default=1.0)
                         bar_w = 0.78 * step / n
                         offs = [v + (s_idx - (n - 1) / 2) * bar_w for v in x]
-                        ax.bar(offs, y, width=bar_w, color=color, label=item["label"],
+                        ax.bar(offs, y, width=bar_w, color=color, label=lbl,
                                yerr=item.get("yerr"), capsize=2.5, edgecolor="white", linewidth=0.4, zorder=3)
                     elif kind == "scatter":
-                        ax.scatter(x, y, color=color, marker=marker, s=22, label=item["label"], zorder=3)
+                        ax.scatter(x, y, color=color, marker=marker, s=22, label=lbl, zorder=3)
                         if "yerr" in item:
                             ax.errorbar(x, y, yerr=item["yerr"], fmt="none", ecolor=color, elinewidth=0.9, capsize=2, zorder=2)
                     else:
                         markevery = max(1, len(x) // 10) if len(x) > 12 else 1
                         ax.plot(x, y, color=color, linestyle=style, marker=marker if len(x) <= 40 else None,
-                                markersize=3.5, markevery=markevery, label=item["label"], zorder=3)
+                                markersize=3.5, markevery=markevery, label=lbl, zorder=3)
                         if "yerr" in item:
                             ax.errorbar(x, y, yerr=item["yerr"], fmt="none", ecolor=color, elinewidth=0.9, capsize=2, zorder=2)
                         if "band" in item:
@@ -186,14 +270,14 @@ def draw(scene, output_path):
                     ax.legend(frameon=False, loc="best")
             for vline in panel.get("vlines", []):
                 ax.axvline(vline["value"], color="#475569", linestyle=vline.get("style", "--"),
-                           linewidth=1.0, label=vline.get("label"))
+                           linewidth=1.0, label=_safe_label(vline.get("label")) if vline.get("label") else None)
             for hline in panel.get("hlines", []):
                 ax.axhline(hline["value"], color="#475569", linestyle=hline.get("style", "--"),
-                           linewidth=1.0, label=hline.get("label"))
+                           linewidth=1.0, label=_safe_label(hline.get("label")) if hline.get("label") else None)
             if kind not in ("heatmap", "phase") and any(nonempty(l.get("label")) for l in panel.get("vlines", []) + panel.get("hlines", [])):
                 ax.legend(frameon=False, loc="best")
             for note in panel.get("annotations", []):
-                ax.annotate(note["text"], xy=(note["x"], note["y"]), xytext=(4, 4),
+                ax.annotate(_safe_label(note["text"]), xy=(note["x"], note["y"]), xytext=(4, 4),
                             textcoords="offset points", fontsize=8.0, color="#1E293B")
             if panel.get("xlim"):
                 ax.set_xlim(*panel["xlim"])
