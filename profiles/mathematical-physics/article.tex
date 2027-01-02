@@ -11,6 +11,9 @@
 \usepackage[nameinlink,capitalise]{cleveref}
 \setlength{\emergencystretch}{2em}
 \raggedbottom
+\makeatletter
+\long\def\@makecaption#1#2{\vskip\abovecaptionskip\small\textbf{#1:} #2\par\vskip\belowcaptionskip}
+\makeatother
 \numberwithin{equation}{section}
 \newtheorem{theorem}{Theorem}[section]
 \newaliascnt{proposition}{theorem}

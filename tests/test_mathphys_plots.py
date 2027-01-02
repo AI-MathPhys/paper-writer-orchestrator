@@ -145,6 +145,32 @@ class MathphysPlotsAndTransitions(unittest.TestCase):
         with self.assertRaisesRegex(Stop, "unsupported Matplotlib mathtext"):
             plots.validate(broken)
 
+    def test_long_figure_caption_avoids_tex_maxdimen_overflow(self):
+        if not (shutil.which("pdflatex") and shutil.which("pdftoppm")):
+            self.skipTest("pdflatex/pdftoppm required")
+        claims = research.graph(example.CLAIMS)
+        long_plot = copy.deepcopy(PLOT_SCENE)
+        long_plot["caption"] = "Detailed multi-panel analysis. " + ("Panel explanation text with bound $x \\ge 0$. " * 120)
+        article_data = dict(
+            title="Long caption test",
+            keywords=["captions"],
+            abstract="Verifies long figure captions compile without TeX maxdimen overflow.",
+            units=[
+                dict(kind="introduction", heading="Introduction", claims=[],
+                     paragraphs=["We examine conserved observables."]),
+                dict(kind="mathematics", heading="Intermediate step", claims=["step"],
+                     paragraphs=["First evaluate one step.", "{{step}}", "Next combine two steps."]),
+                dict(kind="mathematics", heading="Composition", claims=["pair"],
+                     paragraphs=["Combining the equalities gives the theorem.", "{{pair}}", "This closes the proof."]),
+            ],
+            figures=[dict(job=dict(section=2, claim="pair", purpose="Long caption"), scene=long_plot)],
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            paper_dir = Path(tmp) / "paper"
+            imgs = render.compile_paper(paper_dir, article_data, claims, {})
+            self.assertEqual(len(imgs), 1)
+            self.assertTrue((paper_dir / "main.pdf").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()
