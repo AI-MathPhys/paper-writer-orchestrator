@@ -28,6 +28,14 @@ Each numbered directory in `research/goals/` has a summary, call timings, a cand
 
 `BLOCKED` records a dependency. `STALLED` records repeated work or a correction that could not safely be made. `TEXT_REVIEWED` covers the current text only. Rendering, figure inspection, release checks, applicable formal verification and author approval still apply. No goal publishes a paper or runs shell commands from the manuscript.
 
+## Public studies before a manuscript exists
+
+With a live `auto` or `explore` goal, the initial ML research plan can request a first public pilot even when there are no registered observations. During ML exploration, one active branch can take a public request through analysis per round. A registered ID pins the source. Otherwise the source name guides catalogue discovery. The synthesis and reviewers see the pilot audit separately from registered measurements.
+
+In mathematical physics the computational branch can request the same test. Its result can challenge an assumption or illustrate a phenomenon. A proof is still required for a theorem. In Nature Portfolio the reconciler can select a public study for a feasible, high-value pilot or a core repair. These journal routes also support the existing numerical execution flags. A failed public study records a failure and cannot silently turn into simulated evidence.
+
+The initial ML plan stores its audit beside the plan under `public-study/`. ML exploration keeps records in `exploration/public-studies/`. Journal projects keep them in the round's `public-study/` folder. Planning and assessment alone do not initiate a study.
+
 ## Public research data
 
 On all three tracks the editor can request a public study under `auto` or `explore`, and when repairing an existing claim under `consolidate`. No additional download flag is needed. `finalize` and review-only invocations never enter the acquisition path. A model proposes a scientific test, catalogue terms and optional numeric IDs. The host searches the [public catalogue](branch-pool.md) and any project `datasets` entries. Setting `public_query` to false disables UCI discovery. Only registered sources remain available in that case.

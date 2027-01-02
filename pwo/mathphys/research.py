@@ -70,11 +70,19 @@ def explore(session, packet, folder, prior, feedback, execute, mature=False, mem
                 model = agents.IDEATOR
             elif lens == LENSES[7]:
                 model = agents.IMPLEMENTER
-        proposal = session.ask("branch", dict(base, lens=lens, scope_review=companions.context(memory)), model=model)
+        from .. import goal_data
+        task = dict(base, lens=lens, scope_review=companions.context(memory))
+        public = execute and lens == LENSES[7] and goal_data.available(
+            getattr(session,"cfg",{}), getattr(session,"mode",None))
+        if public:
+            task["public_catalogue"] = goal_data.inventory(session.cfg)
+        proposal = session.ask("branch", task, model=model)
         check(all(nonempty(proposal.get(k)) for k in ("direction", "statement", "work", "obstacle", "test", "impact")),
               "Incomplete exploratory branch")
         test = proposal.pop("numerical", None)
-        if test:
+        if public and proposal.get("public") is not None:
+            proposal.update(goal_data.journal(session, folder, proposal["test"], proposal["public"]))
+        elif test:
             target = folder / f"test-{LENSES.index(lens)}"
             write(target / "proposal.json", test)
             try:

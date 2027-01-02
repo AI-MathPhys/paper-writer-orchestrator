@@ -524,7 +524,7 @@ def main():
                     from . import nature, mathphys
                     if nature.selected(path) or mathphys.selected(path):
                         track = nature if nature.selected(path) else mathphys
-                        result = track.run(path, requested, **opts)
+                        result = track.run(path, requested, goal=requested, **opts)
                     else:
                         for name in ("no_lean", "until_final", "local_runners", "autonomous", "auto_research"):
                             check(not opts.pop(name, False), "Unsupported flag for a native ML goal")
@@ -542,11 +542,15 @@ def main():
                 return verdict not in ("STALLED","PAUSED")
             from . import nature
             if nature.selected(path):
+                if args.command == "run" and requested:
+                    opts["goal"] = requested
                 result = nature.run(path, args.command, **opts)
                 print(path.name, result["verdict"], result["target"], result["output"])
                 return True
             from . import mathphys
             if mathphys.selected(path):
+                if args.command == "run" and requested:
+                    opts["goal"] = requested
                 result = mathphys.run(path, args.command, **opts)
                 print(path.name, result["verdict"], result["output"])
                 return True

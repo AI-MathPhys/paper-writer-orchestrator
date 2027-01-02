@@ -638,6 +638,9 @@ def ask(role, source, context, provider, retry=False, *, images=()):
                   "or assume an indexed theorem. Supply a proof checked in this environment. Distinguish "
                   "independent product draws from general couplings. Never count unrelated lemmas as coverage.")
     skill += manuscript_tone(role) + prior_guidance(context)
+    if role in ("engineer", "experiment-plan") and "public_catalogue" in context:
+        from .goal_data import REQUEST
+        skill += REQUEST
     if isinstance(context, dict) and "scope_review" in context:
         from .companions import GUIDE
         skill += "\n" + GUIDE

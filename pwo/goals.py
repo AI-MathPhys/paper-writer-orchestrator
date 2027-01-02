@@ -194,13 +194,7 @@ def advance(ask, root, cfg, packet, parts, tex, stage, goal, folder, data, mode,
                and (plan["method"] != "public" or all(r["decision"].get(k)==plan.get(k) for k in ("terms","ids")))):
             return dict(row, stage=stage, outcome="STALLED", reason="Repeated test without new data"), text
         if plan["method"] == "public":
-            def process(table, metadata):
-                study = packet["study"]
-                tables = dict(study.get("tables", {}), public_sample=metadata)
-                enriched = dict(packet, study=dict(study, tables=tables))
-                return goal_studies.investigate(ask, enriched, plan, folder, dict(data, public_sample=table),
-                                                critic, packet["track"])
-            audit = goal_data.investigate(ask, critic, packet, plan, cfg, folder, process)
+            audit = goal_data.investigate(ask, critic, packet, plan, cfg, folder, data)
         else:
             audit = goal_studies.investigate(ask, packet, plan, folder, data, critic, packet["track"])
         row.update(audit=audit, study_hash=packet["study"].get("sha256"))

@@ -301,7 +301,10 @@ def screen(root, config, mode, providers, prior, rounds=3, retry=False, applicat
             applications.publish(folder, app, packet["results"])
             return dict(mode=mode, tag="applications", verdict="REVIEWED", applications=app)
         directions = _with_focus(path.parent, history)
-        research = branches.investigate(root, config, directions, packet, ask, key, mode != "fixture")
+        research = branches.investigate(root, config, directions, packet, ask, key, mode != "fixture",
+                                        mode=mode, retry=retry)
+        if "public_study" in research:
+            packet["public_study"] = research["public_study"]
         packet["focus"] = research["questions"]["focus"]
         packet["original"] = packet["question"]
         packet["question"] = packet["focus"]["working"]["question"]

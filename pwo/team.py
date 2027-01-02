@@ -215,7 +215,13 @@ def consult(role, snap, context, folder, retry=False, *, refs=None, proofs=None,
     gaps = list(dict.fromkeys(g for r in rows for g in r["gaps"]))
     if role == "literature":
         return dict(sources={key: [r["sources"][key] for r in rows] for key in refs}, gaps=gaps)
-    return dict(plan="\n\n".join(r["plan"] for r in rows), gaps=gaps)
+    plan = dict(plan="\n\n".join(r["plan"] for r in rows), gaps=gaps)
+    if "public_catalogue" in context:
+        for row in rows:
+            if isinstance(row.get("public"), dict) and nonempty(row["public"].get("criterion")):
+                plan["public"] = row["public"]
+                break
+    return plan
 
 
 def risk(snap, folder, retry=False, resume=False):

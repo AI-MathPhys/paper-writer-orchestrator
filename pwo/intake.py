@@ -204,18 +204,27 @@ def _report(root, row, mode, actions):
 
 
 def _plan(root, folder, row, packet, mode):
+    from . import goal_data
+    cfg = read(root / "project.json")
     role = "engineer" if row["stage"] == "IDEA" else "experiment-plan"
     task = dict(brief=row["question"], intake=row, measurements=packet["measurements"],
                 context={k: packet["artifacts"][k].get("excerpt", "") for k in row["sources"]})
     task.update({k:packet[k] for k in ("author_instructions","prior_work","notes_coverage") if k in packet})
+    if row["goal"] in ("auto","explore") and goal_data.available(cfg, mode):
+        task["public_catalogue"] = goal_data.inventory(cfg)
     if mode == "live":
         data = team.consult(role, folder, task, folder, False)
     else:
         data = agents.ask(role, folder, task, "astra")
     check(nonempty(data.get("plan")) and strings(data.get("gaps")), "Invalid starting research plan")
+    pilot = ""
+    if "public_catalogue" in task and data.get("public"):
+        study = goal_data.native(root, cfg, mode, folder/"public-study", row["question"], data["public"])
+        data["public_study"] = study
+        pilot = "\n## Exploratory public study\n\n" + study["status"] + " · " + study["finding"] + "\n"
     write(folder / "plan.json", data)
     write(folder / "plan.md", "# Initial research plan\n\n" + data["plan"] +
-          "\n\n## Missing evidence\n\n" + "\n".join("- " + g for g in data["gaps"]) + "\n")
+          "\n\n## Missing evidence\n\n" + "\n".join("- " + g for g in data["gaps"]) + "\n" + pilot)
     return [role]
 
 

@@ -1,5 +1,7 @@
 # Run public-data studies alongside the main experiment
 
+For a single public diagnostic, all three tracks can [request a dataset during research](manuscript-goals.md#public-studies-before-a-manuscript-exists). The host uses the same source checks, cache and shared 100 GB allowance. No separate pool or Python guest is needed for a small numeric table.
+
 Use a branch pool when one scientific question has several plausible applications and the data still need to be found. A pool can start while a primary Python experiment is running. It uses its own lock and directories. The primary study keeps its original inputs through scoring.
 
 ## Set up the pool

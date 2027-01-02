@@ -197,6 +197,9 @@ class Session:
                  else self.instructions(role, task))
         from ..policies import preferences
         rules += agents.manuscript_tone(role) + agents.prior_guidance(task) + preferences(self.cfg, role,shared=True)
+        if role in ("branch","reconcile") and "public_catalogue" in task:
+            from ..goal_data import REQUEST
+            rules += REQUEST
         if role in ("source-scout","audit","challenge","opportunity","direction","reconcile",
                     "outline","introduction","conclusion","write","review") or task.get("literature_focus") or (
                     role in ("branch","investigate") and "novelty" in str(task.get("lens",""))):

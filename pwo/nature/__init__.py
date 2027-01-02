@@ -144,8 +144,13 @@ def research(session, packet, folder, execute, memory=None, *, attempts=(), evid
     question = {k:packet.get(k) for k in ("target","objections","selection","metrics")}
     request = companions.task(PROFILE,question,directions,memory,["mechanism and rival explanation"])
     scope = companions.journal(session,folder,request)
-    plan = session.ask("reconcile",dict(packet,repair=repair,directions=companions.eligible(directions,scope),
-                       scope_review=companions.findings(scope)))
+    from .. import goal_data
+    task = dict(packet,repair=repair,directions=companions.eligible(directions,scope),
+                scope_review=companions.findings(scope))
+    public = execute and goal_data.available(getattr(session,"cfg",{}), getattr(session,"mode",None))
+    if public:
+        task["public_catalogue"] = goal_data.inventory(session.cfg)
+    plan = session.ask("reconcile",task)
     check(type(plan["computable"]) is bool and all(nonempty(plan[k]) for k in
           ("story","priority","deferred","protocol","needs_data")), "Incomplete experimental plan")
     purpose = plan.get("purpose", "HEADLINE")
@@ -164,8 +169,12 @@ def research(session, packet, folder, execute, memory=None, *, attempts=(), evid
     write(folder/"research.json",dict(directions=directions,plan=plan,investment=item))
     entry = dict(target=packet["target"],plan=plan,protocol_id=protocol,investment=item)
     if execute and supervision.actionable(item):
-        job = session.ask("experiment",dict(packet,plan=plan),model=agents.IMPLEMENTER)
-        entry["diagnostic"] = numerical(job,folder/"pilot")
+        if plan.get("public") is not None:
+            if public:
+                entry.update(goal_data.journal(session, folder, plan["protocol"], plan["public"]))
+        else:
+            job = session.ask("experiment",dict(packet,plan=plan),model=agents.IMPLEMENTER)
+            entry["diagnostic"] = numerical(job,folder/"pilot")
     return entry
 
 
@@ -360,7 +369,8 @@ def run(root, command="run", **opts):
                                    "ADVISORY_ONLY" if session.mode=="codex-only" else "READY_FOR_AUTHOR_REVIEW")
                         break
             context.update(objections=tasks)
-            entry = research(session,context,folder,opts.get("autonomous") or opts.get("experiments"),memory,
+            execute = opts.get("autonomous") or opts.get("experiments") or opts.get("goal") in ("auto","explore")
+            entry = research(session,context,folder,execute,memory,
                              attempts=history,evidence_id=evidence_id,repair=repair)
             item = entry["investment"]
             repair = repair or item["kind"] == "CORE_REPAIR"

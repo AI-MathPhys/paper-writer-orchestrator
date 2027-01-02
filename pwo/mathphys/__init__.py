@@ -206,8 +206,9 @@ def run(root, command="run", **opts):
                     context.update(focus=plan["active"], extension_used=bool(plan["completed"]),
                                    repair_only=repair)
                     write(rnd/"incoming-agenda.json", plan)
+                execute = opts.get("experiments") or opts.get("autonomous") or opts.get("goal") in ("auto","explore")
                 last, claims = research.explore(session, context, rnd, previous_research, feedback,
-                    opts.get("experiments") or opts.get("autonomous"), mature and idx == 1 and not opts.get("supervised"),
+                    execute, mature and idx == 1 and not opts.get("supervised"),
                     memory=memory)
                 if (rnd/"companions.json").exists():
                     memory = read(rnd/"companions.json")["state"]

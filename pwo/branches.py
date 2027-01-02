@@ -77,7 +77,27 @@ def _cached(folder, fingerprint, role, task, route, ask, validate):
     return result
 
 
-def investigate(root, config, history, packet, ask, key, live):
+def public_diagnostic(root, config, mode, active, downloads, folder, retry):
+    """Choose at most one active public test. Keep its audit separate from registered results."""
+    from . import goal_data
+    if not goal_data.available(config, mode):
+        return None
+    for name, branch in active.items():
+        data = branch["data"]
+        if data["kind"] != "PUBLIC" or branch["status"] == "EXHAUSTED":
+            continue
+        key = data["id"]
+        if key and downloads.get(key, {}).get("status") != "CACHED":
+            continue
+        if not key and config.get("public_query") is False:
+            continue
+        cfg = dict(config, public_query=False, datasets={key:config["datasets"][key]}) if key else config
+        request = dict(criterion=branch["falsifier"], terms=[] if key else [data["source"][:100]])
+        audit = goal_data.native(root, cfg, mode, folder, branch["test"], request, retry=retry)
+        return dict(branch=name, audit=audit, scope="Pilot only. Never a registered measurement.")
+
+
+def investigate(root, config, history, packet, ask, key, live, *, mode=None, retry=False):
     cfg = config.get("exploration", {})
     count = cfg.get("branches", 3)
     check(type(count) is int and count in (2, 3), "Use two or three research branches")
@@ -151,6 +171,11 @@ def investigate(root, config, history, packet, ask, key, live):
                 focus=focus, ranked_questions=batch["review"], proposals=ideas,
                 previous_story=history[-1].get("synthesis") if history else None,
                 data_status={k: v["status"] for k, v in downloads.items()})
+    if live:
+        pilot = public_diagnostic(root, config, mode, active, downloads,
+                                  folder.parent/"public-studies"/key/str(packet["round"]), retry)
+        if pilot:
+            task["public_study"] = pilot
     alternative = focus["challenger"]["question"] if focus["action"] == "REFRAME" else None
     fixed = shared["question"]
     if focus["action"] == "SEED" and focus["working"]["id"] == "original" and not cfg.get("question"):
@@ -166,7 +191,10 @@ def investigate(root, config, history, packet, ask, key, live):
     if task.get("infer_question"):
         focus = dict(focus, working=dict(id="original", question=story["question"]))
     batch["focus"] = questions.reconcile(focus, story)
-    return dict(branches=reports, synthesis=story, datasets=downloads, questions=batch,companions=scope)
+    result = dict(branches=reports, synthesis=story, datasets=downloads, questions=batch,companions=scope)
+    if "public_study" in task:
+        result["public_study"] = task["public_study"]
+    return result
 
 
 def guard(packet, decision):
@@ -221,6 +249,9 @@ def report(history):
                       "Evidence · " + ", ".join(f"{k} = {row['results'][k]['display']}" for k in b["anchors"]), ""]
         for name, rec in row["datasets"].items():
             lines += [f"- {name} · {rec['status']} · {rec.get('reason', rec.get('citation', ''))}"]
+        if "public_study" in row:
+            audit = row["public_study"]["audit"]
+            lines += ["", "Public pilot · " + audit["status"], "", audit["finding"]]
         if any(b["data"]["kind"] == "ACCESS" for b in row["branches"].values()):
             lines += ["", "For restricted archives, sign in locally or provide a manually downloaded "
                       "file. Keep keys and credentials out of chat and project files."]
