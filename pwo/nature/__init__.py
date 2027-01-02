@@ -24,7 +24,19 @@ class Session(engine.Session):
         roles = dict(zip(parts[1::2],parts[2::2]))
         focus = style.guidance(task["kind"]) if role in ("write","review") else ""
         if task.get("imported"):
-            focus += "\nReview the submitted prose. Ignore internal figure and measurement token conventions."
+            if role == "balance":
+                focus += ("\nAudit the imported manuscript's whole-article conformance to the Nature Portfolio "
+                          "4-section architecture (Abstract, unheaded Introduction, Results with 3–5 unnumbered "
+                          "subsections and 4–6 main figures, Discussion, Methods, plus numbered Supplementary "
+                          "Information sections A, B, ...) and the Atlas/Wenneker template (structure.tex). "
+                          "Explicitly triage formal proofs, extended derivations, and secondary figures from "
+                          "the main text into Supplementary Information, and flag when restructuring is required "
+                          "before in-place polishing.")
+            else:
+                focus += ("\nReview the submitted prose. Ignore internal figure and measurement token conventions. "
+                          "Flag non-canonical placement and identify formal proofs, extended derivations or "
+                          "secondary benchmarks that belong in Methods or Supplementary Information under the "
+                          "4-section Nature Portfolio layout.")
         return "\n".join([parts[0],selection.VENUES.get(task.get("target"),""),"Role " + role,roles[role],focus])
 
     def scripted(self, role, task):
@@ -78,6 +90,11 @@ def initialize(args):
     print("Initialized",root)
     if not args.live and args.goal in ("polish","finalize"):
         provenance.polish(root/"intake", pub, "local")
+        arch = style.audit_imported_workspace(root)
+        if arch["documents"]:
+            write(root/"intake/architecture-audit.json", arch)
+            if arch["needs_restructure"]:
+                print("Nature Portfolio structure warning:", arch["recommended_action"])
     if args.live:
         result = run(root,"intake",live=True,codex_only=args.codex_only,allow_agy=args.allow_agy,
                      share_notes=getattr(args,"share_notes",False),
@@ -258,10 +275,14 @@ def run(root, command="run", **opts):
                 verdict = "ASSESSED"
                 break
             if opts.get("review_only") or opts.get("goal") in ("polish","finalize"):
-                style.review_existing(session,context)
+                reviews, arch = style.review_existing(session,context)
                 provenance.polish(root/"intake", pub, session.mode, session.contributions)
                 write(folder/"section-reviews.json",read(root/"intake/section-reviews.json"))
-                verdict = "REVIEWED"
+                write(folder/"architecture-audit.json",arch)
+                balance = reviews.get("balance",{})
+                balance_edits = [f"balance – {e}" for e in balance.get("edits",[])] if balance.get("verdict") != "PASS" else []
+                tasks = list(dict.fromkeys([*arch.get("issues",[]), *balance_edits]))
+                verdict = "REVISE" if (arch.get("needs_restructure") or tasks) else "REVIEWED"
                 break
             tasks = decision["guards"] + ([] if decision["ready"] else decision["next_tests"])
             verdict = "EXPLORE"

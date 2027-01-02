@@ -117,6 +117,151 @@ Theory."""
         self.assertEqual([p[0] for p in parts],["abstract","introduction","result","discussion","methods","supplementary"])
         self.assertNotIn("Skip me",str(parts))
 
+    def test_imported_architecture_audit_flags_noncanonical_working_paper(self):
+        figs = "\n".join(rf"\begin{{figure}}\caption{{F{i}}}\end{{figure}}" for i in range(1, 8))
+        working_paper = (
+            r"\documentclass[10pt]{article}" "\n"
+            r"\begin{document}" "\n"
+            r"\section{Introduction}" "\n"
+            "Context for a working paper.\n"
+            r"\section{Mechanism and Proofs}" "\n"
+            r"\subsection{Sub-result \texorpdfstring{$d=3$}{d=3}}" "\n"
+            r"\begin{proof}Detailed derivation.\end{proof}" "\n"
+            + figs + "\n"
+            r"\section{Benchmark Study}" "\n"
+            "Experimental table.\n"
+            r"\end{document}" "\n"
+        )
+        parts = list(style.split_existing(working_paper))
+        kinds = [k for k, _, _ in parts]
+        self.assertIn("noncanonical", kinds)
+        self.assertEqual(kinds.count("introduction"), 1)
+        audit = style.audit_imported(working_paper, parts, style.lengths.nature_plan("npj Quantum Information"))
+        self.assertFalse(audit["conforms"])
+        self.assertTrue(audit["needs_restructure"])
+        self.assertFalse(audit["has_structure_tex"])
+        self.assertFalse(audit["has_atlas_abstract"])
+        self.assertEqual(audit["main_proofs"], 1)
+        self.assertEqual(audit["main_figures"], 7)
+        self.assertIn("Results", audit["missing_sections"])
+        self.assertIn("Methods", audit["missing_sections"])
+        self.assertIn("Discussion", audit["missing_sections"])
+        self.assertTrue(audit["template_issues"])
+        self.assertTrue(audit["structure_issues"])
+        self.assertTrue(audit["main_vs_si_issues"])
+
+    def test_imported_architecture_audit_accepts_atlas_four_section_manuscript(self):
+        atlas = (
+            r"\documentclass[11pt,a4paper]{article}" "\n"
+            r"\input{structure.tex}" "\n"
+            r"\begin{document}" "\n"
+            r"\begin{center}\begin{minipage}{15.2cm}\begin{center}{\large \textbf{\color{DrnBlue}Abstract}}\end{center}" "\n"
+            "A concise discovery abstract.\n"
+            r"\end{minipage}\end{center}" "\n"
+            "Unheaded opening problem and missing link.\n"
+            r"\section*{Results}" "\n"
+            r"\subsection*{Core mechanism}" "\n"
+            "Evidence and theorem statement.\n"
+            r"\begin{figure}\caption{Main result.}\end{figure}" "\n"
+            r"\section*{Discussion}" "\n"
+            "Implications and limitations.\n"
+            r"\section*{Methods}" "\n"
+            r"\subsection*{Experimental protocol}" "\n"
+            "Reproducible procedures.\n"
+            r"\section*{Conflicts of Interest}" "\n"
+            "None.\n"
+            r"\appendix" "\n"
+            r"\section{Formal proofs}" "\n"
+            r"\begin{proof}Full proof in Supplementary Information.\end{proof}" "\n"
+            r"\end{document}" "\n"
+        )
+        parts = list(style.split_existing(atlas))
+        self.assertEqual([k for k, _, _ in parts],
+                         ["abstract", "introduction", "result", "discussion", "methods", "supplementary"])
+        audit = style.audit_imported(atlas, parts, style.lengths.nature_plan("Nature"))
+        self.assertTrue(audit["conforms"])
+        self.assertFalse(audit["needs_restructure"])
+        self.assertEqual(audit["issues"], [])
+        self.assertEqual(audit["main_proofs"], 0)
+        self.assertEqual(audit["main_figures"], 1)
+
+    def test_imported_architecture_audit_detects_wrong_section_order(self):
+        misordered = (
+            r"\documentclass[10pt,a4paper]{article}" "\n"
+            r"\input{structure.tex}" "\n"
+            r"\begin{document}" "\n"
+            r"\noindent\lettrineabstract{Summary.}\end{minipage}" "\n"
+            "Opening.\n"
+            r"\section*{Methods}" "\n"
+            "Protocol before results.\n"
+            r"\section*{Results}" "\n"
+            "Finding.\n"
+            r"\section*{Discussion}" "\n"
+            "Interpretation.\n"
+            r"\end{document}" "\n"
+        )
+        parts = list(style.split_existing(misordered))
+        audit = style.audit_imported(misordered, parts, style.lengths.nature_plan("Nature Physics"))
+        self.assertFalse(audit["conforms"])
+        self.assertTrue(any("order violated" in issue for issue in audit["structure_issues"]))
+
+    def test_review_only_runs_architecture_gate_and_balance_on_imported_drafts(self):
+        good_tex = (
+            r"\documentclass[10pt,a4paper]{article}" "\n"
+            r"\input{structure.tex}" "\n"
+            r"\begin{document}" "\n"
+            r"\noindent\lettrineabstract{Claim.}\end{minipage}" "\n"
+            "Opening.\n"
+            r"\section*{Results}" "\n"
+            r"\subsection*{Finding}" "\n"
+            "Evidence.\n"
+            r"\section*{Discussion}" "\n"
+            "Limits.\n"
+            r"\section*{Methods}" "\n"
+            "Protocol.\n"
+            r"\appendix" "\n"
+            r"\section{Proofs}" "\n"
+            r"\begin{proof}Proof.\end{proof}" "\n"
+            r"\end{document}" "\n"
+        )
+        bad_tex = (
+            r"\documentclass[10pt]{article}" "\n"
+            r"\begin{document}" "\n"
+            r"\section{Introduction}" "\n"
+            "Opening.\n"
+            r"\section{Theory}" "\n"
+            r"\begin{proof}Main-body proof.\end{proof}" "\n"
+            r"\end{document}" "\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            for name, content, expected_verdict in (("good", good_tex, "REVIEWED"), ("bad", bad_tex, "REVISE")):
+                src = base / f"{name}.tex"
+                src.write_text(content, encoding="utf8")
+                ws = base / f"ws_{name}"
+                with patch("sys.argv", ["pwo", "init", str(ws), "--profile", "nature", "--source", str(src), "--goal", "finalize"]):
+                    self.assertEqual(cli.main(), 0)
+                self.assertTrue((ws / "intake/architecture-audit.json").is_file())
+                cfg = read(ws / "project.json")
+                cfg["example"] = True
+                write(ws / "project.json", cfg)
+                roles_seen = []
+                def scripted(session, role, task, _seen=roles_seen):
+                    _seen.append(role)
+                    ans = example.answer(role, task)
+                    return dict(ans, anchors=[]) if role == "selection" else ans
+                with patch.object(nature.Session, "scripted", scripted):
+                    result = nature.run(ws, "run", review_only=True)
+                self.assertEqual(result["verdict"], expected_verdict)
+                self.assertIn("balance", roles_seen)
+                out = Path(result["output"])
+                self.assertTrue((out / "architecture-audit.json").is_file())
+                self.assertIn("balance", read(out / "section-reviews.json"))
+                if expected_verdict == "REVISE":
+                    self.assertTrue(result["tasks"])
+                else:
+                    self.assertEqual(result["tasks"], [])
+
     def test_callouts_and_abstract(self):
         packet = dict(metrics={},references={})
         focus = dict(figures=[1,2])
