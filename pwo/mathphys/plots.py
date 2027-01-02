@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 from string import ascii_lowercase
 
+from .. import tone
 from ..common import check, nonempty, strings
 from ..tiles import LOCK
 
@@ -95,6 +96,8 @@ def validate(scene):
     check(isinstance(scene, dict) and scene.get("kind") == "plot", "Expected a plot figure with kind='plot'")
     check(nonempty(scene.get("lead")) and nonempty(scene.get("caption")),
           "Plot figure requires nonempty lead and caption")
+    check(not tone.has_em_dash(scene["lead"]) and not tone.has_em_dash(scene["caption"]),
+          "Do not use em dashes (— or ---) in figure lead or caption")
     panels = scene.get("panels")
     check(isinstance(panels, list) and 1 <= len(panels) <= 3,
           f"Plot figure requires 1 to 3 panels (got {len(panels) if isinstance(panels, list) else None})")
@@ -104,6 +107,8 @@ def validate(scene):
         check(kind in KINDS, f"Invalid panel[{idx}] kind={kind!r}; allowed {KINDS}")
         check(all(nonempty(panel.get(k)) for k in ("title", "xlabel", "ylabel")),
               f"Panel[{idx}] requires nonempty title, xlabel, and ylabel")
+        for field, text in _iter_labels(panel):
+            check(not tone.has_em_dash(text), f"Do not use em dashes in panel[{idx}] {field}")
         for axis in ("xscale", "yscale"):
             if axis in panel:
                 check(panel[axis] in ("linear", "log"), f"Panel[{idx}] {axis} must be linear or log")

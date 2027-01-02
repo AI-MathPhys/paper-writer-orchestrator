@@ -474,9 +474,13 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 from . import manuscript_review
                 manuscript_review.gate(root, snapshot, retrospect, "machine-learning", mode, scope,
                                        references=refs, literature_search=search)
-                count = len(draft["abstract"].split())
-                if not 130 <= count <= 170:
-                    warnings.append(f"Abstract has {count} words. Aim for 150.")
+                from . import hygiene
+                count = lengths.abstract_words(draft["abstract"])
+                abs_check = hygiene.check_abstract_length(draft["abstract"])
+                if abs_check["blocker"]:
+                    warnings.append(abs_check["blocker"])
+                elif abs_check["advisory"]:
+                    warnings.append(abs_check["advisory"])
                 hashes = manifest(snapshot)
                 write(folder / "gates.json", {"status": "pass", "warnings": warnings,
                                               "abstract_words": count, "sha256": hashes})

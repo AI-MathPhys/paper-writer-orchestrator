@@ -270,7 +270,66 @@ Theory."""
                 writing.check_passage("result-1",dict(paragraphs=[text]),focus,packet)
         with self.assertRaises(Stop):
             writing.check_passage("abstract",dict(paragraphs=["One","Two"]),{},packet)
+        over_abs = "Result " + " ".join(["term"] * 194) + " " + " ".join(["$x=y$"] * 6) + "."
+        with self.assertRaisesRegex(Stop, r"201 words"):
+            writing.check_passage("abstract", dict(paragraphs=[over_abs]), {}, packet)
+        ok_abs = "Result " + " ".join(["term"] * 194) + " " + " ".join(["$x=y$"] * 5) + "."
+        writing.check_passage("abstract", dict(paragraphs=[ok_abs]), {}, packet)
+        with self.assertRaisesRegex(Stop, "em dash"):
+            writing.check_passage("abstract", dict(paragraphs=["A claim — with em dash."]), {}, packet)
         self.assertIn(r"\ref{fig:2}",writing.prose("Test [fig:2].",packet,[]))
+
+    def test_nature_abstract_digest_and_polish_drops_body(self):
+        from copy import deepcopy
+        body = {
+            "introduction": ["Intro p1.", "Intro p2."],
+            "result-1": ["Res1 open.", "Res1 mid.", "Res1 close."],
+            "discussion": ["Disc p1.", "Disc p2."],
+        }
+        digest = writing._abstract_body_digest(body)
+        self.assertEqual(digest["introduction"], body["introduction"])
+        self.assertEqual(digest["discussion"], body["discussion"])
+        self.assertEqual(digest["result-1"], {"opening": "Res1 open.", "closing": "Res1 close."})
+        # Also verify passage() strips heavy research blobs, uses digest on attempt 0, and drops body on attempt 1.
+        abstract_tasks = []
+        original = example.answer
+        def respond(role, task):
+            if role == "write" and task.get("kind") == "abstract":
+                abstract_tasks.append(deepcopy(task))
+                return dict(paragraphs=["A concise discovery abstract." if len(abstract_tasks) == 1
+                                        else "A sharpened discovery abstract."])
+            if role == "review" and task.get("kind") == "abstract" and len(abstract_tasks) == 1:
+                return dict(verdict="REVISE", assessment="Tighten opening.",
+                            improvement="Sharpen claim.", edits=["Sharpen opening."])
+            return original(role, task)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data = example.panels()
+            packet = dict(
+                target="Nature Computational Science",
+                metrics={}, references={}, objections=[],
+                panels={k: {f: v for f, v in d.items() if f in ("source", "description", "kind")}
+                        for k, d in data.items()},
+                documents={"big": "x" * 500},
+                source_reviews={"r": {"status": "read"}},
+                prior_draft_for_revision={"abstract": "Earlier abstract."},
+            )
+            sess = nature.Session(root, dict(venue="Nature", example=True), root / "work")
+            with patch.object(sess, "scripted", side_effect=respond), \
+                    patch.object(writing, "render", return_value=[]):
+                writing.build(sess, packet, data, root / "out")
+        self.assertEqual(len(abstract_tasks), 2)
+        t0, t1 = abstract_tasks
+        self.assertNotIn("documents", t0)
+        self.assertNotIn("source_reviews", t0)
+        self.assertNotIn("prior_draft_for_revision", t0)
+        self.assertEqual(t0.get("prior_abstract"), "Earlier abstract.")
+        self.assertIsInstance(t0["body"]["introduction"], list)
+        self.assertIsInstance(t0["body"]["discussion"], list)
+        self.assertEqual(set(t0["body"]["result-1"]), {"opening", "closing"})
+        self.assertNotIn("body", t1)
+        self.assertIn("previous", t1)
+        self.assertIn("repair", t1)
 
     def test_plain_pdf_opening_and_results(self):
         draft = ("Abstract\n   A\n    n example.\n\nOpening problem.\nResults\n"

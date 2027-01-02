@@ -3,7 +3,7 @@ import math
 import re
 from threading import Lock
 
-from . import embedded
+from . import embedded, tone
 from .common import check, nonempty, strings
 
 WIDTH, GAP = 396, 6
@@ -22,9 +22,11 @@ def validate(scene, job, metrics):
     used = set()
     for p in panels:
         check(nonempty(p["title"]), "Missing panel title")
+        check(not tone.has_em_dash(p["title"]), "Do not use em dashes in figure panel titles")
         if opening:
             for side in ("left", "right"):
                 check(strings(p[side]) and 1 <= len(p[side]) <= 2, "Use one or two nodes per side")
+                check(not any(tone.has_em_dash(s) for s in p[side]), "Do not use em dashes in figure labels")
             links = p["links"]
             check(isinstance(links, list) and all(isinstance(e, list) and len(e) == 2 and
                   all(type(i) is int for i in e) for e in links) and
@@ -34,16 +36,19 @@ def validate(scene, job, metrics):
             check(nonempty(p["note"]) and not any(c.isdigit() for c in
                   "".join([p["title"], p["note"], *p["left"], *p["right"]])),
                   "Keep the graphical abstract conceptual and free of numbers")
+            check(not tone.has_em_dash(p["note"]), "Do not use em dashes in graphical abstract notes")
             continue
         kind, rows = p["kind"], p["rows"]
         check(kind in ("interval", "bar", "dot") and nonempty(p["unit"]) and
               isinstance(rows, list) and 1 <= len(rows) <= 5, "Invalid chart")
+        check(not tone.has_em_dash(p["unit"]), "Do not use em dashes in axis units")
         check(len({row["label"] for row in rows}) == len(rows), "Duplicate series label")
         for row in rows:
             fields = ["low", "value", "high"] if kind == "interval" else ["value"]
             check(nonempty(row["label"]) and set(row) - {"marker", "total"} == {"label", *fields}
                   and ("marker" not in row or (row["marker"] in MARKERS and kind != "bar")),
                   "Invalid series. Use label, value, optional marker, total and interval bounds only")
+            check(not tone.has_em_dash(row["label"]), "Do not use em dashes in series labels")
             keys = [row[k] for k in fields]
             check(set(keys) <= set(job["keys"]) <= set(metrics), "Unbound data in figure")
             used.update(keys)
@@ -57,6 +62,8 @@ def validate(scene, job, metrics):
                       and numbers[0] <= total, "Invalid count or denominator")
                 used.add(row["total"])
     used.update(re.findall(r"\{\{([^}]+)\}\}", job["caption"] + job.get("callout", "")))
+    check(not tone.has_em_dash(job["caption"]) and not tone.has_em_dash(job.get("callout", "")),
+          "Do not use em dashes in figure captions or callouts")
     check(used == set(job["keys"]), "Use all assigned measurement keys")
 
 

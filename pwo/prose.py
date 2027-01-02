@@ -38,6 +38,7 @@ def restore(original, proposed):
     check(not re.search(r"[\\{}$%#&_^@\x00-\x08\x0b-\x1f]",plain),
           "Use plain prose and the supplied placeholders only")
     check(not list(tone.questions(plain)), "Remove rhetorical questions")
+    check(not tone.has_em_dash(plain), "Remove em dashes")
     restored = MARKER.sub(lambda m:tokens[int(m[1])-1],proposed)
     check(protect(restored)[1] == tokens, "Protected spans changed at a prose boundary")
     from .revision_science import assert_preserved
@@ -54,7 +55,7 @@ can follow, with particular attention to successive disconnected short sentences
 and neighboring prose before editing. Keep the technical meaning, order of inferences, numbers,
 citations, attribution and qualifications. Do not invent results, causal links or claims of priority.
 Do not merely join sentences with 'and' or 'therefore'. Make the reason for each step clear through
-the structure of the prose. Vary sentence length. Keep it economical. No semicolons. You may split
+the structure of the prose. Vary sentence length. Keep it economical. No semicolons. No em dashes (— or ---). You may split
 a crowded paragraph with a blank line. Return an object keyed by the supplied IDs, values are
 replacement STRINGS for the MASKED passages, with each @number@ token exactly once in its original
 order. They stand for the original math, commands and citations. No new LaTeX. Leave a passage

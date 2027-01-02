@@ -3,7 +3,7 @@ import math
 import re
 import subprocess
 
-from .. import displays, lengths, paper, provenance
+from .. import displays, lengths, paper, provenance, tone
 from ..common import check, clean_env, nonempty, write
 from .engine import GUIDES
 from .research import RIGOROUS
@@ -146,9 +146,12 @@ def diagram(scene, index, prose, item=None):
         drawing = ("{} .. controls {} and {} .. {}".format(*pts) if kind == "curve" else " -- ".join(pts))
         style = dict(region="fill=blue!9", dashed="dashed", curve="thick", line="thick")[kind]
         out.append(r"\draw[blue!45!black," + style + "] " + drawing + (" -- cycle" if kind == "region" else "") + ";")
+    check(not tone.has_em_dash(scene.get("caption", "")) and not tone.has_em_dash(scene.get("lead", "")),
+          "Do not use em dashes (— or ---) in figure lead or caption")
     for i, node in enumerate(nodes):
         x, y = node["x"], node["y"]
         label = node["label"]
+        check(not tone.has_em_dash(label), f"Do not use em dashes in diagram node[{i}] label")
         visible_len = _label_length(label) if isinstance(label, str) else 999
         check(all(type(z) in (float, int) and math.isfinite(z) for z in (x,y))
               and 0 <= x <= 10 and 0 <= y <= 5 and isinstance(label, str)

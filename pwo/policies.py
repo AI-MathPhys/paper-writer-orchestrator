@@ -9,7 +9,7 @@ from .common import check, schema, write
 ROOT = Path(__file__).resolve().parents[1]
 TRACKS = ("machine-learning", "mathematical-physics", "nature-portfolio")
 TONE = set("""outline writer polish section layout-writer layout alignment figure-director figure-maker
-figure-reviewer abstract introduction mathematics conclusion appendix core-repair write review balance
+figure-reviewer abstract introduction mathematics conclusion appendix core-repair transitions write review balance
 director figure figure-review display-director display-maker display-reviewer""".split())
 RULES = {
     "TONE": TONE,

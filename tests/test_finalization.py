@@ -127,6 +127,13 @@ class Handoff(unittest.TestCase):
         for key in ("anonymous","abstract_max_words","main_pages"):
             self.assertEqual(checks[key]["status"],"FAIL")
         self.assertEqual(venue.count_abstract(r"\lettrineabstract{The test.}\end{minipage}"),2)
+        self.assertEqual(venue.count_abstract(r"\begin{abstract}We prove $\mathcal{L}_s = 0$.\end{abstract}"), 3)
+        long_abs = " ".join(["word"] * 180) + "."
+        write(self.source, TEX.replace("An illustration for the reader.", long_abs))
+        rec = qa.finalize(self.source, self.folder / "long-abs")
+        self.assertEqual(rec["checks"]["hygiene"]["status"], "FAIL")
+        self.assertIn("[P1]", rec["checks"]["hygiene"]["reason"])
+        write(self.source, TEX)
         for rules in ({"abstract_max_words":20},dict(RULES,main_pages=[7,6]),dict(RULES,typo=12)):
             with self.assertRaises(Stop):
                 venue.evaluate(rules,TEX,{})

@@ -37,6 +37,28 @@ class Sections(unittest.TestCase):
                 change(draft)
                 editorial.validate(draft)
 
+    def test_ml_abstract_hard_cap_and_p1_tightening_scope_edit(self):
+        draft = demo.reply("writer")
+        draft["abstract"] = " ".join(["word"] * 195) + " " + " ".join(["$x=y$"] * 6) + "."
+        with self.assertRaisesRegex(Stop, r"201 words"):
+            editorial.validate(draft)
+        # Historical archived snapshots remain readable.
+        editorial.validate(draft, historical=True)
+        # 176–200 words passes validate() but triggers a P1 tightening scope_edit.
+        draft["abstract"] = " ".join(["word"] * 174) + " " + " ".join(["$x=y$"] * 6) + "."
+        editorial.validate(draft)
+        items = editorial.targets(self.snap, draft)
+        self.assertEqual(items["abstract"]["task"]["content"]["words"], 180)
+        edits = editorial.scope_edits(dict(draft=draft, displays=[]))
+        self.assertIn("abstract", edits)
+        self.assertIn("[P1]", edits["abstract"][0]["problem"])
+        self.assertIn("180 words", edits["abstract"][0]["problem"])
+        # Em dashes rejected in ML drafts too.
+        bad_dash = demo.reply("writer")
+        bad_dash["abstract"] = "A method — with an em dash — fails validation."
+        with self.assertRaisesRegex(Stop, "em dash"):
+            editorial.validate(bad_dash)
+
     def test_target_order_and_isolation(self):
         children = self.draft["sections"][2]["subsections"]
         children.append({"heading": "A second result", "paragraphs": ["UNRELATED"]})

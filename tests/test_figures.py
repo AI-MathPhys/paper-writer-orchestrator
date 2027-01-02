@@ -106,7 +106,8 @@ class FigureWorkflow(unittest.TestCase):
         calls = []
         def ask(role, folder, context, model, retry=False, *, images=()):
             key = context.get("job", {}).get("id")
-            calls.append((role, model, key))
+            call = (role, model, key)
+            calls.append(call)
             if role == "figure-director":
                 self.assertIn("draft", context)
             else:
@@ -118,7 +119,7 @@ class FigureWorkflow(unittest.TestCase):
                 self.assertTrue(images[0].is_file())
                 self.assertNotIn("prior_scene", context)
                 self.assertNotIn("feedback", context)
-                if key == "figure-1" and calls.count(calls[-1]) == 1:
+                if key == "figure-1" and calls.count(call) == 1:
                     return dict(target=key, verdict="REVISE", takeaway="Shorten",
                                 edits=[dict(location="a", problem="Dense", action="Shorten")])
             return figures.scripted(role, context)

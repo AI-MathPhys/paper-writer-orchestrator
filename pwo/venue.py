@@ -17,14 +17,22 @@ def overall(checks):
     return next((s for s in (FAIL, UNKNOWN) if any(v["status"]==s for v in checks.values())), PASS)
 
 
-def count_abstract(tex):
+def extract_abstract(tex):
     match = re.search(r"\\begin\{abstract\}(.*?)\\end\{abstract\}|"
                       r"\\lettrineabstract\{(.*?)\}\s*\\end\{minipage\}", tex, re.S)
     if not match:
         return None
-    prose = match[1] or match[2] or ""
-    prose = re.sub(r"\\(?:textit|textbf|emph|mathrm|text)\{([^{}]*)\}",r"\1",prose)
-    return lengths.words(re.sub(r"\\[A-Za-z]+"," ",prose))
+    return (match[1] or match[2] or "").strip()
+
+
+def count_abstract(tex):
+    prose = extract_abstract(tex)
+    if prose is None:
+        return None
+    prose = re.sub(r"\\(?:textit|textbf|emph|mathrm|text)\{([^{}]*)\}", r"\1", prose)
+    prose = re.sub(r"\$\$[^$]+\$\$|\$[^$\n]+\$|\\[A-Za-z]+",
+                   lambda m: m.group(0) if m.group(0).startswith("$") else " ", prose)
+    return lengths.abstract_words(prose)
 
 
 def evaluate(rules, tex, build):

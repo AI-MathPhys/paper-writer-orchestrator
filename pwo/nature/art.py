@@ -2,6 +2,7 @@
 import csv
 import math
 from string import ascii_lowercase
+from .. import tone
 from ..common import Stop, check, nonempty, slug, strings, write, digest
 from ..tiles import LOCK
 from ..mathphys.writing import reviewed
@@ -114,12 +115,15 @@ def layout(plan, data):
 def scene_check(job, scene, data):
     keys = [k for row in job["rows"] for k in row]
     check(nonempty(scene["title"]) and scene["panels"].keys()==set(keys), "Wrong panels or missing caption title")
+    check(not tone.has_em_dash(scene["title"]), "Do not use em dashes in figure titles")
     for key in keys:
         p = scene["panels"][key]
         d = data[key]
         kinds = (d["kind"],) if d.get("kind") else (("heatmap",) if "grid" in d else ("line","scatter","bar"))
         check(nonempty(p["title"]) and nonempty(p["legend"]) and p["kind"] in kinds,
               "Chart incompatible with source data")
+        check(not tone.has_em_dash(p["title"]) and not tone.has_em_dash(p["legend"]),
+              "Do not use em dashes in figure panel titles or captions")
         if "bounds" in data[key]:
             check(p["kind"]=="line","Use a line with a band for intervals")
 

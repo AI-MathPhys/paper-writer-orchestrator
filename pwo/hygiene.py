@@ -83,6 +83,21 @@ def scan_tics(tex):
     return dict(need_not_count=need_not_count, need_not_per_1k=round(density, 2), advisories=advisories)
 
 
+def scan_em_dashes(tex, *, abstract=None):
+    """Detect forbidden em dashes (—, ---, or \\textemdash) in manuscript prose or abstract."""
+    hits = []
+    prose = _prose_body(tex)
+    for line_no, snippet in tone.em_dashes(prose):
+        hits.append(dict(location=f"body line {line_no}", snippet=snippet,
+                         message=f"[P1] Remove em dash in manuscript prose: {snippet!r}. Use commas, parentheses, colons, or separate sentences."))
+    if abstract:
+        for _, snippet in tone.em_dashes(abstract):
+            msg = f"[P1] Remove em dash in abstract: {snippet!r}. Use commas, parentheses, colons, or separate sentences."
+            if not any(h["snippet"] == snippet for h in hits):
+                hits.append(dict(location="abstract", snippet=snippet, message=msg))
+    return hits
+
+
 def check_abstract_length(abstract, *, band=tuple(lengths.MATH["abstract"]),
                           tighten_above=lengths.ABSTRACT_TIGHTEN, max_words=lengths.ABSTRACT_MAX):
     """Check abstract conciseness: target 110–165, P1 tightening blocker for 176–200, P0 above 200."""
@@ -204,7 +219,8 @@ def audit(tex, *, abstract=None, plan=None, claims=None, figure_pdfs=()):
     """Run all deterministic hygiene, self-containment and figure typography checks."""
     artifacts = scan_artifacts(tex)
     tics = scan_tics(tex)
-    blockers = [item["message"] for item in artifacts]
+    em_dash_hits = scan_em_dashes(tex, abstract=abstract)
+    blockers = [item["message"] for item in artifacts] + [item["message"] for item in em_dash_hits]
     advisories = list(tics["advisories"])
     if plan and claims:
         blockers.extend(check_appendix_definitions(plan, claims))
@@ -231,6 +247,7 @@ def audit(tex, *, abstract=None, plan=None, claims=None, figure_pdfs=()):
         metrics=dict(
             need_not_count=tics["need_not_count"],
             need_not_per_1k=tics["need_not_per_1k"],
+            em_dash_count=len(em_dash_hits),
             abstract=abstract_info,
         ),
         figure_fonts=font_checks,

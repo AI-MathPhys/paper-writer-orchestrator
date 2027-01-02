@@ -3,13 +3,14 @@ import re
 
 from .policy import MIN_PAGES, MAX_PAGES
 
+ABSTRACT_BAND = [110, 165]
 ABSTRACT_TIGHTEN = 175
 ABSTRACT_MAX = 200
 ADVICE = ("Use these as planning ranges. Assess flow, missing reasoning and repetition. "
           "Never require revision for length alone (except abstracts exceeding 175 words, which require tightening), "
           "pad, shrink type or cut a decisive argument.")
 ML = {
-    "abstract": [130, 170], "introduction": [550, 800], "methods": [1050, 1550],
+    "abstract": list(ABSTRACT_BAND), "introduction": [550, 800], "methods": [1050, 1550],
     "experiments": [950, 1450], "discussion": [80, 160], "outlook": [100, 160],
 }
 ML_GUIDE = (
@@ -23,7 +24,7 @@ ML_GUIDE = (
 )
 ML_KEYS = ("introduction", "methods", "experiments", "discussion")
 MATH = {
-    "abstract": [110, 165], "introduction": [850, 1500], "conclusion": [350, 750],
+    "abstract": list(ABSTRACT_BAND), "introduction": [850, 1500], "conclusion": [350, 750],
 }
 MATH_GUIDE = (
     "Aim for 18–32 main pages including figures and proofs, through the interpretation. A short "
@@ -89,7 +90,7 @@ def ml_counts(draft):
         return words(prose) + sum(total(s) for s in block.get("subsections", []))
 
     counts = {key: total(block) for key, block in zip(ML_KEYS, draft["sections"])}
-    counts.update(abstract=words(draft["abstract"]), outlook=words(draft["sections"][3]["outlook"]))
+    counts.update(abstract=abstract_words(draft["abstract"]), outlook=words(draft["sections"][3]["outlook"]))
     counts.update({f"finding-{i}": total(s)
                    for i, s in enumerate(draft["sections"][2]["subsections"], 1)})
     return counts
@@ -169,8 +170,7 @@ def nature_plan(target, figures=None):
     summary = 200 if flagship else 0
     reference = (2500 if figures == 4 else 4300) if flagship else NATURE_TARGETS.get(target, 3500)
     body = reference - summary
-    abstract = [150, 200] if flagship or target in (
-        "Nature Physics", "Nature Photonics", "Nature Astronomy", "Nature Geoscience") else [130, 150]
+    abstract = list(ABSTRACT_BAND)
     def fraction(low, high):
         return [round(body * low / 100), round(body * high / 100)]
     return dict(journal=target, reference_words=reference, summary_in_reference=flagship,
@@ -200,7 +200,8 @@ def nature_unit(plan, key, outline):
 
 
 def nature_report(plan, outline, sections, leads):
-    counts = {k: words([*paras, *leads[k]]) for k, paras in sections.items()}
+    counts = {k: abstract_words(paras) if k == "abstract" else words([*paras, *leads[k]])
+              for k, paras in sections.items()}
     totals = {k: counts[k] for k in ("abstract", "introduction", "discussion")}
     for group, prefix in (("results", "result-"), ("methods", "methods-"), ("supplements", "supplementary-")):
         totals[group] = sum(v for k, v in counts.items() if k.startswith(prefix))

@@ -4,7 +4,7 @@
 
 Read the first two sentences on their own. State the unresolved issue and how it follows from the opening topic. If they give two background facts, request a linked opening that makes the gap explicit. Check whether the middle explains the underlying principle or tradeoff at a level that travels beyond the example. Replace incidental details while preserving scope. Check that the final sentence uses the finding to guide a specific future decision or change in understanding.
 
-Aim for about 150 words. Read the opening without the title. Confirm that the topic leads naturally to a specific gap, that the advance answers it and that the ending explains a concrete consequence. Identify what becomes possible across the demonstrated applications and which conditions limit that claim. Remove individual numerical results, citations, technical shorthand, benchmark lists and promotional language. Check how each sentence prepares the next.
+Aim for ~150 words (target 110–165); drafts above 175 words require tightening, and drafts above 200 words are rejected. When adding a referee qualification, compress or cut elsewhere rather than appending. Read the opening without the title. Confirm that the topic leads naturally to a specific gap, that the advance answers it and that the ending explains a concrete consequence. Identify what becomes possible across the demonstrated applications and which conditions limit that claim. Remove individual numerical results, citations, technical shorthand, benchmark lists and promotional language. Check how each sentence prepares the next.
 
 ## Introduction
 

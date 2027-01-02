@@ -130,3 +130,40 @@ It remains unknown whether the bound is sharp. % What is next?
         self.assertEqual(tone.revisions(self.root, tex), [])
         self.assertEqual(list(tone.questions("Answer unknown (?) and label ?.")), [])
         self.assertEqual(list(tone.questions(r"\noindent Why?")), [(1, "Why?")])
+
+    def test_em_dashes_forbidden_everywhere_but_en_dashes_allowed(self):
+        from pwo import hygiene, prose
+        from pwo.mathphys import writing as mp_writing
+        from pwo.common import Stop
+        # En dashes and hyphens are allowed.
+        clean = "Hodge–Dirac geometry on 10–20 sites (pages 1--4) with non-local coupling."
+        self.assertFalse(tone.has_em_dash(clean))
+        self.assertEqual(list(tone.em_dashes(clean)), [])
+        # Unicode em dash, LaTeX ---, and \textemdash are all caught.
+        for bad in ("A theorem — proved here.", "A theorem---proved here.", r"A theorem\textemdash proved here."):
+            self.assertTrue(tone.has_em_dash(bad), bad)
+        # Comments, math, URLs, and bibliography are ignored by tone.em_dashes.
+        safe_tex = (r"\begin{document}" "\n"
+                    r"Hodge--Dirac geometry. % note — comment" "\n"
+                    r"\url{https://example.org/a---b} $a --- b$" "\n"
+                    r"\begin{thebibliography}{1}\bibitem{a} Title — subtitle.\end{thebibliography}" "\n"
+                    r"\end{document}")
+        self.assertEqual(tone.revisions(self.root, safe_tex), [])
+        # Manuscript body and figure scene em dashes produce editorial revisions and hygiene blockers.
+        bad_tex = r"\begin{document}" "\n" r"A result — unexpected." "\n" r"\end{document}"
+        write(self.root / "visuals/figure-1.json", dict(panels=[dict(title="Rate — scaling")]))
+        edits = tone.revisions(self.root, bad_tex)
+        self.assertEqual(len(edits), 2)
+        self.assertIn("em dash", edits[0].lower())
+        self.assertIn("figure-1.json", edits[1])
+        report = hygiene.audit(bad_tex, abstract="A summary --- concise.")
+        self.assertEqual(report["status"], "FAIL")
+        self.assertEqual(report["metrics"]["em_dash_count"], 2)
+        # Validators reject em dashes across mathphys and prose.
+        with self.assertRaisesRegex(Stop, "em dash"):
+            mp_writing.validate_unit(dict(kind="mathematics", claims=[], paragraphs=["A claim — rejected."]))
+        with self.assertRaisesRegex(Stop, "em dash"):
+            prose.restore("Original sentence.", "Rewritten — sentence.")
+        # TONE.md delivers the rule to writers and transitions.
+        self.assertIn("Do not use em dashes", agents.manuscript_tone("writer"))
+        self.assertIn("Do not use em dashes", agents.manuscript_tone("transitions"))

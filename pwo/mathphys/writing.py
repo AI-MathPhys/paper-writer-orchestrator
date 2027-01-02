@@ -15,9 +15,12 @@ def validate_plan(plan, claims):
     keywords = plan.get("keywords")
     check(strings(keywords) and keywords and all(not re.search(r"[\\$;\[\]{}\r\n]", k) for k in keywords),
           "Provide keywords as a nonempty list of plain phrases")
+    check(not tone.has_em_dash(plan["title"]) and not any(tone.has_em_dash(k) for k in keywords),
+          "Do not use em dashes in the title or keywords")
     seen = set()
     for s in body + apps:
         check(nonempty(s["heading"]) and nonempty(s["purpose"]) and strings(s["claims"]), "Incomplete section")
+        check(not tone.has_em_dash(s["heading"]), "Do not use em dashes in section headings")
         check(not reserved_heading(s["heading"]), "Leave publication statements to the renderer")
         for key in s["claims"]:
             check(key in claims and key not in seen and set(claims[key]["depends"]) <= seen,
@@ -99,6 +102,8 @@ def validate_unit(unit):
     markers = []
     previous = None
     for p in paras:
+        check(not tone.has_em_dash(p),
+              "Do not use em dashes (— or ---) anywhere in manuscript text; use commas, parentheses, a colon, or separate sentences")
         result, heading = render.RESULT.fullmatch(p), render.HEADING.fullmatch(p)
         if result:
             markers.append(result[1])
@@ -224,6 +229,8 @@ def smooth_transitions(session, body, keys, claims, refs, folder, *, shared=None
             layout.preserve([old_open], [new_open])
             check(not list(tone.questions(new_close)) and not list(tone.questions(new_open)),
                   "Transition edit introduced a rhetorical question")
+            check(not tone.has_em_dash(new_close) and not tone.has_em_dash(new_open),
+                  "Transition edit introduced an em dash")
             render.text(new_close, claims, refs, [])
             render.text(new_open, claims, refs, [])
         except (Stop, KeyError, TypeError, ValueError) as exc:

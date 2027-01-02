@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import re
 
-from . import agents, lengths, ml_article, policy
+from . import agents, hygiene, lengths, ml_article, policy, tone
 from .common import SCHEMA, Stop, check, nonempty, read, schema, strings, write
 
 WRITING = Path(__file__).resolve().parents[1] / "writing"
@@ -51,6 +51,13 @@ def validate(draft, *, historical=False, article=None):
     check(nonempty(draft.get("title")) and nonempty(draft.get("abstract")), "Title and abstract required")
     check(ml_article.plain(draft["abstract"]) and not re.search(r"\{\{|\[\[|\[@", draft["abstract"]),
           "Keep individual measurements, citations and display references out of the abstract")
+    if not historical:
+        wc = lengths.abstract_words(draft["abstract"])
+        check(wc <= lengths.ABSTRACT_MAX,
+              f"Abstract is too long ({wc} words; hard limit {lengths.ABSTRACT_MAX}, target 110–165). "
+              "Compress or cut elsewhere rather than appending so the abstract stays within 110–165 words.")
+        check(not tone.has_em_dash(draft["title"]) and not tone.has_em_dash(draft["abstract"]),
+              "Do not use em dashes (— or ---) in the title or abstract")
 
     def headings(nodes):
         check(isinstance(nodes, list), "Expected section list")
@@ -95,6 +102,16 @@ def validate(draft, *, historical=False, article=None):
                       for p in block["paragraphs"]),
                   "Leave administrative statements to the renderer")
             check(block is section or "subsections" not in block, "Use a single subsection level")
+            if not historical:
+                texts = [block["heading"], *block["paragraphs"], block.get("contribution", ""),
+                         *(block.get("outlook") or ())]
+                texts.extend(e.get("explanation", "") for e in block.get("equations", []))
+                for proof in block.get("proofs", []):
+                    texts.extend(proof.get(k, "") for k in ("motivation", "statement", "proof"))
+                check(not any(tone.has_em_dash(t) for t in texts if isinstance(t, str)),
+                      "Do not use em dashes (— or ---) anywhere in manuscript text")
+    if not historical and isinstance(opening, str):
+        check(not tone.has_em_dash(opening), "Do not use em dashes (— or ---) in appendix_intro")
 
 
 def save_inputs(snapshot, draft, outline, displays, rules, studies=None, comparisons=None):
@@ -123,6 +140,10 @@ def scope_edits(spec):
     if markers.difference(design) or re.search(r"\[\[(?:figure|table)", prose):
         edits["methods"] = [dict(location=methods["heading"], problem="Empirical evidence appears in the framework.",
                                  action="Move measured results and experimental displays to Experiments.")]
+    abs_check = hygiene.check_abstract_length(spec["draft"].get("abstract", ""))
+    if abs_check["blocker"]:
+        edits["abstract"] = [dict(location="Abstract", problem=abs_check["blocker"],
+                                  action="Compress or cut secondary clauses so the abstract stays within 110–165 words.")]
     if "application_studies" not in spec:
         return edits
     covered = {}
@@ -203,7 +224,7 @@ def targets(snapshot, draft=None):
                       "rubric": rubric(rules["RUBRICS"], kind)}
 
     add("abstract", "Abstract", {"text": draft["abstract"],
-                                "words": len(draft["abstract"].split())}, data=True)
+                                "words": lengths.abstract_words(draft["abstract"])}, data=True)
     add("introduction", MAIN[0], main[0], literature=True)
     add("methods", MAIN[1], main[1], literature=rules.get("ml_article",{}).get("type") in ml_article.DESIGN)
     design = rules.get("ml_article",{}).get("design_metrics",[])

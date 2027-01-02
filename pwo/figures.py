@@ -1,4 +1,5 @@
 """Plan the whole visual argument once, then produce and critique one figure at a time."""
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from pathlib import Path
 import re
@@ -170,8 +171,7 @@ def produce(folder, draft, metrics, story, live=False, retry=False, previous=Non
             brief.update(correction=str(exc), prior_plan=plan)
     write(folder / "plan.json", plan)
     write(folder / "style.md", style)
-    records = []
-    for job in requests:
+    def build_figure(job):
         key = job["id"]
         claim = draft["abstract"] if key == "opening" else findings[job["finding"]-1]
         data = {k: measures[k] for k in job["keys"]}
@@ -196,7 +196,13 @@ def produce(folder, draft, metrics, story, live=False, retry=False, previous=Non
             task.update(feedback=report["edits"], prior_scene=scene)
         write(folder / f"{key}.json", scene)
         write(folder / f"{key}-review.json", report)
-        records.append(dict(job=job, review=report, pdf_sha256=digest(pdf), attempts=attempt))
+        return dict(job=job, review=report, pdf_sha256=digest(pdf), attempts=attempt)
+
+    if live and len(requests) > 1:
+        with ThreadPoolExecutor(max_workers=min(4, len(requests))) as pool:
+            records = list(pool.map(build_figure, requests))
+    else:
+        records = [build_figure(job) for job in requests]
     if tables is not None:
         records[0]["layout"] = layout
         write(folder / "placement.json", layout)

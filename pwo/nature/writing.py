@@ -4,7 +4,7 @@ import shutil
 import subprocess
 from string import ascii_lowercase
 
-from .. import displays, layout, lengths, paper, provenance
+from .. import displays, hygiene, layout, lengths, paper, provenance, tone
 from ..common import Stop, clean_env, check, nonempty, slug, strings, write
 from ..mathphys.engine import coauthor, parallel
 from ..mathphys.render import text
@@ -41,6 +41,10 @@ def check_passage(key, reply, focus, packet):
     if key == "abstract":
         check(len(paras)==1 and re.match("[A-Z]", paras[0]) and "[@" not in paras[0],
               "Use a single uncited paragraph starting with a capital letter")
+        wc = lengths.abstract_words(paras[0])
+        check(wc <= lengths.ABSTRACT_MAX,
+              f"Abstract is too long ({wc} words; hard limit {lengths.ABSTRACT_MAX}, target 110–165). "
+              "Compress or cut elsewhere rather than appending so the abstract stays within 110–165 words.")
     leads = reply.get("leads", [""] * len(paras))
     check(isinstance(leads,list) and len(leads)==len(paras) and all(isinstance(l,str) for l in leads)
           and (not any(leads) or "-" in key), "Align optional run-in headings with paragraphs")
@@ -50,7 +54,11 @@ def check_passage(key, reply, focus, packet):
     check(markers == list(map(str,expected)), "Use only these figure markers in order " +
           ", ".join(f"[fig:{i}]" for i in expected))
     for p in paras:
+        check(not tone.has_em_dash(p),
+              "Do not use em dashes (— or ---) anywhere in manuscript text; use commas, parentheses, a colon, or separate sentences")
         prose(p,packet,[])
+    check(not any(tone.has_em_dash(lead) for lead in leads),
+          "Do not use em dashes (— or ---) in run-in headings")
     return paras, leads
 
 
@@ -188,6 +196,7 @@ def design(session, packet, data, folder):
             if nonempty(plan.get("gap")):
                 raise Stop(plan["gap"])
             check(nonempty(plan["title"]) and nonempty(plan["story"]), "Missing article thesis")
+            check(not tone.has_em_dash(plan["title"]), "Do not use em dashes in the article title")
             additions = {}
             drawings = plan.get("schematics",{})
             check(isinstance(drawings,dict),"Key conceptual illustrations by panel ID")
@@ -205,6 +214,19 @@ def design(session, packet, data, folder):
             if attempt==2:
                 return None,[f"Revise the figure plan. {error}"],None
             task.update(previous=plan,repair=str(error))
+
+
+def _abstract_body_digest(body):
+    """Compact body digest for abstract drafting: full intro/discussion, framing for middle sections."""
+    if not isinstance(body, dict):
+        return body
+    result = {}
+    for key, paras in body.items():
+        if key in ("introduction", "discussion") or not isinstance(paras, list):
+            result[key] = paras
+        else:
+            result[key] = dict(opening=paras[0] if paras else "", closing=paras[-1] if paras else "")
+    return result
 
 
 def build(session, packet, data, folder):
@@ -240,7 +262,16 @@ def build(session, packet, data, folder):
     context = dict(packet,plan=plan,outline=outline,captions=[item["scene"] for item in figs.values()])
 
     def passage(key, focus, body):
-        base = dict(context, kind=key, focus=focus, allocation=lengths.nature_unit(budget, key, outline))
+        if key == "abstract":
+            drop = ("documents", "source_reviews", "literature_search",
+                    "prior_draft_for_revision", "challenges", "retrospective", "overflow_context")
+            trimmed = {k: v for k, v in context.items() if k not in drop}
+            prior_draft = context.get("prior_draft_for_revision")
+            if isinstance(prior_draft, dict) and isinstance(prior_draft.get("abstract"), str):
+                trimmed["prior_abstract"] = prior_draft["abstract"]
+            base = dict(trimmed, kind=key, focus=focus, allocation=lengths.nature_unit(budget, key, outline))
+        else:
+            base = dict(context, kind=key, focus=focus, allocation=lengths.nature_unit(budget, key, outline))
         if key.startswith("result-") or key in ("abstract","discussion"):
             base["evidence_kinds"] = style.EVIDENCE
         if key in ("introduction","discussion"):
@@ -249,7 +280,14 @@ def build(session, packet, data, folder):
             if key == "discussion":
                 base["opening"] = body["introduction"]
                 base["actual_findings"] = {k:body[k] for k in findings_map}
-        task = dict(base, body=body)
+        if key == "abstract":
+            full_task = dict(base, body=body)
+            if hasattr(session, "has_cached") and session.has_cached("write", full_task, model="astra"):
+                task = full_task
+            else:
+                task = dict(base, body=_abstract_body_digest(body))
+        else:
+            task = dict(base, body=body)
         for attempt in range(3):
             reply = coauthor(session, "write", task, lead="astra" if key in ("abstract","discussion") else "neon")
             try:
@@ -259,12 +297,15 @@ def build(session, packet, data, folder):
                     raise
                 task.update(previous=reply,repair=str(error))
                 continue
-            review_task = dict(base, section=paras, leads=headings, passage_words=lengths.words([*paras, *headings]))
+            wc = lengths.abstract_words(paras) if key == "abstract" else lengths.words([*paras, *headings])
+            review_task = dict(base, section=paras, leads=headings, passage_words=wc)
             review = reviewed(session.ask("review",review_task))
             write(folder/"passes"/f"{key}-{attempt}.json",dict(section=paras,leads=headings,review=review))
             if review["verdict"]=="PASS":
                 break
             task.update(previous=reply,repair=review)
+            if key == "abstract":
+                task.pop("body", None)
         return paras,headings,review_task,review
 
     def stage(parts,body):
@@ -323,7 +364,8 @@ def build(session, packet, data, folder):
             layout.validate_edit(layout.preserve, [" ".join(old["leads"])], [" ".join(headings)])
         if paras == before and headings == old["leads"]:
             return False
-        target_task = dict(old, section=paras, leads=headings, passage_words=lengths.words([*paras,*headings]))
+        wc = lengths.abstract_words(paras) if key == "abstract" else lengths.words([*paras, *headings])
+        target_task = dict(old, section=paras, leads=headings, passage_words=wc)
         review = reviewed(session.ask("review",dict(target_task, previous=before, layout_feedback=feedback)))
         if review["verdict"] != "PASS":
             raise layout.UnsafeEdit(review["assessment"])
@@ -381,6 +423,20 @@ def build(session, packet, data, folder):
     write(folder/"reviews.json",reviews)
     write(folder/"targets.json",targets)
     edits = [f"{key} – {e}" for key,row in reviews.items() for e in row["edits"]]
+    hygiene_edits = []
+    tex_path = paper_dir / "main.tex"
+    if tex_path.is_file():
+        plot_pdfs = [paper_dir / f"figure-{i}" / "figure.pdf" for i in range(1, len(article["figures"]) + 1)
+                     if (paper_dir / f"figure-{i}" / "figure.pdf").is_file()]
+        hygiene_report = hygiene.audit(tex_path.read_text(encoding="utf8"),
+                                       abstract=sections["abstract"][0], figure_pdfs=plot_pdfs)
+        write(folder / "hygiene.json", hygiene_report)
+        if session.mode != "example":
+            hygiene_edits = hygiene_report["blockers"]
+    else:
+        abs_check = hygiene.check_abstract_length(sections["abstract"][0])
+        if session.mode != "example" and abs_check["blocker"]:
+            hygiene_edits = [abs_check["blocker"]]
     if len(sections["discussion"]) < 3:
         edits.append("Develop limitations, next tests and the forward-looking implication in Discussion.")
-    return article, edits + warnings + issues
+    return article, edits + hygiene_edits + warnings + issues

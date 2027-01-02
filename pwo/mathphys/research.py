@@ -1,6 +1,6 @@
 """Investigate alternatives, then consolidate a dependency-ordered argument."""
 import re
-from .. import agents, companions
+from .. import agents, companions, tone
 from ..common import Stop, check, nonempty, strings, write
 from ..formal import fingerprint
 from .engine import parallel, scientific_audit
@@ -22,6 +22,8 @@ def graph(claims):
               and len(set(c["depends"])) == len(c["depends"]), f"Incomplete claim {key}")
         check((nonempty(c.get("proof")) if c["kind"] in RIGOROUS else c.get("proof") == ""),
               f"Check the proof status of {key}")
+        check(not tone.has_em_dash(c["statement"]) and not tone.has_em_dash(c.get("proof", "")),
+              f"Do not use em dashes (— or ---) in claim {key}")
         pending[key] = c
     ordered = {}
     while pending:
