@@ -1,5 +1,6 @@
 """Separate writing sessions, local critical readings and rendered figure checks."""
 import re
+import threading
 from .. import agents, displays, hygiene, layout, lengths, tone
 from ..common import Stop, check, nonempty, strings, write, read
 from ..policy import reserved_heading
@@ -510,9 +511,12 @@ def build(session, packet, thesis, claims, folder, feedback, *, repair=None):
                     oversized=position["oversized"],
                     budget=budget, warnings=position["overfull"])
 
+    revise_lock = threading.Lock()
+
     def revise(state, key, feedback, pages):
         candidate, local, checks = state
-        task = layout_task(local[key], claims, feedback)
+        with revise_lock:
+            task = layout_task(local[key], claims, feedback)
         previous, assigned = task["previous"], task["assigned"]
         reply = session.ask(assigned["kind"], task, model="neon", image=pages)
         unit = dict(assigned, paragraphs=reply["paragraphs"])
@@ -524,11 +528,12 @@ def build(session, packet, thesis, claims, folder, feedback, *, repair=None):
         review = reviewed(session.ask("review", dict(target, previous=previous, layout_feedback=feedback)))
         if review["verdict"] != "PASS":
             raise layout.UnsafeEdit(review["assessment"])
-        if key == "abstract":
-            candidate["abstract"] = unit["paragraphs"][0]
-        else:
-            candidate["units"][keys.index(key)] = unit
-        local[key], checks[key] = target, review
+        with revise_lock:
+            if key == "abstract":
+                candidate["abstract"] = unit["paragraphs"][0]
+            else:
+                candidate["units"][keys.index(key)] = unit
+            local[key], checks[key] = target, review
         return True
 
     def prepare(key, item, previous):
@@ -544,7 +549,8 @@ def build(session, packet, thesis, claims, folder, feedback, *, repair=None):
 
     repair = displays.journal(session,prepare,evidence)
     (article, targets, reports), issues = layout.refine(paper_dir, (article, targets, reports), preview,
-                                                       layout.journal_judge(session), revise, repair)
+                                                       layout.journal_judge(session), revise, repair,
+                                                       parallel_sections=True)
     body = article["units"]
     if article is not original:
         for i, image in enumerate(images):

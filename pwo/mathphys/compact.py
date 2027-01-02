@@ -395,8 +395,15 @@ def draft(session,snap,last,decision,directory,context):
             raw,issues=saved["claims"],saved["issues"]
             if (folder/"response.json").is_file():
                 packet["repair_response"]=read(folder/"response.json")["response"]
-            if (folder/"fetched-citations.json").is_file():
-                packet["references"].update(read(folder/"fetched-citations.json").get("added", {}))
+            for fetched_path in (session.work/"fetched-citations.json", folder/"fetched-citations.json"):
+                if fetched_path.is_file():
+                    fetched = read(fetched_path)
+                    packet["references"].update(fetched.get("added", {}))
+                    if fetched.get("literature_search"):
+                        packet["literature_search"] = fetched["literature_search"]
+                    if fetched.get("reports"):
+                        packet.setdefault("source_reviews", {}).update(fetched["reports"])
+                    break
             if auto:
                 session.contributions.extend(read(folder/"contributions.json"))
             prev=folder/"manuscript"

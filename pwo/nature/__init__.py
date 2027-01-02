@@ -308,6 +308,8 @@ def run(root, command="run", **opts):
                 verdict = "CONSOLIDATED" if command=="consolidate" else "SCREENED"
                 break
             if not tasks:
+                if context.get("objections") and session.mode not in ("example", "fixture"):
+                    mathphys.literature.fetch_requested(session, context, context["objections"])
                 article, edits = writing.build(session,context,data,folder/"manuscript")
                 tasks = edits
                 if article is None:

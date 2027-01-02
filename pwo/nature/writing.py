@@ -3,6 +3,7 @@ import re
 import shutil
 import subprocess
 from string import ascii_lowercase
+import threading
 
 from .. import displays, hygiene, layout, lengths, paper, provenance, tone
 from ..common import Stop, clean_env, check, nonempty, slug, strings, write
@@ -351,9 +352,12 @@ def build(session, packet, data, folder):
                     oversized=displays.oversized(log),
                     supplement=[k for k in starts if k.startswith("supplementary")], warnings=list(warnings))
 
+    revise_lock = threading.Lock()
+
     def revise(state, key, feedback, images):
         candidate, local, reports = state
-        old = local[key]
+        with revise_lock:
+            old = local[key]
         before = old["section"]
         task = dict(old, previous=dict(paragraphs=before, leads=old["leads"]), layout_feedback=feedback)
         reply = session.ask("write", task, model="astra" if key in ("abstract","discussion") else "neon",
@@ -369,8 +373,9 @@ def build(session, packet, data, folder):
         review = reviewed(session.ask("review",dict(target_task, previous=before, layout_feedback=feedback)))
         if review["verdict"] != "PASS":
             raise layout.UnsafeEdit(review["assessment"])
-        candidate["sections"][key], candidate["leads"][key] = paras, headings
-        local[key], reports[key] = target_task, review
+        with revise_lock:
+            candidate["sections"][key], candidate["leads"][key] = paras, headings
+            local[key], reports[key] = target_task, review
         return True
 
     def prepare(key, item, previous):
@@ -392,7 +397,8 @@ def build(session, packet, data, folder):
 
     repair = displays.journal(session,prepare,evidence)
     (article, targets, reviews), issues = layout.refine(paper_dir, (article, targets, reviews), preview,
-                                                       layout.journal_judge(session), revise, repair)
+                                                       layout.journal_judge(session), revise, repair,
+                                                       parallel_sections=True)
     for i,fig in enumerate(article["figures"],1):
         if "layout_review" in fig:
             key = f"figure-{i}"

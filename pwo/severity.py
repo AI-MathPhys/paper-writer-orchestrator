@@ -20,6 +20,22 @@ _DEMOTE_P2 = re.compile(
     r"advisory\s+only|nice\s+to\s+have)\b",
     re.I,
 )
+_UNRESOLVED_ADVISORY = re.compile(
+    r"\b(?:httperror|paywall\w*|published[- ]edition\s+verification|"
+    r"out[- ]of[- ]scope|beyond\s+the\s+scope|outside\s+(?:the\s+)?scope|"
+    r"future\s+work|companion\s+paper|follow[- ]up\s+(?:paper|study|work))\b"
+    r"|(?=\b(?:unavailable|inaccessible|unobtainable)\b).*?\b(?:edition\w*|pdf\w*|journal\w*|paper\w*|"
+    r"monograph\w*|book\w*|source\w*|copy|copies|archive\w*|full[- ]text|historical|published|doi|external|article\w*)\b"
+    r"|\b(?:edition\w*|pdf\w*|journal\w*|paper\w*|monograph\w*|book\w*|source\w*|copy|copies|archive\w*|"
+    r"full[- ]text|historical|published|doi|external|article\w*)\b.*?\b(?:unavailable|inaccessible|unobtainable)\b",
+    re.I | re.S,
+)
+_UNRESOLVED_HARD = re.compile(
+    r"\b(false|incorrect|invalid|counterexample|contradict\w*|unsupported|overclaim|missing\s+hypothes\w*|"
+    r"broken|undefined|unproved|unproven|overflow\w*|overfull|missing\s+proof|sign\s+error|math\s+error|"
+    r"missing\s+citation|unknown\s+citation|broken\s+citation|fabricated\s+citation)\b",
+    re.I,
+)
 
 
 def _normalize_level(token):
@@ -49,6 +65,8 @@ def parse(item, *, source="general"):
         clean = text[match.end():].strip() or text
         return dict(severity=level, label=LABELS[level], source=src, text=clean)
     if src in _ADVISORY_SOURCES:
+        level = P2
+    elif src == "unresolved" and _UNRESOLVED_ADVISORY.search(text) and not _UNRESOLVED_HARD.search(text):
         level = P2
     elif src in _HARD_SOURCES:
         level = P2 if _DEMOTE_P2.search(text) and not _PROMOTE_P0.search(text) else P0

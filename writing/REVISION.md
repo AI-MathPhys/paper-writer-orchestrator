@@ -27,4 +27,4 @@ aggregation, comparison inputs, stages of training, validation and counterexampl
 improvement in a predictive metric alone cannot establish a mechanism. Preserve mixed
 results, diagnostic failures and the relative role of simulated, retrospective, independently
 measured and genuinely prospective evidence. No stronger causal claim through smoother wording.
-A Lean result covers only the statement, dependencies and assumptions actually checked.
+A Lean result covers only the statement, dependencies and assumptions actually checked. Record transparently disclosed paywalled historical editions and explicitly deferred out-of-scope extensions as scope qualifications rather than blocking defects when all in-scope claims are supported.

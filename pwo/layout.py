@@ -1,4 +1,6 @@
 """Bounded, pre-freeze visual review of the typeset manuscript."""
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from copy import deepcopy
 from pathlib import Path
 import re
@@ -124,8 +126,9 @@ def inspect(folder, view, judge, temp):
         low, high = budget["target_pages"]
         record["page_distance"] = max(0, low-budget["main_pages"], budget["main_pages"]-high)
     if judge:
-        for i in range(0, len(pages), BATCH):
-            chunk = pages[i:i+BATCH]
+        chunks = [pages[i:i+BATCH] for i in range(0, len(pages), BATCH)]
+
+        def inspect_chunk(chunk):
             task = dict(pages={n:owners[n] for n in chunk}, budget=budget,
                         displays={k:v for k,v in displays.items() if v["page"] in chunk},
                         warnings=record["warnings"], errors=record["errors"])
@@ -135,6 +138,14 @@ def inspect(folder, view, judge, temp):
                 issues = validate(reply, task)
             except Stop as error:
                 issues = validate(judge(dict(task, correction=str(error)), batch), task)
+            return chunk, issues
+
+        if len(chunks) > 1:
+            with ThreadPoolExecutor(max_workers=min(4, len(chunks))) as pool:
+                chunk_results = list(pool.map(inspect_chunk, chunks))
+        else:
+            chunk_results = [inspect_chunk(c) for c in chunks]
+        for chunk, issues in chunk_results:
             record["issues"].extend(issues)
             record["reviewed_pages"].extend(chunk)
         for key in view.get("oversized", []):
@@ -154,7 +165,7 @@ def score(record):
             len(record["warnings"]))
 
 
-def refine(folder, state, preview, judge, revise, repair=None):
+def refine(folder, state, preview, judge, revise, repair=None, *, parallel_sections=False):
     """Compare rendered trials. A display veto prevents selection, even on a cleaner page."""
     report = folder.parent/"layout-review.json"
     history, seen = [], set()
@@ -215,17 +226,30 @@ def refine(folder, state, preview, judge, revise, repair=None):
                 edits = repair.revise(trial, visual_jobs, record, images, attempt+1)
                 modified.update(edits)
                 changed.extend(edits)
-            for key, issues in list(jobs.items())[:MAX_WRITERS]:
+            selected_jobs = list(jobs.items())[:MAX_WRITERS]
+
+            def run_section(item):
+                key, issues = item
                 relevant = sorted({issue["page"] for issue in issues})[:BATCH]
                 feedback = dict(instructions=REVISION, pages=relevant, issues=issues, pass_number=attempt+1)
                 print(f"[layout] revising {key} on pages {relevant}", flush=True)
                 try:
-                    if revise(trial, key, feedback, tuple(images[n] for n in relevant)):
-                        changed.append(key)
+                    return key, bool(revise(trial, key, feedback, tuple(images[n] for n in relevant))), None
                 except (KeyError, ValueError, TypeError) as error:
-                    record["rejected"][key] = type(error).__name__
+                    return key, False, type(error).__name__
                 except UnsafeEdit as error:
-                    record["rejected"][key] = str(error)
+                    return key, False, str(error)
+
+            if parallel_sections and len(selected_jobs) > 1:
+                with ThreadPoolExecutor(max_workers=min(4, len(selected_jobs))) as pool:
+                    section_results = list(pool.map(run_section, selected_jobs))
+            else:
+                section_results = [run_section(item) for item in selected_jobs]
+            for key, ok, err in section_results:
+                if err is not None:
+                    record["rejected"][key] = err
+                elif ok:
+                    changed.append(key)
             if not changed:
                 status = "no-safe-change"
                 break
@@ -256,22 +280,25 @@ def validate_edit(checker, *args):
         raise UnsafeEdit(str(error)) from error
 
 
-def ml_edit(draft, key, feedback, request, article=None):
+def ml_edit(draft, key, feedback, request, article=None, *, lock=None):
     """Expose only editable prose, never display definitions or a modifiable claim ledger."""
     from .editorial import validate as validate_draft
-    slots = {"abstract": (draft, "abstract"), "outlook": (draft["sections"][3], "outlook"),
-             "contribution": (draft["sections"][0], "contribution")}
-    for group, nodes in (("main", draft["sections"]), ("appendix", draft["appendix"])):
-        for i, block in enumerate(nodes, 1):
-            location = f"{group} {i}"
-            slots[lengths.ml_key(location)] = (block, "paragraphs")
-            for j, child in enumerate(block.get("subsections", []), 1):
-                slots[lengths.ml_key(f"{location}.{j}")] = (child, "paragraphs")
-    node, field = slots[key]
-    original = node[field]
+    guard = lock if lock is not None else nullcontext()
+    with guard:
+        slots = {"abstract": (draft, "abstract"), "outlook": (draft["sections"][3], "outlook"),
+                 "contribution": (draft["sections"][0], "contribution")}
+        for group, nodes in (("main", draft["sections"]), ("appendix", draft["appendix"])):
+            for i, block in enumerate(nodes, 1):
+                location = f"{group} {i}"
+                slots[lengths.ml_key(location)] = (block, "paragraphs")
+                for j, child in enumerate(block.get("subsections", []), 1):
+                    slots[lengths.ml_key(f"{location}.{j}")] = (child, "paragraphs")
+        node, field = slots[key]
+        original = deepcopy(node[field])
+        heading = node.get("heading", key)
     previous = [original] if isinstance(original, str) else original
     reply = request(dict(section=key, previous=previous, layout_feedback=feedback,
-                         heading=node.get("heading", key),
+                         heading=heading,
                          guidance=lengths.ml_guide(article["main_pages"]) if article else lengths.ML_GUIDE))
     after = reply["paragraphs"]
     validate_edit(preserve, previous, after)
@@ -279,10 +306,11 @@ def ml_edit(draft, key, feedback, request, article=None):
         return False
     if isinstance(original, str) and len(after) != 1:
         raise UnsafeEdit("Expected one paragraph")
-    node[field] = after[0] if isinstance(original, str) else after
-    try:
-        validate_edit(validate_draft, draft)
-    except Exception:
-        node[field] = original
-        raise
+    with guard:
+        node[field] = after[0] if isinstance(original, str) else after
+        try:
+            validate_edit(validate_draft, draft)
+        except Exception:
+            node[field] = original
+            raise
     return True

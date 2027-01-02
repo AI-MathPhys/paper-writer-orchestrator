@@ -205,9 +205,10 @@ def collect(session, packet, feedback, *, keys=None):
     original = packet["references"]
     refs = dict(original)
     # Reuse a stable first reading across paraphrases of the intake question.
+    question = packet.get("question") or session.cfg.get("brief", "")
     request = base/("scope-"+fingerprint([original,packet.get("documents",{})])+".json")
     if not request.exists():
-        write(request,dict(question=packet["question"],objections=feedback[:24]))
+        write(request,dict(question=question,objections=feedback[:24]))
     scope = read(request)
     search = packet.get("literature_search")
     if pins.get("_discover", bool(search and search["leads"])) is True and keys is None:
@@ -340,38 +341,208 @@ def extract_requested_identifiers(texts, existing_refs=None, *, limit=6):
     return found
 
 
+_SEARCH_REQUEST = re.compile(
+    r"\b(?:literature\s+search\w*|public\s+(?:index\w*|literature)\s+search\w*|"
+    r"search\w*\s+(?:across\s+)?(?:external\s+|public\s+)?(?:literature|indexes?|crossref|arxiv|hal|zenodo|alphaxiv|prior\s+(?:work|art))|"
+    r"(?:crossref|arxiv|hal|zenodo|alphaxiv|public\s+index\w*)\s+.*?\b(?:search|query|check|verif\w*|coverage|prior)|"
+    r"(?:targeted|external|systematic|public)\s+(?:literature|prior[- ]?(?:art|work))\s+(?:search\w*|check\w*|survey|verification)|"
+    r"unsearched\s+(?:external\s+|public\s+)?index\w*|"
+    r"(?:query|check)\s+(?:crossref|arxiv|hal|zenodo|alphaxiv))\b",
+    re.I,
+)
+_SEARCH_TOPIC = re.compile(
+    r"\b(?:for|on|about|covering|regarding|concerning)\s+([^.;:\n]+)",
+    re.I,
+)
+_SEARCH_STOP = frozenset(
+    "a an the and or of in on to for with by from as at is are was were be been being that this these those "
+    "it its into over under across about regarding concerning covering between through without within "
+    "run perform conduct execute carry out do make check checks checked verify verify-ing verification confirm "
+    "targeted public external systematic literature prior art work search searches searching query queries "
+    "index indexes crossref arxiv hal zenodo alphaxiv mathscinet zbmath scholar semantic google "
+    "novelty paper papers article articles result results theorem theorems published existing missing "
+    "unsearched explicit citation citations compare comparison comparisons against leave leaves remain remains "
+    "uncertain uncertainty open establish establishing provide evidence coverage".split()
+)
+_LATEX_CMD = re.compile(r"\\(?:mathcal|mathbf|mathrm|mathsf|mathit|mathscr|mathfrak|operatorname|text|textrm|emph|textbf|widehat|widetilde|hat|tilde|bar|vec|overline|underline)\b|\\[a-zA-Z]+")
+_TRAILING_CLAUSE = re.compile(r"\b(?:to\s+(?:verify|confirm|check|establish|compare|assess)|and\s+(?:compare|verify|confirm|check|cite|integrate)|before\s+(?:claiming|finalizing))\b.*$", re.I)
+MAX_SEARCH_QUERIES = 2
+MAX_SEARCH_ADDED = 3
+
+
+def _clean_query_phrase(phrase):
+    text = re.sub(r"https?://\S+|\S+@\S+|\[@[^]]+\]|\[\[[^]]+\]\]|\{\{[^}]+\}\}", " ", phrase)
+    text = _TRAILING_CLAUSE.sub("", text)
+    # Turn $L^2$-cutoff into "L2 cutoff" while stripping LaTeX formatting commands.
+    text = _LATEX_CMD.sub(" ", text)
+    text = re.sub(r"([A-Za-z])\^\{?(\d+)\}?", r"\1\2", text)
+    text = re.sub(r"[\$\^\{\}_/\\–—-]+", " ", text)
+    tokens, seen = [], set()
+    for tok in re.findall(r"[A-Za-z0-9]{2,}", text):
+        low = tok.casefold()
+        if low in _SEARCH_STOP or low in seen or tok.isdigit():
+            continue
+        seen.add(low)
+        tokens.append(tok)
+        if len(tokens) >= 8:
+            break
+    if len(tokens) < 2:
+        return ""
+    return " ".join(tokens)[:120].strip()
+
+
+def extract_search_queries(texts, *, existing_search=None, limit=MAX_SEARCH_QUERIES):
+    """Extract bounded, clean public keyword queries from explicit literature-search requests."""
+    prior = set()
+    if isinstance(existing_search, dict):
+        if isinstance(existing_search.get("query"), str) and existing_search["query"].strip():
+            prior.add(" ".join(existing_search["query"].casefold().split()))
+        for entry in existing_search.get("supplemental_queries", ()) or ():
+            if isinstance(entry, dict) and isinstance(entry.get("query"), str):
+                prior.add(" ".join(entry["query"].casefold().split()))
+    queries, seen = [], set()
+    for text in texts or ():
+        if not isinstance(text, str):
+            continue
+        match = _SEARCH_REQUEST.search(text)
+        if not match:
+            continue
+        tail = text[match.start():]
+        topic = _SEARCH_TOPIC.search(tail)
+        candidate = _clean_query_phrase(topic.group(1)) if topic else ""
+        if not candidate:
+            candidate = _clean_query_phrase(text)
+        if not candidate:
+            continue
+        key = " ".join(candidate.casefold().split())
+        if key in prior or key in seen:
+            continue
+        seen.add(key)
+        queries.append(candidate)
+        if len(queries) >= limit:
+            break
+    return queries
+
+
+def merge_literature_search(existing, result):
+    """Merge a bounded topical discovery.search() result into packet['literature_search']."""
+    from ..discovery import identity
+    entry = dict(query=result.get("query", ""), checked_utc=result.get("checked_utc"),
+                 sources=result.get("sources", {}), leads_count=len(result.get("leads", [])))
+    if not isinstance(existing, dict) or not existing.get("sources"):
+        return dict(result, supplemental_queries=[entry])
+    merged = dict(existing)
+    sources = dict(merged.get("sources", {}))
+    for idx, status in result.get("sources", {}).items():
+        if idx not in sources or sources[idx].get("status") != "ok":
+            sources[idx] = status
+    merged["sources"] = sources
+    leads = [dict(row) for row in merged.get("leads", []) if isinstance(row, dict) and row.get("id")]
+    by_id = {identity(row["id"]): row for row in leads}
+    added_leads = 0
+    for row in result.get("leads", []):
+        if not isinstance(row, dict) or not row.get("id"):
+            continue
+        key = identity(row["id"])
+        if key in by_id:
+            for idx in row.get("indexes", []):
+                if idx not in by_id[key].setdefault("indexes", []):
+                    by_id[key]["indexes"].append(idx)
+        elif added_leads < 15:
+            copy_row = dict(row, indexes=list(row.get("indexes", [])))
+            leads.append(copy_row)
+            by_id[key] = copy_row
+            added_leads += 1
+    merged["leads"] = leads
+    supp = list(merged.get("supplemental_queries", []))
+    supp.append(entry)
+    merged["supplemental_queries"] = supp
+    return merged
+
+
+def _oa_priority(lead):
+    ident = str(lead.get("id", "")).lower()
+    if ident.startswith(("arxiv:", "hal:", "alphaxiv:", "doi:10.5281/zenodo.")):
+        return 0
+    indexes = set(lead.get("indexes") or ())
+    if indexes & {"arXiv", "HAL", "Zenodo", "alphaXiv"}:
+        return 1
+    return 2
+
+
 def fetch_requested(session, packet, texts):
-    """Resolve and optionally read referee-requested public identifiers during repair."""
+    """Resolve explicit referee-requested IDs, with bounded topical public-search fallback."""
     if session.mode in ("example", "fixture"):
         return [], []
     candidates = extract_requested_identifiers(texts, packet.get("references", {}))
-    if not candidates:
+    queries = ([] if session.cfg.get("public_query") is False
+               else extract_search_queries(texts, existing_search=packet.get("literature_search"),
+                                           limit=MAX_SEARCH_QUERIES))
+    if not candidates and not queries:
         return [], []
-    from .. import evidence
+    from .. import discovery, evidence
     from ..discovery import identity
     refs = dict(packet.get("references", {}))
     existing_ids = {identity(r["id"]) for r in refs.values() if isinstance(r, dict) and r.get("id")}
     existing_titles = {normalized(r["title"]) for r in refs.values() if isinstance(r, dict) and r.get("title")}
-    added, failed = {}, []
-    for ident in candidates:
+    added, failed, search_records = {}, [], []
+
+    def try_add(ident, *, record_failure=True):
         try:
             ref = evidence.resolve(ident)
             public_edition(ref)
             if identity(ref["id"]) in existing_ids or normalized(ref["title"]) in existing_titles:
-                continue
+                return None
             key = "lit" + fingerprint(ref)[:10]
             while key in refs or key in added:
                 key = "lit" + fingerprint([ref, key])[:10]
             added[key] = ref
             existing_ids.add(identity(ref["id"]))
             existing_titles.add(normalized(ref["title"]))
+            return key
         except (OSError, Stop, KeyError, TypeError, ValueError, AttributeError, IndexError) as exc:
-            failed.append(dict(identifier=ident, error=str(exc)[:140] if isinstance(exc, Stop) else type(exc).__name__))
+            if record_failure:
+                failed.append(dict(identifier=ident, error=str(exc)[:140] if isinstance(exc, Stop) else type(exc).__name__))
+            return None
+
+    for ident in candidates:
+        try_add(ident, record_failure=True)
+
+    # Fallback: when novelty asks for an external search without enough resolved IDs, run bounded topical discovery.
+    if queries and len(added) < 2:
+        search_added = 0
+        for q in queries:
+            try:
+                res = discovery.search(q)
+            except (OSError, Stop, KeyError, TypeError, ValueError) as exc:
+                search_records.append(dict(query=q, error=str(exc)[:140] if isinstance(exc, Stop) else type(exc).__name__, added=[]))
+                continue
+            packet["literature_search"] = merge_literature_search(packet.get("literature_search"), res)
+            q_added = []
+            for lead in sorted(res.get("leads", []), key=_oa_priority):
+                if search_added >= MAX_SEARCH_ADDED:
+                    break
+                ident = lead.get("id")
+                if not isinstance(ident, str) or identity(ident) in existing_ids:
+                    continue
+                if isinstance(lead.get("title"), str) and normalized(lead["title"]) in existing_titles:
+                    continue
+                key = try_add(ident, record_failure=False)
+                if key:
+                    q_added.append(key)
+                    search_added += 1
+            search_records.append(dict(query=q, checked_utc=res.get("checked_utc"),
+                                       sources=res.get("sources", {}), leads_count=len(res.get("leads", [])),
+                                       added=q_added))
+
     if added:
         refs.update(added)
         packet["references"] = refs
     reports = {}
-    if added and (session.cfg.get("public_literature") or (session.root/"work/literature/links.json").is_file()):
+    allow_read = (session.cfg.get("public_literature")
+                  or (session.root/"work/literature/links.json").is_file()
+                  or (bool(search_records) and session.cfg.get("public_literature") is not False))
+    if added and allow_read:
         reports = collect(session, packet, list(texts), keys=list(added))
         reviews = dict(packet.get("source_reviews", {}))
         for k, v in reports.items():
@@ -380,7 +551,10 @@ def fetch_requested(session, packet, texts):
             else:
                 reviews[k] = dict(status=v["status"], condensed=True)
         packet["source_reviews"] = reviews
-    write(session.work/"fetched-citations.json", dict(requested=candidates, added=added, failed=failed, reports=reports))
+    write(session.work/"fetched-citations.json",
+          dict(requested=candidates, queries=search_records, added=added, failed=failed,
+               reports=reports, literature_search=packet.get("literature_search")))
     if getattr(session, "tracker", None):
-        session.tracker.event("citation-fetch", added=list(added), failed=[f["identifier"] for f in failed])
+        session.tracker.event("citation-fetch", added=list(added), failed=[f["identifier"] for f in failed],
+                              queries=[q["query"] for q in search_records])
     return list(added), failed

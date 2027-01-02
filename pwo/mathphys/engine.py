@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+import threading
 
 from .. import agents, lengths, provenance, team
 from ..common import Stop, check, digest, nonempty, read, strings, write
@@ -127,6 +128,7 @@ class Session:
         self.mode = ("codex-only" if codex_only else "mixed") if live else "example"
         self.retry = retry
         self.contributions = []
+        self._lock = threading.Lock()
         check(self.mode != "mixed" or agents.GEMINI_PAUSED or allow_agy, "Mixed runs require --allow-agy")
         check(live or config.get("example"), "Use --live for your own project. Offline examples use --example.")
         check(not (live and config.get("example")), "Keep the scripted example offline")
@@ -164,7 +166,8 @@ class Session:
                 if self.mode != "example" and provenance.enabled(self.cfg.get("publication", {})):
                     row = provenance.contribution(role, provider, task, key, cached)
                     if row:
-                        self.contributions.append(row)
+                        with self._lock:
+                            self.contributions.append(row)
                 return reply
             except (KeyError,TypeError,ValueError,Stop) as error:
                 if getattr(self,"tracker",None):

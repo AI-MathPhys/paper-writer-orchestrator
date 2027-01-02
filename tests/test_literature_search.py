@@ -249,3 +249,70 @@ class Discovery(unittest.TestCase):
         with patch.object(agents,"assigned_call",side_effect=writer) as call:
             framing.assess(self.root,tex,"CMP","codex-only",audit,drafts=drafts)
             self.assertEqual(call.call_count,2)
+
+    def test_fetch_requested_topical_keyword_fallback_caps_dedup_and_persists(self):
+        from unittest.mock import Mock
+        from pwo.mathphys import literature as mp_lit
+        # 1. Query extraction: extracts up to 2 short topical queries, strips LaTeX, ignores non-search edits.
+        texts = [
+            "Clarify the transition in Section 2.",
+            "Run targeted public literature searches across Crossref/arXiv for lamplighter-graph $L^2$-cutoff and wreath-product mixing times.",
+            "Perform an external literature search on discrete Hodge-Dirac operators for non-reversible Markov chains.",
+            "Search arXiv for third topic that should be capped.",
+        ]
+        queries = mp_lit.extract_search_queries(texts)
+        self.assertEqual(len(queries), 2)
+        self.assertIn("lamplighter", queries[0].lower())
+        self.assertIn("l2", queries[0].lower())
+        self.assertIn("cutoff", queries[0].lower())
+        self.assertIn("hodge", queries[1].lower())
+
+        # 2. Bounded search execution: caps at 3 newly added OA papers, deduplicates existing refs,
+        # skips paywalled leads, updates packet['literature_search'], runs collect(), and persists fetched-citations.json.
+        existing_ref = dict(id="arxiv:2401.00001", title="Already Cited Cutoff Paper",
+                            authors=["A Author"], year=2024, venue="arXiv")
+        fake_leads_q1 = [
+            dict(id="arxiv:2401.00001", title="Already Cited Cutoff Paper", year=2024, venue="arXiv", authors=["A"], indexes=["arXiv"]),
+            dict(id="doi:10.9999/paywalled", title="Paywalled Classic", year=1985, venue="J", authors=["B"], indexes=["Crossref"]),
+            dict(id="arxiv:2402.00002", title="Lamplighter L2 Cutoff One", year=2024, venue="arXiv", authors=["C"], indexes=["arXiv"]),
+            dict(id="arxiv:2402.00003", title="Lamplighter L2 Cutoff Two", year=2024, venue="arXiv", authors=["D"], indexes=["arXiv"]),
+        ]
+        fake_leads_q2 = [
+            dict(id="arxiv:2402.00004", title="Hodge Dirac Graphs Three", year=2024, venue="arXiv", authors=["E"], indexes=["arXiv"]),
+            dict(id="arxiv:2402.00005", title="Hodge Dirac Graphs Four Over Cap", year=2024, venue="arXiv", authors=["F"], indexes=["arXiv"]),
+        ]
+        def fake_search(q):
+            leads = fake_leads_q1 if "lamplighter" in q.lower() else fake_leads_q2
+            return dict(query=q, checked_utc="2026-01-01T00:00:00+00:00",
+                        sources={"arXiv": dict(status="ok", returned=len(leads), retained=len(leads), invalid=0),
+                                 "Crossref": dict(status="ok", returned=1, retained=1, invalid=0)},
+                        leads=leads)
+        def fake_resolve(ident):
+            if ident == "doi:10.9999/paywalled":
+                return dict(id=ident, title="Paywalled Classic", authors=["B"], year=1985, venue="J")
+            code = ident.split(":")[1]
+            return dict(id=ident, title=f"Title for {code}", authors=["Author"], year=2024, venue="arXiv")
+        def fake_collect(sess, pkt, fb, *, keys=None):
+            return {k: dict(status="read", edition="arXiv", readings=[dict(first=1, last=2, results=[], limits="None")])
+                    for k in (keys or ())}
+
+        sess = Mock(root=self.root, work=self.root / "work/draft-1", mode="mixed", cfg={}, tracker=None)
+        packet = dict(question="Cutoff on lamplighter graphs", references={"old": existing_ref})
+        with patch.object(discovery, "search", side_effect=fake_search) as m_search, \
+                patch.object(evidence, "resolve", side_effect=fake_resolve), \
+                patch.object(mp_lit, "collect", side_effect=fake_collect) as m_collect:
+            added, failed = mp_lit.fetch_requested(sess, packet, texts)
+        self.assertEqual(m_search.call_count, 2)
+        self.assertEqual(len(added), 3)  # Capped at MAX_SEARCH_ADDED=3; existing + paywalled skipped, 4th capped.
+        self.assertEqual(failed, [])
+        self.assertEqual(len(packet["references"]), 4)
+        self.assertIn("literature_search", packet)
+        self.assertEqual(len(packet["literature_search"]["supplemental_queries"]), 2)
+        self.assertEqual(m_collect.call_count, 1)
+        self.assertEqual(set(packet["source_reviews"]), set(added))
+        saved = read(sess.work / "fetched-citations.json")
+        self.assertEqual(len(saved["queries"]), 2)
+        self.assertEqual(set(saved["added"]), set(added))
+        self.assertEqual(set(saved["reports"]), set(added))
+        # Calling again with the already-executed search texts skips duplicate queries.
+        self.assertEqual(mp_lit.extract_search_queries(texts[:3], existing_search=packet["literature_search"]), [])

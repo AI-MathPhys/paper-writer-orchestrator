@@ -46,6 +46,28 @@ class GovernanceTests(unittest.TestCase):
         self.assertEqual(triaged["blocking"], [*triaged["p0"], *triaged["p1"]])
         self.assertEqual(triaged["advisory"], triaged["p2"])
 
+    def test_unresolved_paywalled_and_out_of_scope_classified_as_p2_while_defects_stay_p0(self):
+        triaged = severity.triage([
+            ("unresolved", "Missing proof of Lemma 3 in Section 2."),
+            ("unresolved", "Proof of Theorem 2 is unavailable."),
+            ("unresolved", "Theorem 2 has a sign error; left for future work."),
+            ("unresolved", "Published-edition verification for 1978 journal PDF failed with HTTPError (paywalled historical edition, transparently disclosed)."),
+            ("unresolved", "1982 historical monograph unavailable for full-text check."),
+            ("unresolved", "Extension to infinite-volume dynamics is out of scope and deferred to a companion paper as future work."),
+            ("unresolved", "Generalization beyond the scope of the finite-graph theorem."),
+        ])
+        self.assertEqual(len(triaged["p0"]), 3)
+        self.assertEqual(triaged["p1"], [])
+        self.assertEqual(len(triaged["p2"]), 4)
+        self.assertIn("Missing proof of Lemma 3 in Section 2.", triaged["p0"])
+        self.assertIn("Proof of Theorem 2 is unavailable.", triaged["p0"])
+        self.assertIn("Theorem 2 has a sign error; left for future work.", triaged["p0"])
+        for adv in triaged["p2"]:
+            self.assertNotIn(adv, triaged["blocking"])
+        editor_md = (Path(__file__).resolve().parents[1] / "profiles/mathematical-physics/editor.md").read_text(encoding="utf8")
+        self.assertIn("paywalled", editor_md)
+        self.assertIn("out-of-scope", editor_md)
+
     def test_revise_from_draft_bridge_and_roundtrip(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

@@ -139,6 +139,92 @@ class Layout(unittest.TestCase):
             self.assertEqual(report["status"],"pass-limit")
             self.assertEqual(len(report["passes"]),layout.MAX_PASSES+1)
 
+    def test_parallel_inspect_merges_chunks_deterministically_and_retries_invalid(self):
+        import time
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / "paper"
+            pdf = folder / "main.pdf"
+            write(pdf, "pdf-bytes")
+            out_tmp = root / "tmp"
+            out_tmp.mkdir()
+
+            def fake_pdftoppm(cmd, **kw):
+                prefix = Path(cmd[-1])
+                for p in range(1, 13):
+                    (prefix.parent / f"{prefix.name}-{p:02d}.png").write_bytes(f"png-{p}".encode())
+
+            attempts = {}
+            def judge(task, batch):
+                pages = list(task["pages"])
+                first = pages[0]
+                attempts[first] = attempts.get(first, 0) + 1
+                # Make later chunks finish earlier to prove deterministic chunk-order merge.
+                if first == 1:
+                    time.sleep(0.06)
+                elif first == 6 and attempts[first] == 1:
+                    # Trigger Stop retry on chunk 2 (missing page).
+                    return dict(pages=[6], issues=[])
+                elif first == 6:
+                    time.sleep(0.03)
+                target_page = pages[1] if len(pages) > 1 else pages[0]
+                sec = task["pages"][target_page][0]
+                return dict(pages=pages, issues=[issue(target_page, sec)])
+
+            view = dict(
+                starts={"abstract": 1, "s1": 2, "s2": 6, "s3": 11},
+                end=12,
+                budget=dict(track="mathematical-physics"),
+            )
+            with patch.object(layout.shutil, "which", return_value="/usr/bin/pdftoppm"), \
+                    patch.object(layout.subprocess, "run", side_effect=fake_pdftoppm):
+                rec, _ = layout.inspect(folder, view, judge, out_tmp)
+            self.assertEqual(rec["reviewed_pages"], list(range(1, 13)))
+            self.assertEqual([i["page"] for i in rec["issues"]], [2, 7, 12])
+            self.assertEqual(attempts[6], 2)
+
+    def test_parallel_refine_preserves_order_isolates_unsafe_edit_and_score_selection(self):
+        import threading, time
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "paper"
+            lock = threading.Lock()
+            def preview(state):
+                write(folder / "main.tex", str(sorted(state.items())))
+                return dict(starts={"s1": 1, "s2": 2, "s3": 3})
+
+            def inspect_fn(path, view, judge, tmpdir):
+                text = (folder / "main.tex").read_text()
+                issues = []
+                if "('s1', 'old')" in text:
+                    issues.append(issue(1, "s1"))
+                if "('s2', 'old')" in text:
+                    issues.append(issue(2, "s2"))
+                if "('s3', 'old')" in text:
+                    issues.append(issue(3, "s3"))
+                return dict(issues=issues, errors=[], warnings=[],
+                            page_sha256={1: text}, pdf_sha256=text), {1: None, 2: None, 3: None}
+
+            def revise(state, key, feedback, imgs):
+                if key == "s1":
+                    time.sleep(0.05)
+                elif key == "s2":
+                    time.sleep(0.02)
+                    raise layout.UnsafeEdit("Protected math changed")
+                with lock:
+                    state[key] = "fixed"
+                return True
+
+            init = {"s1": "old", "s2": "old", "s3": "old"}
+            with patch.object(layout, "inspect", inspect_fn):
+                selected, pending = layout.refine(folder, init, preview, True, revise, parallel_sections=True)
+            report = read(folder.parent / "layout-review.json")
+            self.assertEqual(report["passes"][0]["changed"], ["s1", "s3"])
+            self.assertEqual(report["passes"][0]["rejected"], {"s2": "Protected math changed"})
+            self.assertEqual(report["selected"], 1)
+            self.assertEqual(selected, {"s1": "fixed", "s2": "old", "s3": "fixed"})
+            self.assertEqual(len(pending), 1)
+            self.assertIn("s2", pending[0])
+
 
 @unittest.skipUnless(os.getenv("PWO_TEX_TEST"), "Requires TeX and Poppler")
 class Rendered(unittest.TestCase):

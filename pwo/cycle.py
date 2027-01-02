@@ -387,6 +387,18 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
 
                 search = discovery.for_project(root, config, live=live, required=discover, outline=outline["query"],
                                                verified=refs.values() if refresh else ())
+                if live and config.get("public_query") is not False and previous:
+                    from .mathphys import literature as _mp_lit
+                    prior_notes = list(previous.get("tasks", ())) + [
+                        e.get("problem", "") + " " + e.get("action", "")
+                        for items in edits.values() if isinstance(items, list)
+                        for e in items if isinstance(e, dict)
+                    ]
+                    for q in _mp_lit.extract_search_queries(prior_notes, existing_search=search):
+                        try:
+                            search = _mp_lit.merge_literature_search(search, discovery.search(q))
+                        except (OSError, Stop, KeyError, TypeError, ValueError):
+                            pass
                 if search:
                     # The blind novelty panel sees the same public hits, never the writer's assessment.
                     write(snapshot/"evidence/literature-search.json", search)
@@ -448,14 +460,18 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                 def judge(task, images):
                     return agents.ask("layout", snapshot, task, "astra", retry, images=images)
 
+                import threading
+                ml_revise_lock = threading.Lock()
+
                 def revise(candidate, key, feedback, images):
                     def request(payload):
                         lead = routes["writer"][0] if mode == "live" else routes["writer"]
                         return agents.ask("layout-writer", snapshot, payload, lead, retry, images=images)
-                    return page_review.ml_edit(candidate[0], key, feedback, request, article)
+                    return page_review.ml_edit(candidate[0], key, feedback, request, article, lock=ml_revise_lock)
 
                 (draft, items), _ = page_review.refine(pdf_dir, (draft, assets.items), preview, judge if live else None,
-                                                        None if review_only else revise, assets.repair)
+                                                        None if review_only else revise, assets.repair,
+                                                        parallel_sections=True)
                 visuals, settings = assets.sync(items,final=True)
                 displays = paper.styled(paper.arrange(displays,visuals),settings)
                 if chart:
