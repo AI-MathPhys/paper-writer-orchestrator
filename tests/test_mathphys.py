@@ -126,6 +126,31 @@ class Contracts(unittest.TestCase):
         with self.assertRaisesRegex(Stop, "Node collision"):
             render.diagram(scene, 1, str)
 
+    def test_tikz_dense_math_label_allowed_and_figure_review_notes_budget(self):
+        # Dense LaTeX macros: raw_len in (96, 192], visible_len <= 48.
+        dense = (r"$\operatorname{Cov}(e^{-sT}, \widehat{\mathcal{P}}_T)"
+                 r" + \mathcal{L}_{\mathrm{sym}}(\mathbf{x}) \leqslant \varepsilon$")
+        self.assertGreater(len(dense), 96)
+        self.assertLessEqual(len(dense), 192)
+        self.assertLessEqual(render._label_length(dense), 48)
+        scene = dict(
+            nodes=[dict(x=1.0, y=2.0, label=dense, style="box"),
+                   dict(x=6.0, y=2.0, label=r"$\mathcal{M}(s)$", style="box")],
+            edges=[[0, 1, "arrow"]], paths=[],
+            lead="Compare operators.", caption="Schematic.",
+        )
+        self.assertIn("tikzpicture", render.diagram(scene, 1, lambda s: render.text(s, {}, {}, [])))
+        # Visible length > 48 remains strictly rejected, and raw_len > 192 is rejected.
+        too_wide = dict(scene, nodes=[dict(x=1.0, y=2.0, label="A" * 49, style="box"), scene["nodes"][1]])
+        with self.assertRaisesRegex(Stop, "visible_len=49"):
+            render.diagram(too_wide, 1, str)
+        too_raw = dict(scene, nodes=[dict(x=1.0, y=2.0, label=r"$" + r"\mathrm{x}" * 20 + r"$", style="box"), scene["nodes"][1]])
+        self.assertGreater(len(too_raw["nodes"][0]["label"]), 192)
+        with self.assertRaisesRegex(Stop, r"need <=192"):
+            render.diagram(too_raw, 1, str)
+        rules = engine.guidelines("CMP", "figure-review")
+        self.assertIn("48 visible characters", rules)
+
     def test_supervise_validators_for_figure_director_and_layout(self):
         from pwo.mathphys import supervise
         claims = research.graph(example.CLAIMS)
@@ -185,6 +210,84 @@ class Contracts(unittest.TestCase):
         self.assertIn("completed", seen["abstract"])
         self.assertIn("documents", seen["introduction"])
         self.assertIn("prior_draft_for_revision", seen["introduction"])
+
+    def test_abstract_compact_digest_and_polish_drops_completed(self):
+        abstract_tasks = []
+        original = example.answer
+        def respond(role, task):
+            if role == "abstract":
+                abstract_tasks.append(deepcopy(task))
+                return dict(paragraphs=[f"Standalone summary attempt {len(abstract_tasks)}."])
+            if role == "review" and task.get("target") == "abstract" and len(abstract_tasks) == 1:
+                return dict(verdict="REVISE", assessment="Needs tighter opening.",
+                            improvement="State the hypothesis.", edits=["Tighten the opening sentence."])
+            return original(role, task)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sess = engine.Session(root, dict(venue="CMP", example=True), root/"work")
+            with patch.object(example, "answer", side_effect=respond), patch.object(render, "compile_paper", return_value=[]):
+                writing.build(sess, dict(references={}), "Question", research.graph(example.CLAIMS), root/"out", [])
+        self.assertEqual(len(abstract_tasks), 2)
+        t0, t1 = abstract_tasks
+        self.assertIn("completed", t0)
+        by_kind = {}
+        for item in t0["completed"]:
+            by_kind.setdefault(item["kind"], []).append(item)
+        self.assertIn("paragraphs", by_kind["introduction"][0])
+        self.assertIn("paragraphs", by_kind["conclusion"][0])
+        for mid in by_kind["mathematics"]:
+            self.assertEqual(set(mid), {"kind", "heading", "purpose", "opening", "closing"})
+        # Attempt 1 drops completed while keeping previous, revision, thesis, outline, and proof-stripped claims.
+        self.assertNotIn("completed", t1)
+        for kept in ("previous", "revision", "thesis", "outline", "claims"):
+            self.assertIn(kept, t1)
+        self.assertTrue(all("proof" not in c for c in t1["claims"].values()))
+        # Existing full-body cache hit on attempt 0 is preserved via session.has_cached.
+        cached_tasks = []
+        def respond_cached(role, task):
+            if role == "abstract":
+                cached_tasks.append(deepcopy(task))
+            return original(role, task)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sess = engine.Session(root, dict(venue="CMP", example=True), root/"work")
+            with patch.object(sess, "has_cached", return_value=True), \
+                    patch.object(example, "answer", side_effect=respond_cached), \
+                    patch.object(render, "compile_paper", return_value=[]):
+                writing.build(sess, dict(references={}), "Question", research.graph(example.CLAIMS), root/"out", [])
+        self.assertEqual(len(cached_tasks), 1)
+        self.assertTrue(all("paragraphs" in u for u in cached_tasks[0]["completed"]))
+
+    def test_parallel_rejected_figure_regeneration(self):
+        original = example.answer
+        revise_calls = []
+        fig_calls = []
+        def respond(role, task):
+            if role == "figure":
+                fig_calls.append((task["job"]["claim"], "previous" in task))
+            if role == "figure-review" and len(revise_calls) < 2:
+                revise_calls.append(task["job"]["claim"])
+                return dict(verdict="REVISE", assessment="Refine labels.",
+                            improvement="Clarify arrow.", edits=["Clarify arrow direction."])
+            return original(role, task)
+        parallel_calls = []
+        orig_parallel = writing.parallel
+        def track_parallel(keys, job, **kw):
+            parallel_calls.append(list(keys))
+            return orig_parallel(keys, job, **kw)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sess = engine.Session(root, dict(venue="CMP", example=True), root/"work")
+            dummy_imgs = [root / "f1.png", root / "f2.png"]
+            for p in dummy_imgs:
+                p.write_bytes(b"png")
+            with patch.object(example, "answer", side_effect=respond), \
+                    patch.object(writing, "parallel", side_effect=track_parallel), \
+                    patch.object(render, "compile_paper", return_value=dummy_imgs):
+                writing.build(sess, dict(references={}), "Question", research.graph(example.CLAIMS), root/"out", [])
+        self.assertEqual(len(revise_calls), 2)
+        self.assertIn([0, 1], parallel_calls)
+        self.assertEqual(sum(1 for _, is_repair in fig_calls if is_repair), 2)
 
     def test_imported_sections(self):
         s = r"\begin{abstract}Summary.\end{abstract}\section{Introduction}Question.\section{Proof}Argument.\section{Outlook}Implication."

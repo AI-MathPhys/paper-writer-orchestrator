@@ -1,6 +1,6 @@
 """Separate writing sessions, local critical readings and rendered figure checks."""
 import re
-from .. import displays, hygiene, layout, lengths, tone
+from .. import agents, displays, hygiene, layout, lengths, tone
 from ..common import Stop, check, nonempty, strings, write, read
 from ..policy import reserved_heading
 from . import render
@@ -117,6 +117,26 @@ def validate_unit(unit):
     check(markers == unit["claims"], "Keep every assigned claim in the agreed position")
     if unit["kind"] == "abstract":
         check(len(paras) == 1 and not re.search(r"\[@|\[\[|\{\{", paras[0]), "Use a standalone abstract")
+
+
+def _abstract_digest(units):
+    """Compact body digest for abstract drafting: full intro/conclusion, framing for middle sections."""
+    if not isinstance(units, list):
+        return units
+    digest = []
+    for u in units:
+        if not isinstance(u, dict) or u.get("kind") in ("introduction", "conclusion"):
+            digest.append(u)
+        else:
+            paras = u.get("paragraphs") or []
+            digest.append(dict(
+                kind=u.get("kind", ""),
+                heading=u.get("heading", ""),
+                purpose=u.get("purpose", ""),
+                opening=paras[0] if paras else "",
+                closing=paras[-1] if paras else "",
+            ))
+    return digest
 
 
 def transitions(units):
@@ -320,7 +340,15 @@ def build(session, packet, thesis, claims, folder, feedback, *, repair=None):
         if neighbors:
             task["neighbors"] = neighbors
         if full:
-            task["completed"] = full
+            if kind == "abstract":
+                lead0 = "neon" if agents.GEMINI_FULL else "astra"
+                full_task = dict(task, completed=full)
+                if hasattr(session, "has_cached") and session.has_cached(kind, full_task, model=lead0):
+                    task["completed"] = full
+                else:
+                    task["completed"] = _abstract_digest(full)
+            else:
+                task["completed"] = full
         for attempt in range(2):
             result = coauthor(session, kind, task, lead="neon" if not attempt else "astra")
             unit = dict(spec, paragraphs=result["paragraphs"])
@@ -349,6 +377,8 @@ def build(session, packet, thesis, claims, folder, feedback, *, repair=None):
             if review["verdict"] == "PASS":
                 break
             task.update(previous=unit, revision=review)
+            if kind == "abstract":
+                task.pop("completed", None)
         targets[key], reports[key] = target, review
         return unit
     def one(i, completed=None):
@@ -438,8 +468,8 @@ def build(session, packet, thesis, claims, folder, feedback, *, repair=None):
                 tasks[i].update(previous=target["scene"], revision=review)
         if not rejected or attempt:
             break
-        for i in rejected:
-            article["figures"][i] = make(i)
+        for i, fig in parallel(rejected, make).items():
+            article["figures"][i] = fig
     paper_dir = folder / "paper"
     measured = paper_dir / "section-budget.json"
     original = article

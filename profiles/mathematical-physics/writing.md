@@ -68,4 +68,4 @@ Make a compact, accurate vector illustration with clear short labels. Choose eit
 Show logical or physical relationships only. Label schematic constructions honestly. Never invent quantitative observations.
 
 ## figure-review
-Inspect the rendering against the local result. Test the direction of every arrow, conventions, legibility, cropping, caption and actual explanatory value. Return {"verdict":"PASS or REVISE","edits":["required changes"],"assessment":"what readers see","improvement":"specific change or what to preserve"}.
+Inspect the rendering against the local result. Test the direction of every arrow, conventions, legibility, cropping, caption and actual explanatory value. Respect the renderer's TikZ node-label budget (at most 48 visible characters per node; place long equations or multi-clause definitions in the caption instead of asking to pack them into a single node box). Return {"verdict":"PASS or REVISE","edits":["required changes"],"assessment":"what readers see","improvement":"specific change or what to preserve"}.

@@ -1,6 +1,7 @@
 """Fresh read-only working copies for each model invocation."""
 from contextlib import contextmanager
 from contextvars import ContextVar
+import inspect
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,7 @@ SKILLS = Path(__file__).resolve().parents[1] / "skills"
 GEMINI_PAUSE = SKILLS.parent / "local/gemini-paused"
 GEMINI_SELECT = SKILLS.parent / "local/gemini-selective"
 EXTERNAL_LEAN = SKILLS.parent / "local/external-lean"
+ROLE_MODELS = SKILLS.parent / "local/role-models.json"
 ROUTING_PROFILES = ("full", "lean-external")
 # Freeze assignments for one process. Recheck the local pause before every
 # Antigravity subprocess, including retries by an already running controller.
@@ -151,8 +153,68 @@ def selective_assignment(role, task):
     return False
 
 
+def _role_model_override(provider_key, cli_provider, assignment, model, effort):
+    """Apply optional local/role-models.json overrides without altering MODELS cache keys."""
+    if not assignment or not ROLE_MODELS.is_file():
+        return model, effort
+    role = assignment[0] if isinstance(assignment, (tuple, list)) and assignment else None
+    if not isinstance(role, str) or not role:
+        return model, effort
+    try:
+        cfg = read(ROLE_MODELS)
+    except (OSError, ValueError, Stop):
+        return model, effort
+    if not isinstance(cfg, dict):
+        return model, effort
+    scoped_hit = False
+    spec = None
+    for scope in (provider_key, cli_provider):
+        scoped = cfg.get(scope)
+        if isinstance(scoped, dict) and role in scoped:
+            spec = scoped[role]
+            scoped_hit = True
+            break
+    if spec is None and role in cfg:
+        spec = cfg[role]
+    if spec is None:
+        return model, effort
+    if isinstance(spec, str):
+        new_model, new_effort, only_provider = spec.strip(), None, None
+    elif isinstance(spec, dict):
+        new_model = spec.get("model")
+        new_effort = spec.get("effort")
+        only_provider = spec.get("provider")
+    else:
+        return model, effort
+    if only_provider is not None and only_provider not in (provider_key, cli_provider):
+        return model, effort
+    if isinstance(new_model, str) and new_model.strip():
+        cand = new_model.strip()
+        if not scoped_hit and only_provider is None:
+            low = cand.lower()
+            if cli_provider != "agy" and ("gemini" in low or low == "auto"):
+                return model, effort
+            if cli_provider == "agy" and low.startswith(("gpt-", "claude-")):
+                return model, effort
+        model = cand
+    if isinstance(new_effort, str):
+        effort = new_effort.strip()
+    return model, effort
+
+
+def _accepts_assignment(fn):
+    target = getattr(fn, "side_effect", None) if hasattr(fn, "side_effect") else None
+    fn = target if callable(target) else fn
+    try:
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return True
+    return ("assignment" in sig.parameters
+            or any(p.kind is inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()))
+
+
 def assigned_call(provider, role, task, prompt, cwd, retry):
-    if family(provider) == "agy" and GEMINI_SELECTIVE:
+    if invoke is _REAL_INVOKE or (family(provider) == "agy" and GEMINI_SELECTIVE) or _accepts_assignment(invoke):
         return invoke(provider, prompt, cwd, retry, assignment=(role, task))
     return invoke(provider, prompt, cwd, retry)
 
@@ -370,11 +432,14 @@ def _json_reply(raw):
 
 def invoke(provider, prompt, cwd, retry=False, timeout=CALL_TIMEOUT, *, assignment=None):
     flags = []
+    provider_key = provider
     if provider == "claude":
         provider = "opus"
     if provider in MODELS:
+        provider_key = provider
         provider, model, effort = MODELS[provider]
-        flags = ["--model", model, "--effort", effort]
+        model, effort = _role_model_override(provider_key, provider, assignment, model, effort)
+        flags = ["--model", model] + (["--effort", effort] if effort else [])
     if provider == "agy" and GEMINI_SELECTIVE:
         check(assignment and selective_assignment(*assignment), "Selective Gemini requires an eligible assignment")
     path = executable(provider)
@@ -428,6 +493,9 @@ def invoke(provider, prompt, cwd, retry=False, timeout=CALL_TIMEOUT, *, assignme
             reason = "quota exceeded" if limited else f"exit {proc.returncode}"
             raise Stop(f"{provider} stopped ({reason})")
         time.sleep(random.randint(900, 1800))
+
+
+_REAL_INVOKE = invoke
 
 
 def _page_review(source, work, files, provider, role, context, retry, limit):

@@ -152,8 +152,8 @@ def diagram(scene, index, prose, item=None):
         visible_len = _label_length(label) if isinstance(label, str) else 999
         check(all(type(z) in (float, int) and math.isfinite(z) for z in (x,y))
               and 0 <= x <= 10 and 0 <= y <= 5 and isinstance(label, str)
-              and visible_len <= 48 and len(label) <= 96,
-              f"Invalid node[{i}]: x={x} (need [0,10]), y={y} (need [0,5]), visible_len={visible_len} (need <=48), raw_len={len(label) if isinstance(label, str) else None} (need <=96)")
+              and visible_len <= 48 and len(label) <= 192,
+              f"Invalid node[{i}]: x={x} (need [0,10]), y={y} (need [0,5]), visible_len={visible_len} (need <=48), raw_len={len(label) if isinstance(label, str) else None} (need <=192)")
         for j, p in enumerate(nodes[:i]):
             d = math.hypot(x-p["x"], y-p["y"])
             check(d > .25, f"Node collision between node[{j}] ({p['x']},{p['y']}) and node[{i}] ({x},{y}): dist={d:.2f}<=0.25")

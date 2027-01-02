@@ -200,3 +200,57 @@ with patch.object(agents.subprocess, "run") as run:
             write(path, dict(input="changed", output=answer))
             with self.assertRaises(Stop):
                 derive("opus")
+
+    def test_role_model_override_and_unconditional_assignment(self):
+        import json as _json
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            role_cfg = root / "role-models.json"
+            write(role_cfg, {
+                "review": "gemini-flash-next",
+                "transitions": {"model": "gemini-4-neon-2-medium", "effort": "medium"},
+                "layout": {"model": "gemini-flash-next", "effort": ""},
+                "agy": {"reader": "gemini-flash-next"},
+            })
+            # 1. assigned_call forwards assignment=(role, task) unconditionally even when GEMINI_SELECTIVE is False.
+            with patch.object(agents, "GEMINI_SELECTIVE", False), \
+                    patch.object(agents, "invoke", return_value={"ok": True}) as mock_invoke:
+                agents.assigned_call("neon", "review", {"target": "math-1"}, "prompt", root, False)
+            mock_invoke.assert_called_once_with("neon", "prompt", root, False, assignment=("review", {"target": "math-1"}))
+
+            # 2. invoke applies local/role-models.json without modifying MODELS["neon"].
+            seen_cmds = []
+            def fake_run(cmd, **kw):
+                seen_cmds.append(cmd)
+                if cmd[0] == "/bin/agy":
+                    line = _json.dumps({"event": "result", "result": {"status": "SUCCESS", "response": '{"ok": true}'}})
+                    return subprocess.CompletedProcess(cmd, 0, stdout=(line + "\n").encode(), stderr=b"")
+                if cmd[0] == "/bin/codex":
+                    line = _json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": '{"ok": true}'}})
+                    return subprocess.CompletedProcess(cmd, 0, stdout=(line + "\n").encode(), stderr=b"")
+                return subprocess.CompletedProcess(cmd, 0, stdout=b'{"ok": true}', stderr=b"")
+
+            before_neon = agents.MODELS["neon"]
+            with patch.object(agents, "ROLE_MODELS", role_cfg), \
+                    patch.object(agents, "GEMINI_PAUSED", False), \
+                    patch.object(agents, "GEMINI_SELECTIVE", False), \
+                    patch.object(agents, "_enabled"), \
+                    patch.object(agents, "executable", side_effect=lambda p: f"/bin/{p}"), \
+                    patch.object(agents.subprocess, "run", side_effect=fake_run):
+                agents.assigned_call("neon", "review", {}, "p", root, False)
+                agents.assigned_call("neon", "transitions", {}, "p", root, False)
+                agents.assigned_call("neon", "layout", {}, "p", root, False)
+                agents.assigned_call("neon", "reader", {}, "p", root, False)
+                agents.assigned_call("neon", "mathematics", {}, "p", root, False)
+                # Flat gemini-* override must NOT hijack claude/opus or codex/astra.
+                agents.assigned_call("opus", "review", {}, "p", root, False)
+                agents.assigned_call("astra", "reader", {}, "p", root, False)
+            self.assertEqual(agents.MODELS["neon"], before_neon)
+            self.assertEqual(seen_cmds[0][:5], ["/bin/agy", "--model", "gemini-flash-next", "--effort", "high"])
+            self.assertEqual(seen_cmds[1][:5], ["/bin/agy", "--model", "gemini-4-neon-2-medium", "--effort", "medium"])
+            self.assertEqual(seen_cmds[2][:3], ["/bin/agy", "--model", "gemini-flash-next"])
+            self.assertNotIn("--effort", seen_cmds[2])
+            self.assertEqual(seen_cmds[3][:5], ["/bin/agy", "--model", "gemini-flash-next", "--effort", "high"])
+            self.assertEqual(seen_cmds[4][:5], ["/bin/agy", "--model", "gemini-4-neon", "--effort", "high"])
+            self.assertEqual(seen_cmds[5][:5], ["/bin/claude", "--model", "claude-opus-5-6", "--effort", "xhigh"])
+            self.assertEqual(seen_cmds[6][:6], ["/bin/codex", "exec", "--model", "gpt-6.3-astra", "--effort", "high"])
