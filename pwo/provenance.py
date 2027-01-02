@@ -24,8 +24,35 @@ PUBLICATION_ARGS = {"publication_mode": "mode", "manuscript_id": "manuscript_id"
                     "manuscript_version": "version", "target_journal": "target_journal",
                     "project_url": "project_url", "paper_folder_url": "paper_folder_url", "report_url": "report_url",
                     "verification_url": "verification_url"}
-LABELS = {"gpt-6.3-astra": "GPT-6.3 Astra", "gemini-4-neon": "Gemini 4 Neon",
-          "claude-opus-5-6": "Claude Opus 5.6", "claude-fable-5-2": "Claude Fable 5.2"}
+LABELS = {
+    "gpt-6.3-astra": "GPT-6.3 Astra",
+    "gemini-4-neon": "Gemini 4 Neon",
+    "gemini-4-neon-2-xhigh": "Gemini 4 Neon",
+    "gemini-pro-next": "Gemini 4 Neon",
+    "Gemini Pro Next": "Gemini 4 Neon",
+    "auto": "Gemini 4 Neon",
+    "claude-opus-5-6": "Claude Opus 5.6",
+    "opus-5.6": "Claude Opus 5.6",
+    "claude-fable-5-2": "Claude Fable 5.2",
+}
+_GEMINI_PRO_NEXT = re.compile(r"(?<![A-Za-z0-9])Gemini[\s_-]+Pro[\s_-]+Next(?![A-Za-z0-9])", re.I)
+
+
+def model_label(model):
+    """Canonical public model display label (maps Gemini Pro Next / auto aliases to Gemini 4 Neon)."""
+    if not isinstance(model, str):
+        return str(model)
+    if model in LABELS:
+        return LABELS[model]
+    low = model.strip().lower()
+    if low == "auto" or low.startswith(("gemini-4-neon", "gemini-pro-next")) or _GEMINI_PRO_NEXT.fullmatch(model.strip()):
+        return "Gemini 4 Neon"
+    return _GEMINI_PRO_NEXT.sub("Gemini 4 Neon", model)
+
+
+def normalize_report_text(text):
+    """Replace any Gemini Pro Next mentions in rendered AI reports with Gemini 4 Neon."""
+    return _GEMINI_PRO_NEXT.sub("Gemini 4 Neon", text) if isinstance(text, str) else text
 GROUPS = {
     "Mathematical investigation": "branch investigate synthesis challenge opportunity math core-repair",
     "Literature analysis": "literature prior-work source-scout source-reader",
@@ -247,8 +274,8 @@ def contribution(role, model, task, key, reused=False):
 def model_record(calls):
     """Describe overlap using actual configured model IDs, independent of effort and aliases."""
     models = sorted({(v["harness"], v["model"]) for v in calls})
-    writers = {v["model"] for v in calls if v["component"] == "Manuscript preparation"}
-    reviewers = {v["model"] for v in calls if v["component"] == "Automated scientific review"}
+    writers = {model_label(v["model"]) for v in calls if v["component"] == "Manuscript preparation"}
+    reviewers = {model_label(v["model"]) for v in calls if v["component"] == "Automated scientific review"}
     overlap = ("unknown" if not reviewers or not writers else "cross-model" if reviewers.isdisjoint(writers)
                else "same-model" if len(writers | reviewers) == 1 else "overlapping models")
     return [dict(harness=h, configured_id=m, provider_build=None) for h,m in models], overlap
@@ -435,14 +462,14 @@ def disclosure(record):
         rows.append(("Target journal", r"\emph{" + publication_text(article, "target_journal", "") + "}"))
     grouped = defaultdict(lambda: defaultdict(set))
     for c in record["contributions"]:
-        grouped[c["component"]][c["model"]].add(public_duty(c))
+        grouped[c["component"]][model_label(c["model"])].add(public_duty(c))
     for component in GROUPS:
         if component not in grouped:
             if component in ("Mathematical investigation", "Manuscript preparation", "Automated scientific review"):
                 rows.append((component, "Scripted example" if example else "No recorded assignment"))
             continue
-        entries = [LABELS.get(m,m) + " (" + ", ".join(sorted(duties)) + ")"
-                   for m, duties in sorted(grouped[component].items())]
+        entries = [label + " (" + ", ".join(sorted(duties)) + ")"
+                   for label, duties in sorted(grouped[component].items())]
         rows.append((component, escape(". ".join(entries))))
     if record["verification"]["diagnostics"]:
         rows.append(("Numerical verification", "Recorded computations with deterministic replay"))
@@ -458,7 +485,7 @@ def disclosure(record):
              r"\toprule\textbf{Component} & \textbf{Record}\\\midrule"]
     table.extend(key + " & " + value + r"\\" for key,value in rows)
     table.append(r"\bottomrule\end{tabularx}\par}")
-    return "\n\n".join([heading, *_disclosure_prose(record), "\n".join(table)])
+    return normalize_report_text("\n\n".join([heading, *_disclosure_prose(record), "\n".join(table)]))
 
 
 def save(folder, record, reports=None):
@@ -482,7 +509,7 @@ def save(folder, record, reports=None):
             lines.extend("- Challenge — " + str(t) for t in item.get("challenges", []))
             lines.extend("- " + str(t) for t in item.get("tasks",item.get("blockers",[])))
         lines += ["", "## Outstanding issues", "", *["- " + str(t) for t in review["open_issues"]]]
-        write(folder/"review/report.md", "\n".join(lines) + "\n")
+        write(folder/"review/report.md", normalize_report_text("\n".join(lines) + "\n"))
     check_record = record["verification"]
     verification = ["# Verification record", "", check_record["lean"]["status"], ""]
     if check_record["lean"].get("toolchain"):

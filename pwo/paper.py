@@ -65,7 +65,7 @@ def ai_use_statement(publication, record=None):
         lines.append(r"\par\noindent " + label + r" \quad " + address)
     if links["report_url"]:
         lines.append(r"\par\noindent Scientific review report \quad " + publication_url(links, "report_url"))
-    return "\n".join(lines)
+    return provenance.normalize_report_text("\n".join(lines))
 
 
 def code_line(publication):

@@ -162,7 +162,7 @@ def review(tex, journal, folder, *, allow_partial=False, binding=None, material=
 def render(panel, title, version, out):
     """Print the individual judgments without a synthesis vote or editorial rewrite."""
     from .paper import escape
-    from .provenance import LABELS
+    from .provenance import model_label, normalize_report_text
     journal = panel["target_journal"]
     pending = [m for m in PANEL if m not in panel["reviewers"]]
     check(pending == panel.get("pending", []) and len(pending) <= 1
@@ -175,7 +175,7 @@ def render(panel, title, version, out):
         note += (" Each referee read the long manuscript in parts and based the final "
                  "assessment on their own notes and source excerpts.")
     if pending:
-        label = LABELS[agents.MODELS[pending[0]][1]]
+        label = model_label(agents.MODELS[pending[0]][1])
         note += f" The {label} report is pending. No recommendation is attributed to it."
     md = ["# Referee reports", "", title, "", f"{version} · Target journal *{journal}*", "", note, ""]
     tex = [r"""\documentclass[11pt,a4paper]{article}
@@ -202,7 +202,7 @@ def render(panel, title, version, out):
         validate(row)
         check(receipt["output"] == fingerprint(row) and receipt["model"] == list(agents.MODELS[model]),
               "Referee attribution or content changed")
-        name = LABELS[receipt["model"][1]]
+        name = model_label(receipt["model"][1])
         if model == "astra-math":
             name = "ChatGPT (" + name + ")"
         heading = f"Referee {i}"
@@ -235,8 +235,8 @@ def render(panel, title, version, out):
                 tex.append(escape(content) + r"\par")
     tex.append(r"\end{document}")
     write(out/"referees.json", panel)
-    write(out/"report.md", "\n".join(md))
-    write(out/"report.tex", "\n".join(tex) + "\n")
+    write(out/"report.md", normalize_report_text("\n".join(md)))
+    write(out/"report.tex", normalize_report_text("\n".join(tex) + "\n"))
 
 
 def main(argv=None):

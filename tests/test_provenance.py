@@ -380,6 +380,74 @@ class Disclosure(unittest.TestCase):
             self.assertIn(response["challenges"][0],report)
         self.assertIn("same-model", report)
 
+    def test_gemini_pro_next_aliases_render_as_gemini_4_neon(self):
+        from pwo import paper, referees, release
+        from pwo.formal import fingerprint
+        for alias in ("auto", "gemini-pro-next", "Gemini Pro Next", "gemini-4-neon", "gemini-4-neon-2-xhigh"):
+            self.assertEqual(p.model_label(alias), "Gemini 4 Neon")
+        self.assertEqual(p.model_label("opus-5.6"), "Claude Opus 5.6")
+        # Mixed aliases of Gemini 4 Neon across writing and review still count as same-model overlap.
+        same_calls = [
+            dict(component="Manuscript preparation", role="abstract", duty="prose", harness="agy",
+                 model="auto", effort="", receipt="s1", reused=False, outcome="returned"),
+            dict(component="Automated scientific review", role="audit", duty="rigor", harness="agy",
+                 model="gemini-pro-next", effort="", receipt="s2", reused=False, outcome="returned"),
+        ]
+        _, same_overlap = p.model_record(same_calls)
+        self.assertEqual(same_overlap, "same-model")
+        calls = [
+            dict(component="Manuscript preparation", role="abstract", duty="prose", harness="agy",
+                 model="auto", effort="", receipt="r1", reused=False, outcome="returned"),
+            dict(component="Manuscript preparation", role="introduction", duty="revision", harness="agy",
+                 model="gemini-pro-next", effort="", receipt="r2", reused=False, outcome="returned"),
+            dict(component="Automated scientific review", role="audit", duty="rigor", harness="agy",
+                 model="opus-5.6", effort="xhigh", receipt="r3", reused=False, outcome="returned"),
+        ]
+        reports = {"rigor": dict(verdict="PASS", findings="Reviewed with Gemini Pro Next and checked.", tasks=[])}
+        record = p.build(self.pub, "Title", calls, profile="CMP", mode="mixed", reports=reports)
+        tex = p.disclosure(record)
+        self.assertIn("Gemini 4 Neon (prose, revision)", tex)
+        self.assertIn("Claude Opus 5.6 (rigor)", tex)
+        self.assertNotIn("Gemini Pro Next", tex)
+        self.assertNotIn("auto (", tex)
+        p.save(self.root, record, reports)
+        rep = (self.root / "review/report.md").read_text(encoding="utf8")
+        self.assertIn("Reviewed with Gemini 4 Neon and checked.", rep)
+        self.assertNotIn("Gemini Pro Next", rep)
+        # Non-AI-only AI use statement also normalizes Gemini Pro Next.
+        ai_stmt = paper.ai_use_statement({"ai_use": "Drafted with Gemini Pro Next under author direction."})
+        self.assertIn("Gemini 4 Neon", ai_stmt)
+        self.assertNotIn("Gemini Pro Next", ai_stmt)
+        # Overview report also normalizes Gemini Pro Next.
+        overview = release._overview(
+            "Title", "v1", "CMP",
+            dict(panel="COMPLETE", action="AUTHOR_REVIEW", prior_assessment={}),
+            dict(checks={"audit": dict(status="PASS (Gemini Pro Next)")}, evidence={}),
+        )
+        self.assertIn("Gemini 4 Neon", overview)
+        self.assertNotIn("Gemini Pro Next", overview)
+        # Also verify referees.render normalizes model names and report text.
+        row = dict(recommendation="Accept", summary="Checked by Gemini Pro Next.",
+                   assessment="Solid.", major=[], minor=[], rationale="Ready.")
+        astra_row = dict(recommendation="Accept", summary="Independent check.",
+                         assessment="Solid.", major=[], minor=[], rationale="Ready.")
+        with patch.dict(agents.MODELS, {"neon": ("agy", "auto", "")}):
+            panel = dict(
+                target_journal="CMP", manuscript_sha256="abc", pending=["opus"],
+                reviewers={
+                    "neon": dict(model=["agy", "auto", ""], output=fingerprint(row), report=row),
+                    "astra-math": dict(model=list(agents.MODELS["astra-math"]),
+                                       output=fingerprint(astra_row), report=astra_row),
+                },
+            )
+            out = self.root / "ref_out"
+            referees.render(panel, "Title", "v1", out)
+        for fn in ("report.md", "report.tex"):
+            txt = (out / fn).read_text(encoding="utf8")
+            self.assertIn("Gemini 4 Neon", txt)
+            self.assertNotIn("Gemini Pro Next", txt)
+            self.assertNotRegex(txt, r"\bauto\b")
+
     @unittest.skipUnless(os.getenv("PWO_TEX_TEST"),"Requires TeX")
     def test_reviewed_record_matches_selected_cycle(self):
         self.cli("init",self.root,"--profile","mathematical-physics","--venue","CMP",

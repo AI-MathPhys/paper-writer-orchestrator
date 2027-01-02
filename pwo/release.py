@@ -278,7 +278,7 @@ def _overview(title, version, journal, outcome, frozen):
     shared = sum(k.startswith("shared-") for k in frozen["evidence"])
     lines += ["",f"Additional scientific text files shared with each referee · {shared}",
               "Other evidence files were fingerprinted locally only.",""]
-    return "\n".join(lines)
+    return provenance.normalize_report_text("\n".join(lines))
 
 
 def build(source, output, *, title, version, journal, allow_partial=False,
