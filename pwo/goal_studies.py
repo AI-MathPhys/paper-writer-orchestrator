@@ -38,7 +38,10 @@ data is an object of arrays of row objects keyed by table name. Check null expli
 Only compute aggregate scientific estimates. Never emit row values, IDs, payloads or individual results.
 Preserve held-out splits. Do not tune or invent proxies silently. No test-set fitting. For deterministic
 statistics return the same aggregate in each row. Report uncertainty at the independent sampling unit,
-never treat repeated calculations as observations. If impossible return {method:"blocked",reason:"..."}.
+never treat repeated calculations as observations. For bootstrap inference return one aggregate per
+resampled dataset and a separate constant original estimate. For n >= 100 the reviewer receives
+the 2.5th, 50th and 97.5th percentiles and fraction positive for each varying metric.
+If impossible return {method:"blocked",reason:"..."}.
 """
 
 
@@ -71,6 +74,8 @@ Do not simulate missing observations or promote a proposal to evidence. Return J
             return dict(status="BLOCKED", finding="Both isolated executions failed. " + fix["error"])
     audit = ask(critic, "study-audit", """Independently check the actual work against the frozen criterion.
 Audit code, uncertainty, inference units, leakage and unsupported assumptions or reconstruct the proof.
+Use draw_summary only for the matching design. Distinguish empirical bootstrap percentiles from
+Monte Carlo uncertainty of the mean. Report the original estimate separately from bootstrap draws.
 State exactly what was learned, with effect sizes or counterexample and limitations. Preserve adverse results.
 Use SUPPORTED, REFUTED, INCONCLUSIVE or INVALID. A simulation cannot verify a theorem or empirical transfer.
 Give a feasible next action or explain the constraint. Return JSON {status:"...",finding:"...",next:"..."}.""",

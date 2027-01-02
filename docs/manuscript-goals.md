@@ -28,6 +28,10 @@ Each numbered directory in `research/goals/` has a summary, call timings, a cand
 
 `BLOCKED` records a dependency. `STALLED` records repeated work or a correction that could not safely be made. `TEXT_REVIEWED` covers the current text only. Rendering, figure inspection, release checks, applicable formal verification and author approval still apply. No goal publishes a paper or runs shell commands from the manuscript.
 
+## Uncertainty in numerical studies
+
+The reviewer receives aggregate results. When the worker returns at least 100 replicates, `draw_summary` reports the 2.5th, 50th and 97.5th percentiles and fraction above zero for each varying metric. Keep the original estimate in a separate constant column. A percentile bootstrap interval requires a valid resampling design. The `approximate_95` field describes the Monte Carlo precision of the mean. Individual replicate rows remain local.
+
 ## Public studies before a manuscript exists
 
 With a live `auto` or `explore` goal, the initial ML research plan can request a first public pilot even when there are no registered observations. During ML exploration, one active branch can take a public request through analysis per round. A registered ID pins the source. Otherwise the source name guides catalogue discovery. The synthesis and reviewers see the pilot audit separately from registered measurements.

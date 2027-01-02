@@ -60,6 +60,27 @@ class PublicDiagnostics(unittest.TestCase):
             search.assert_called_once()
             fetch.assert_not_called()
 
+    def test_empirical_percentiles_reach_review_without_replicate_rows(self):
+        from pwo import goal_studies, numerics
+        rows = [dict(point=2, draw=i-50) for i in range(101)]
+        self.assertEqual(numerics.draw_summary(rows[:99]), {})
+        job = dict(method="numerical", design="Illustrative draws", n=len(rows),
+                   source="fixture", metrics=dict(point="estimate", draw="resampled statistic"))
+
+        def ask(model, role, prompt, packet):
+            if role=="study-code":
+                return job
+            obs = packet["work"]["aggregates"]
+            self.assertNotIn("rows", obs)
+            info = obs["result"]["details"]
+            self.assertEqual(info["draw_summary"], dict(draw=dict(
+                p025=-47.5,median=0,p975=47.5,fraction_positive=50/101)))
+            self.assertNotEqual(info["approximate_95"]["draw"], [-47.5, 47.5])
+            return AUDIT
+        with patch("pwo.numerics.execute", return_value=rows):
+            goal_studies.investigate(ask, {}, dict(method="public"), self.root, {}, "opus", "machine-learning")
+        self.assertEqual(read(self.root/"attempt-1/observations.json")["rows"],rows)
+
     def test_math_only_computational_branch_can_request_data(self):
         def ask(role, task, model=None):
             reply = example.answer(role,task)

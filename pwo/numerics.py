@@ -90,6 +90,27 @@ def binomial_upper(hits, n):
     return high
 
 
+def draw_summary(rows):
+    """Describe validated aggregate replicates without transferring the replicate vector."""
+    n = len(rows)
+    if n < 100:
+        return {}
+    result = {}
+    for name in rows[0]:
+        values = sorted(r[name] for r in rows)
+        if values[0] == values[-1]:
+            continue
+
+        def quantile(p):
+            position = p * (n - 1)
+            low = int(position)
+            return values[low] + (position - low) * (values[low + 1] - values[low])
+
+        result[name] = dict(p025=quantile(.025), median=quantile(.5), p975=quantile(.975),
+                            fraction_positive=sum(x > 0 for x in values) / n)
+    return result
+
+
 def summarize(rows, design, n):
     keys = design["metrics"]
     check(isinstance(rows, list) and len(rows) == n and n >= 2, "Wrong independent replicate count")

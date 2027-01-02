@@ -53,6 +53,12 @@ def numerical(job, folder, *, data=None):
     rows = numerics.execute(src, n, seed, seconds=15, **kwargs)
     check(rows == numerics.execute(src, n, seed, seconds=15, **kwargs), "Numerical replay mismatch")
     result = numerics.summarize(rows, job, n)
+    draws = numerics.draw_summary(rows)
+    if draws:
+        result["details"].update(draw_summary=draws, draw_scope=(
+            "Empirical percentiles of nonconstant aggregate replicates with linear interpolation. "
+            "Treat the endpoints as a percentile bootstrap interval only for a valid bootstrap design. "
+            "approximate_95 describes precision of a Monte Carlo mean."))
     write(folder / "observations.json", dict(rows=rows, summary=result))
     return dict(labels=labels, result=result, scope="Diagnostic only, no theorem follows.")
 
