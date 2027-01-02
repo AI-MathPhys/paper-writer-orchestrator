@@ -10,6 +10,7 @@ from . import opportunity, prior as background_notes
 STAGES = ("IDEA", "PROPOSAL", "PILOT", "STUDY", "DRAFT", "FINAL")
 ROUTES = ("PLAN", "EXPLORE", "CONSOLIDATE", "POLISH", "FINALIZE")
 GOALS = ["auto", *(r.lower() for r in ROUTES)]
+MANUSCRIPT_GOALS = ("auto", "explore", "consolidate", "finalize")
 STORY = ("question", "thesis", "observed", "conflict", "test", "reversal")
 FIRST_ACTION = {
     "PLAN": "Frame the question and design the smallest experiment that could change the answer.",

@@ -8,7 +8,7 @@ from . import agents, cycle, goal_reviews, goal_studies, prior, research_archive
 from .common import check, digest, git, manifest, nonempty, read, write
 from .formal import fingerprint
 
-GOALS = ("auto", "explore", "consolidate", "finalize")
+from .intake import MANUSCRIPT_GOALS
 LIMITS = {
     "auto": "Choose exploration, core repair or consolidation. A satisfactory consolidation leads to final review.",
     "explore": "Explore only. Recommend consolidation once further investigation would not change the paper.",
@@ -316,7 +316,7 @@ def dispatch(root, args):
     """Only explicit live goals opt in. Keep native idea, draft.json and unflagged routes."""
     goal = getattr(args, "goal", None)
     review = getattr(args, "review_only", False)
-    if not args.live or getattr(args, "assess_only", False) or (goal not in GOALS and not review):
+    if not args.live or getattr(args, "assess_only", False) or (goal not in MANUSCRIPT_GOALS and not review):
         return None
     if goal and review:
         check(goal == "finalize", "Choose --review-only alone or with --goal finalize")

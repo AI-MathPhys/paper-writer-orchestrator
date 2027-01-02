@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import sys
 
-from . import agents, editorial, goals, intake, provenance
+from . import agents, editorial, intake, provenance
 from .agents import auth
 from .common import Stop, check, git, manifest, read
 from .cycle import initialize, run
@@ -243,7 +243,7 @@ def main():
     review.add_argument("--codex-only", action="store_true")
     review.add_argument("--allow-agy", action="store_true")
     execute = commands.add_parser("run")
-    execute.add_argument("--goal", choices=goals.GOALS, help="Choose the scientific and editorial scope")
+    execute.add_argument("--goal", choices=intake.MANUSCRIPT_GOALS, help="Choose the scientific and editorial scope")
     execute.add_argument("--study-data", type=Path, help="Local numeric tables for a live manuscript goal")
     execute.add_argument("--stop-after-review", action="store_true", help="Skip pivot experiments")
     execute.add_argument("--until-final",action="store_true",
@@ -471,6 +471,7 @@ def main():
         return 0
     if args.command == "verify":
         if args.goals:
+            from . import goals
             check(not args.cycle, "Choose --goals or --cycle")
             rows, _ = goals.history(args.root.resolve())
             check(rows, "No manuscript goal checkpoints")
@@ -511,6 +512,7 @@ def main():
             registered_only = opts.pop("registered_only", False)
             check(not registered_only or opts.get("local_runners"), "--registered-only requires --local-runners")
             if args.command == "run":
+                from . import goals
                 provenance.configure(path, args)
                 requested = opts.pop("goal")
                 opts.pop("study_data")
