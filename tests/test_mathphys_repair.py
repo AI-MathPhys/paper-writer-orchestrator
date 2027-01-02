@@ -164,6 +164,254 @@ class ScopedRepairAndCitationFetch(unittest.TestCase):
         self.assertEqual(failed[0]["identifier"], "doi:10.9999/missing")
         self.assertTrue((self.root/"work/fetched-citations.json").is_file())
 
+    def test_tagged_edits_and_p2_advisories_preserve_untouched_sections_and_figures(self):
+        d0 = self.root / "draft-0-tags"
+        article = self._build_draft0(d0, with_figure_images=True)
+        # Anonymous section/figure edits tagged by writing.build() stay strictly local in repair_scope().
+        scope = compact.repair_scope(
+            self.claims, self.claims, article, self.plan, example.QUESTION,
+            [
+                "[math-2] Paragraph 3, sentence 2 is abrupt.",
+                "[figure-1] panel (a): boundary stroke clipped.",
+                "Published-edition verification for 1978 journal PDF failed with HTTPError (paywalled historical edition).",
+                "Extension to infinite graphs is out of scope (companion paper).",
+                compact.POLISH_REQUIRED,
+            ],
+        )
+        self.assertEqual(scope["unmatched_issues"], [])
+        self.assertEqual(scope["affected_sections"], ["math-2"])
+        self.assertIn("math-1", scope["preserved_sections"])
+        self.assertIn("introduction", scope["preserved_sections"])
+        self.assertIn("abstract", scope["preserved_sections"])
+        self.assertEqual(scope["affected_figures"], [0])
+        self.assertEqual(scope["preserved_figures"], [1])
+
+        # Verify writing.build() emits [target_key]-tagged edits for anonymous review feedback.
+        d_tag = self.root / "draft-tag-emit"
+        sess = engine.Session(self.root, dict(venue="CMP", example=True), self.root / "work-tag")
+        orig = example.answer
+        def rev_math2(role, task):
+            if role == "review" and task.get("target") == "math-2":
+                return dict(verdict="REVISE", assessment="Abrupt.", improvement="Bridge.",
+                            edits=["Paragraph 3, sentence 2 is abrupt."])
+            return orig(role, task)
+        with patch.object(example, "answer", side_effect=rev_math2), \
+                patch.object(render, "compile_paper", return_value=[]):
+            _, edits = writing.build(sess, dict(references={"base": REF_EXISTING}),
+                                     example.QUESTION, self.claims, d_tag, [])
+        self.assertIn("[math-2] Paragraph 3, sentence 2 is abrupt.", edits)
+
+    def test_writing_build_defer_polish_skips_figures_transitions_and_layout(self):
+        d0 = self.root / "draft-defer"
+        sess = engine.Session(self.root, dict(venue="CMP", example=True), self.root / "work-defer")
+        called = []
+        orig = example.answer
+        def track(role, task):
+            called.append(role)
+            return orig(role, task)
+        with patch.object(example, "answer", side_effect=track), \
+                patch.object(render, "compile_paper", return_value=[]) as comp, \
+                patch("pwo.layout.refine", side_effect=AssertionError("layout.refine must be deferred")):
+            article, edits = writing.build(sess, dict(references={"base": REF_EXISTING}),
+                                           example.QUESTION, self.claims, d0, [], defer_polish=True)
+        self.assertTrue(article.get("deferred_polish"))
+        self.assertEqual(article["figures"], [])
+        self.assertEqual(comp.call_count, 1)
+        for skipped in ("transitions", "director", "figure", "figure-review"):
+            self.assertNotIn(skipped, called)
+        self.assertIn("reader", called)
+        self.assertIn("alignment", called)
+
+    def test_precheck_repairs_claims_and_fetches_citations_before_drafting_and_skips_core_repair_when_math_passes(self):
+        # 1. Precheck clears a rigor defect + novelty citation gap before writing.build() ever runs.
+        snap = self.root / "snap"
+        write(snap / "sources.json", dict(question=example.QUESTION, references={"base": REF_EXISTING}))
+        raw = {c["id"]: copy.deepcopy(c) for c in example.CLAIMS}
+        pre_dir = self.root / "cons"
+        base_work = self.root / "work-pre"
+        audit_round = [0]
+        core_calls = []
+
+        def fake_audit(sess, pkt, graph, folder, article=None):
+            audit_round[0] += 1
+            if audit_round[0] == 1:
+                return dict(
+                    rigor=dict(verdict="RESEARCH", why="Gap", tasks=["Tighten hypothesis in [[pair]]."], claims={k: "Check" for k in graph}),
+                    physics=dict(verdict="PASS", why="Ok", tasks=[], claims={k: "Ok" for k in graph}),
+                    novelty=dict(verdict="RESEARCH", why="Missing ref", tasks=["Compare with arXiv:2301.12345v1."], claims={k: "Check" for k in graph}),
+                )
+            return {l: dict(verdict="PASS", why="Ok", tasks=[], claims={k: "Ok" for k in graph})
+                    for l in ("rigor", "physics", "novelty")}
+
+        def fake_ask(role, task, **kw):
+            if role == "core-repair":
+                core_calls.append(task)
+                updated = copy.deepcopy(task["claims"]["pair"])
+                updated["statement"] += " Under finite-orbit hypothesis."
+                return dict(response="Tightened pair.", changes=[dict(id="pair", statement=updated["statement"], proof=updated["proof"])], unresolved=[])
+            raise AssertionError(f"Unexpected role {role}")
+
+        sess = Mock(root=self.root, work=base_work, mode="codex-only", cfg=dict(venue="CMP"), tracker=Mock(), contributions=[])
+        sess.ask.side_effect = fake_ask
+        packet = dict(question=example.QUESTION, references={"base": REF_EXISTING})
+        with patch.object(research, "audit", side_effect=fake_audit), \
+                patch("pwo.evidence.resolve", return_value=REF_FETCHED):
+            repaired_raw, math_unres, rem = compact._precheck(sess, packet, raw, pre_dir, base_work)
+        self.assertFalse(math_unres)
+        self.assertEqual(rem, [])
+        self.assertEqual(len(core_calls), 1)
+        self.assertIn("Under finite-orbit hypothesis.", repaired_raw["pair"]["statement"])
+        self.assertEqual(len(packet["references"]), 2)
+        self.assertTrue((pre_dir / "precheck/decision.json").is_file())
+
+        # 2. When rigor & physics pass and only novelty has a citation gap, precheck skips core-repair completely.
+        pre_dir2 = self.root / "cons2"
+        base_work2 = self.root / "work-pre2"
+        nov_calls = [0]
+        def fake_audit_nov(sess, pkt, graph, folder, article=None):
+            nov_calls[0] += 1
+            if nov_calls[0] == 1:
+                return dict(
+                    rigor=dict(verdict="PASS", why="Ok", tasks=[], claims={k: "Ok" for k in graph}),
+                    physics=dict(verdict="PASS", why="Ok", tasks=[], claims={k: "Ok" for k in graph}),
+                    novelty=dict(verdict="RESEARCH", why="Missing ref", tasks=["Compare with arXiv:2301.12345v1."], claims={k: "Check" for k in graph}),
+                )
+            return {l: dict(verdict="PASS", why="Ok", tasks=[], claims={k: "Ok" for k in graph})
+                    for l in ("rigor", "physics", "novelty")}
+        sess2 = Mock(root=self.root, work=base_work2, mode="codex-only", cfg=dict(venue="CMP"), tracker=Mock(), contributions=[])
+        sess2.ask.side_effect = AssertionError("core-repair must be skipped when rigor & physics pass")
+        packet2 = dict(question=example.QUESTION, references={"base": REF_EXISTING})
+        with patch.object(research, "audit", side_effect=fake_audit_nov), \
+                patch("pwo.evidence.resolve", return_value=REF_FETCHED):
+            _, math_unres2, rem2 = compact._precheck(sess2, packet2, raw, pre_dir2, base_work2)
+        self.assertFalse(math_unres2)
+        self.assertEqual(rem2, [])
+        self.assertEqual(nov_calls[0], 2)
+        self.assertEqual(len(packet2["references"]), 2)
+
+    def test_compact_draft_skips_core_repair_when_rigor_and_physics_pass(self):
+        snap = self.root / "snap-skip"
+        write(snap / "sources.json", dict(question=example.QUESTION, references={"base": REF_EXISTING}))
+        last = dict(cycle="0001", synthesis=dict(claims=example.CLAIMS), tasks=[], retrospective=None)
+        decision = dict(selected=["step", "pair"], thesis=example.QUESTION, audience="Physicists",
+                        recommended="CMP", fit_reason="Strong fit.")
+        directory = self.root / "cons-skip"
+        base_work = self.root / "work-skip"
+        sess = engine.Session(self.root, dict(venue="CMP", formalization="off", example=True), base_work)
+        sess.mode = "codex-only"
+        sess.tracker = Mock()
+        core_repair_called = []
+        audit_calls = [0]
+
+        def fake_audit(s, pkt, graph, folder, article=None):
+            audit_calls[0] += 1
+            if article is None:
+                res = {l: dict(verdict="PASS", why="Ok", tasks=[], claims={k: "Ok" for k in graph})
+                       for l in ("rigor", "physics", "novelty")}
+            elif audit_calls[0] == 2:
+                # draft-0 final audit: rigor & physics PASS, only exposition REVISE!
+                res = dict(
+                    rigor=dict(verdict="PASS", findings="Ok", tasks=[], claims={k: "Ok" for k in graph}),
+                    physics=dict(verdict="PASS", findings="Ok", tasks=[], claims={k: "Ok" for k in graph}),
+                    novelty=dict(verdict="PASS", findings="Ok", tasks=[], claims={k: "Ok" for k in graph}),
+                    exposition=dict(verdict="REVISE", findings="Opening", tasks=["[introduction] Clarify opening motivation."], claims={k: "Ok" for k in graph}),
+                )
+            else:
+                res = {l: dict(verdict="PASS", findings="Ok", tasks=[], claims={k: "Ok" for k in graph})
+                       for l in ("rigor", "physics", "novelty", "exposition")}
+            write(folder / "referees.json", res)
+            return res
+
+        def fake_build(s, pkt, thesis, graph, out, issues, *, repair=None, defer_polish=False):
+            art = dict(title="Test", keywords=["k"], abstract="Standalone.", units=[
+                dict(kind="introduction", heading="Introduction", claims=[], paragraphs=["Opening."]),
+                dict(kind="mathematics", heading="Step", claims=["step"], paragraphs=["Pre.", "{{step}}", "Post."]),
+                dict(kind="mathematics", heading="Pair", claims=["pair"], paragraphs=["Pre.", "{{pair}}", "Post."]),
+                dict(kind="conclusion", heading="Discussion", claims=[], paragraphs=["Closing."]),
+            ], figures=[])
+            if defer_polish:
+                art["deferred_polish"] = True
+            write(out / "article.json", art)
+            write(out / "outline.json", self.plan)
+            write(out / "reviews.json", {})
+            write(out / "targets.json", {})
+            write(out / "paper/layout.json", dict(overfull=[]))
+            write(out / "paper/citations.json", ["base"])
+            write(out / "paper/main.tex", r"\begin{document}Test.\end{document}")
+            return art, []
+
+        with patch.object(research, "audit", side_effect=fake_audit), \
+                patch.object(writing, "build", side_effect=fake_build) as m_build, \
+                patch.object(compact, "ask_checked", side_effect=lambda *a, **kw: core_repair_called.append(a)), \
+                patch.object(compact.telemetry, "report"), \
+                patch("pwo.manuscript_review.gate", return_value=[]):
+            result = compact.draft(sess, snap, last, decision, directory, {})
+        self.assertEqual(result["verdict"], "ADVISORY_ONLY")
+        self.assertEqual(result["repairs"], 1)
+        self.assertEqual(core_repair_called, [])
+        self.assertTrue(read(directory / "draft-1/response.json")["skipped"])
+        self.assertEqual(m_build.call_count, 2)
+        self.assertEqual(read(directory / "draft-1/repair-scope.json")["affected_sections"], ["introduction"])
+
+    def test_deferred_polish_draft_forces_final_polish_pass_without_core_repair(self):
+        snap = self.root / "snap-def"
+        write(snap / "sources.json", dict(question=example.QUESTION, references={"base": REF_EXISTING}))
+        last = dict(cycle="0001", synthesis=dict(claims=example.CLAIMS), tasks=[], retrospective=None)
+        decision = dict(selected=["step", "pair"], thesis=example.QUESTION, audience="Physicists",
+                        recommended="CMP", fit_reason="Strong fit.")
+        directory = self.root / "cons-def"
+        base_work = self.root / "work-def"
+        sess = engine.Session(self.root, dict(venue="CMP", formalization="off", example=True), base_work)
+        sess.mode = "codex-only"
+        sess.tracker = Mock()
+        build_calls = []
+
+        def fake_audit(s, pkt, graph, folder, article=None):
+            res = {l: dict(verdict="PASS", findings="Ok", tasks=[], claims={k: "Ok" for k in graph})
+                   for l in ("rigor", "physics", "novelty", "exposition")}
+            write(folder / "referees.json", res)
+            return res
+
+        def fake_build(s, pkt, thesis, graph, out, issues, *, repair=None, defer_polish=False):
+            build_calls.append(dict(defer_polish=defer_polish, replan=bool(repair and repair.get("replan_figures")),
+                                    affected=None if not repair else repair.get("affected_sections")))
+            art = dict(title="Test", keywords=["k"], abstract="Standalone.", units=[
+                dict(kind="introduction", heading="Introduction", claims=[], paragraphs=["Opening."]),
+                dict(kind="mathematics", heading="Step", claims=["step"], paragraphs=["Pre.", "{{step}}", "Post."]),
+                dict(kind="mathematics", heading="Pair", claims=["pair"], paragraphs=["Pre.", "{{pair}}", "Post."]),
+                dict(kind="conclusion", heading="Discussion", claims=[], paragraphs=["Closing."]),
+            ], figures=[])
+            if defer_polish:
+                art["deferred_polish"] = True
+            write(out / "article.json", art)
+            write(out / "outline.json", self.plan)
+            write(out / "reviews.json", {})
+            write(out / "targets.json", {})
+            write(out / "paper/layout.json", dict(overfull=[]))
+            write(out / "paper/citations.json", ["base"])
+            write(out / "paper/main.tex", r"\begin{document}Test.\end{document}")
+            return art, []
+
+        # Simulate precheck ending with math_unresolved=True so draft-0 runs with defer_polish=True;
+        # when draft-0 passes audit cleanly, draft-1 MUST run final polish (defer_polish=False,
+        # replan_figures=True, core-repair skipped, 0 sections needlessly rewritten).
+        raw_map = {c["id"]: copy.deepcopy(c) for c in example.CLAIMS}
+        with patch.object(compact, "_precheck", return_value=(raw_map, True, ["Tighten bound."])), \
+                patch.object(research, "audit", side_effect=fake_audit), \
+                patch.object(writing, "build", side_effect=fake_build), \
+                patch.object(compact, "ask_checked", side_effect=AssertionError("core-repair must be skipped")), \
+                patch.object(compact.telemetry, "report"), \
+                patch("pwo.manuscript_review.gate", return_value=[]):
+            result = compact.draft(sess, snap, last, decision, directory, {})
+        self.assertEqual(result["verdict"], "ADVISORY_ONLY")
+        self.assertEqual(result["repairs"], 1)
+        self.assertEqual(build_calls, [
+            dict(defer_polish=True, replan=False, affected=None),
+            dict(defer_polish=False, replan=True, affected=[]),
+        ])
+        self.assertEqual(read(directory / "draft-0/decision.json")["issues"], [compact.POLISH_REQUIRED])
+        self.assertTrue(read(directory / "draft-1/response.json")["skipped"])
+
 
 if __name__ == "__main__":
     unittest.main()

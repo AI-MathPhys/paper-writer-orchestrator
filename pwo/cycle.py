@@ -389,7 +389,12 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                                                verified=refs.values() if refresh else ())
                 if live and config.get("public_query") is not False and previous:
                     from .mathphys import literature as _mp_lit
-                    prior_notes = list(previous.get("tasks", ())) + [
+                    open_notes = [
+                        (item if isinstance(item, str) else str(item.get("summary") or item.get("blocker") or item))
+                        for item in (previous.get("open", {}).values() if isinstance(previous.get("open"), dict)
+                                     else previous.get("open") or ())
+                    ]
+                    prior_notes = list(previous.get("tasks", ())) + open_notes + [
                         e.get("problem", "") + " " + e.get("action", "")
                         for items in edits.values() if isinstance(items, list)
                         for e in items if isinstance(e, dict)
@@ -469,7 +474,10 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                         return agents.ask("layout-writer", snapshot, payload, lead, retry, images=images)
                     return page_review.ml_edit(candidate[0], key, feedback, request, article, lock=ml_revise_lock)
 
-                (draft, items), _ = page_review.refine(pdf_dir, (draft, assets.items), preview, judge if live else None,
+                defer_ml_polish = bool(config.get("defer_layout_on_research")
+                                       and previous and previous.get("verdict") == PIVOT)
+                (draft, items), _ = page_review.refine(pdf_dir, (draft, assets.items), preview,
+                                                        judge if (live and not defer_ml_polish) else None,
                                                         None if review_only else revise, assets.repair,
                                                         parallel_sections=True)
                 visuals, settings = assets.sync(items,final=True)
@@ -499,7 +507,8 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
                     warnings.append(abs_check["advisory"])
                 hashes = manifest(snapshot)
                 write(folder / "gates.json", {"status": "pass", "warnings": warnings,
-                                              "abstract_words": count, "sha256": hashes})
+                                              "abstract_words": count, "deferred_polish": defer_ml_polish,
+                                              "sha256": hashes})
                 head = commit(root, f"Freeze {tag}", f"cycles/{cycle}/snapshot",
                               f"cycles/{cycle}/gates.json", f"cycles/{cycle}/run.json",
                               "ledger.jsonl", "project.json",
@@ -549,6 +558,10 @@ def run(root, *, live=False, codex_only=False, allow_agy=False, retry=False,
             visual = snapshot/"layout-review.json"
             if visual.is_file() and read(visual)["outstanding"]:
                 changes["layout"] = read(visual)["outstanding"]
+            gates_info = read(folder / "gates.json") if (folder / "gates.json").is_file() else {}
+            if gates_info.get("deferred_polish"):
+                changes["layout"] = [*changes.get("layout", []),
+                                     "Complete visual layout refinement after research revision."]
             if risk and risk["blockers"]:
                 changes["risk"] = risk["blockers"]
             if alignment["edits"]:

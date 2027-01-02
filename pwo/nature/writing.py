@@ -230,7 +230,7 @@ def _abstract_body_digest(body):
     return result
 
 
-def build(session, packet, data, folder):
+def build(session, packet, data, folder, *, defer_polish=False):
     from .. import milestones
     target = packet["target"]
     guidance = milestones.brief(session.root,folder,session.cfg,"nature-portfolio",session.mode,
@@ -328,6 +328,8 @@ def build(session, packet, data, folder):
     author = "Offline demonstration" if session.mode=="example" else session.cfg.get("author","")
     article = dict(title=plan["title"], story=plan["story"], outline=outline, sections=sections,
                    leads=leads, figures=list(figs.values()))
+    if defer_polish:
+        article["deferred_polish"] = True
     if session.cfg.get("manuscript_tables"):
         anchors = {k for group,_ in style.GROUPS for k in style.units(outline,group)}
         article["tables"] = displays.register(session.cfg,anchors)
@@ -396,8 +398,9 @@ def build(session, packet, data, folder):
         return {k:packet["panels"][k] for k in item["scene"]["panels"]}
 
     repair = displays.journal(session,prepare,evidence)
+    judge = None if defer_polish else layout.journal_judge(session)
     (article, targets, reviews), issues = layout.refine(paper_dir, (article, targets, reviews), preview,
-                                                       layout.journal_judge(session), revise, repair,
+                                                       judge, revise, repair,
                                                        parallel_sections=True)
     for i,fig in enumerate(article["figures"],1):
         if "layout_review" in fig:

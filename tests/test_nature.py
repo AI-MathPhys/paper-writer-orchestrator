@@ -331,6 +331,22 @@ Theory."""
         self.assertIn("previous", t1)
         self.assertIn("repair", t1)
 
+    def test_nature_defer_polish_skips_visual_layout_judge(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data = example.panels()
+            packet = dict(
+                target="Nature Computational Science",
+                metrics={}, references={}, objections=[], documents={},
+                panels={k: {f: v for f, v in d.items() if f in ("source", "description", "kind")}
+                        for k, d in data.items()},
+            )
+            sess = nature.Session(root, dict(venue="Nature", example=True), root / "work")
+            with patch.object(writing, "render", return_value=[]), \
+                    patch("pwo.layout.journal_judge", side_effect=AssertionError("judge must be skipped when defer_polish=True")):
+                article, _ = writing.build(sess, packet, data, root / "out", defer_polish=True)
+            self.assertTrue(article.get("deferred_polish"))
+
     def test_plain_pdf_opening_and_results(self):
         draft = ("Abstract\n   A\n    n example.\n\nOpening problem.\nResults\n"
                  "The first finding\nEvidence.\n\nA second application\nComparison.\n"

@@ -10,6 +10,8 @@ from ..formal import fingerprint
 from . import engine, literature, render, research, telemetry, writing
 
 REPAIRS = 2
+PRECHECK_ROUNDS = 3
+POLISH_REQUIRED = "Complete final figure generation, transition smoothing, and visual layout refinement."
 
 
 def closure(graph, roots):
@@ -278,8 +280,24 @@ def repair_scope(prev_graph, new_graph, prev_article, outline, thesis, issues, o
     for raw_issue in issues or ():
         if not isinstance(raw_issue, str) or not raw_issue.strip():
             continue
+        if raw_issue.strip() == POLISH_REQUIRED:
+            continue
         low = raw_issue.casefold()
         matched = False
+        # First honor explicit [target_key] prefixes emitted by writing.build() section/figure reviews.
+        tag = re.match(r"^\s*\[([a-z0-9_-]+)\]\s*(.*)$", raw_issue, re.I)
+        explicit = tag.group(1).lower() if tag else None
+        if explicit == "abstract":
+            affected_sections.add("abstract")
+            continue
+        if explicit and explicit in specs:
+            affected_sections.add(explicit)
+            continue
+        if explicit and re.fullmatch(r"figure-(\d+)", explicit):
+            idx = int(explicit.split("-")[1]) - 1
+            if 0 <= idx < len(prev_figs):
+                affected_figures.add(idx)
+                continue
         if re.search(r"\babstract\b", low):
             affected_sections.add("abstract")
             matched = True
@@ -329,6 +347,10 @@ def repair_scope(prev_graph, new_graph, prev_article, outline, thesis, issues, o
             if not affected_sections:
                 affected_sections.update(k for k in keys if k.startswith(("math-", "appendix-")))
         if not matched:
+            # Never let P2 advisories or paywalled/out-of-scope unresolved notes trigger a full-paper rebuild.
+            if (severity.parse(raw_issue)["severity"] == severity.P2
+                    or severity.parse(raw_issue, source="unresolved")["severity"] == severity.P2):
+                continue
             unmatched.append(raw_issue)
     if unmatched:
         # Never silently skip a global or unlocated referee objection.
@@ -343,6 +365,133 @@ def repair_scope(prev_graph, new_graph, prev_article, outline, thesis, issues, o
         preserved_figures=[i for i in range(len(prev_figs)) if i not in affected_figures],
         unmatched_issues=unmatched,
     )
+
+
+def _restore_fetched(packet, *paths):
+    for fetched_path in paths:
+        if fetched_path.is_file():
+            fetched = read(fetched_path)
+            packet["references"].update(fetched.get("added", {}))
+            if fetched.get("literature_search"):
+                packet["literature_search"] = fetched["literature_search"]
+            if fetched.get("reports"):
+                packet.setdefault("source_reviews", {}).update(fetched["reports"])
+            return fetched
+    return None
+
+
+def _precheck(session, packet, raw, directory, base):
+    """Lightweight claim-only math & literature gate before full manuscript drafting/polish."""
+    pre_root = directory / "precheck"
+    done = pre_root / "decision.json"
+    if (directory / "draft-0/decision.json").exists():
+        if done.is_file():
+            saved = read(done)
+            for r in range(saved.get("rounds", 0) + 1):
+                _restore_fetched(packet, base / f"precheck-{r}" / "fetched-citations.json",
+                                 pre_root / f"round-{r}" / "fetched-citations.json")
+        return raw, False, []
+    if session.mode in ("example", "fixture"):
+        return raw, False, []
+    if done.is_file():
+        saved = read(done)
+        for r in range(saved.get("rounds", 0) + 1):
+            _restore_fetched(packet, base / f"precheck-{r}" / "fetched-citations.json",
+                             pre_root / f"round-{r}" / "fetched-citations.json")
+        return saved.get("claims", raw), bool(saved.get("math_unresolved")), list(saved.get("remaining", []))
+
+    status, remaining, math_unresolved, final_round = "PASS", [], False, 0
+    for r in range(PRECHECK_ROUNDS + 1):
+        final_round = r
+        pre_dir = pre_root / f"round-{r}"
+        session.work = base / f"precheck-{r}"
+        if getattr(session, "tracker", None):
+            session.tracker.round = r
+        round_done = pre_dir / "decision.json"
+        if round_done.is_file():
+            rd = read(round_done)
+            raw = rd.get("claims", raw)
+            _restore_fetched(packet, session.work / "fetched-citations.json", pre_dir / "fetched-citations.json")
+            if rd.get("done"):
+                status = rd.get("status", "PASS")
+                remaining = list(rd.get("remaining", []))
+                math_unresolved = bool(rd.get("math_unresolved"))
+                break
+            continue
+
+        graph = research.graph(list(raw.values()))
+        write(pre_dir / "graph.json", graph)
+        review_packet = {k: v for k, v in packet.items()
+                         if k not in ("prior_draft_for_revision", "repair_response", "overflow_context")}
+        reports = research.audit(session, review_packet, graph, pre_dir)
+        math_tagged = [(lens, t) for lens in ("rigor", "physics") for t in reports.get(lens, {}).get("tasks", [])]
+        nov_tagged = [("novelty", t) for t in reports.get("novelty", {}).get("tasks", [])]
+        math_blockers = list(severity.triage(math_tagged)["blocking"])
+        all_blockers = list(severity.triage([*math_tagged, *nov_tagged])["blocking"])
+        math_research = any(reports.get(l, {}).get("verdict") == "RESEARCH" for l in ("rigor", "physics"))
+        has_math_issue = bool(math_blockers or math_research)
+
+        if not all_blockers:
+            status, remaining, math_unresolved = "PASS", [], False
+            write(round_done, dict(round=r, done=True, status=status, claims=raw, remaining=[], math_unresolved=False))
+            break
+        if r == PRECHECK_ROUNDS:
+            status, remaining, math_unresolved = "MAX_ROUNDS", all_blockers, has_math_issue
+            write(round_done, dict(round=r, done=True, status=status, claims=raw,
+                                   remaining=remaining, math_unresolved=math_unresolved))
+            break
+
+        added_refs, _ = literature.fetch_requested(session, packet, all_blockers)
+        fetched = _restore_fetched(packet, session.work / "fetched-citations.json") or {}
+        if (session.work / "fetched-citations.json").is_file():
+            write(pre_dir / "fetched-citations.json", fetched)
+        new_queries = bool(fetched.get("queries"))
+        refs = packet["references"]
+
+        if not has_math_issue:
+            if not added_refs and not new_queries:
+                status, remaining, math_unresolved = "NOVELTY_ONLY", all_blockers, False
+                write(round_done, dict(round=r, done=True, status=status, claims=raw,
+                                       remaining=remaining, math_unresolved=False))
+                break
+            write(round_done, dict(round=r, done=False, status="FETCHED", claims=raw,
+                                   remaining=all_blockers, math_unresolved=False))
+            continue
+
+        work = dict(review_packet, claims=raw, objections=all_blockers)
+        if added_refs:
+            work["newly_verified_citations"] = {k: refs[k] for k in added_refs}
+        patch = ask_checked(session, "core-repair", work, lambda row: corrected(raw, row, refs), "astra-math")
+        raw = corrected(raw, patch, refs)
+        write(pre_dir / "response.json", patch)
+        if not patch["changes"] and not added_refs and not new_queries:
+            status, remaining, math_unresolved = "STALLED", all_blockers, True
+            write(round_done, dict(round=r, done=True, status=status, claims=raw,
+                                   remaining=remaining, math_unresolved=True))
+            break
+        write(round_done, dict(round=r, done=False, status="REPAIRED", claims=raw,
+                               remaining=all_blockers, math_unresolved=True))
+
+    session.work = base
+    write(done, dict(status=status, rounds=final_round, claims=raw,
+                     remaining=remaining, math_unresolved=math_unresolved))
+    if getattr(session, "tracker", None):
+        session.tracker.event("precheck", status=status, rounds=final_round,
+                              remaining=len(remaining), math_unresolved=math_unresolved)
+    return raw, math_unresolved, remaining
+
+
+def _claim_has_overflow(raw, overflow):
+    for ov in overflow or ():
+        src = (ov.get("source") or "").casefold()
+        if not src:
+            continue
+        for c in raw.values():
+            for field in ("statement", "proof"):
+                txt = (c.get(field) or "").casefold()
+                if len(txt) >= 20 and (txt[:40] in src or src[:40] in txt):
+                    return True
+    return False
 
 
 def draft(session,snap,last,decision,directory,context):
@@ -380,6 +529,10 @@ def draft(session,snap,last,decision,directory,context):
     if auto:
         session.contributions.extend(provenance.carried(session.root,last))
     base=session.work
+    raw, precheck_math_unresolved, precheck_remaining = _precheck(session, packet, raw, directory, base)
+    refs = packet["references"]
+    if precheck_remaining:
+        packet["challenges"] = list(dict.fromkeys([*packet.get("challenges", []), *precheck_remaining]))
     prev=None
     issues=[]
     for attempt in range(REPAIRS+1):
@@ -395,15 +548,8 @@ def draft(session,snap,last,decision,directory,context):
             raw,issues=saved["claims"],saved["issues"]
             if (folder/"response.json").is_file():
                 packet["repair_response"]=read(folder/"response.json")["response"]
-            for fetched_path in (session.work/"fetched-citations.json", folder/"fetched-citations.json"):
-                if fetched_path.is_file():
-                    fetched = read(fetched_path)
-                    packet["references"].update(fetched.get("added", {}))
-                    if fetched.get("literature_search"):
-                        packet["literature_search"] = fetched["literature_search"]
-                    if fetched.get("reports"):
-                        packet.setdefault("source_reviews", {}).update(fetched["reports"])
-                    break
+            _restore_fetched(packet, session.work/"fetched-citations.json", folder/"fetched-citations.json")
+            refs = packet["references"]
             if auto:
                 session.contributions.extend(read(folder/"contributions.json"))
             prev=folder/"manuscript"
@@ -411,24 +557,42 @@ def draft(session,snap,last,decision,directory,context):
         out=folder/"manuscript"
         unresolved=[]
         repair_plan=None
+        defer_polish = bool(attempt == 0 and precheck_math_unresolved and REPAIRS > 0)
         if attempt:
             article=read(prev/"article.json")
             prev_graph=read(prev.parent/"graph.json") if (prev.parent/"graph.json").is_file() else research.graph(list(raw.values()))
+            prev_reports=read(prev/"referees.json") if (prev/"referees.json").is_file() else {}
+            prev_sev=read(prev.parent/"severity.json") if (prev.parent/"severity.json").is_file() else {}
             added_refs, failed_refs = literature.fetch_requested(session, packet, issues)
             refs = packet["references"]
             overflow = overflow_context(prev/"paper")
             packet["overflow_context"]=overflow
-            work=dict({k:v for k,v in packet.items() if k not in ("prior_draft_for_revision","repair_response")},
-                      claims=raw,article=article,objections=issues)
-            if added_refs:
-                work["newly_verified_citations"] = {k: refs[k] for k in added_refs}
-            patch=ask_checked(session,"core-repair",work,lambda row:corrected(raw,row,refs),"astra-math")
-            raw=corrected(raw,patch,refs)
+            rigor_pass = prev_reports.get("rigor", {}).get("verdict") == "PASS"
+            physics_pass = prev_reports.get("physics", {}).get("verdict") == "PASS"
+            has_unresolved_p0 = any(
+                item.get("source") == "unresolved" and item.get("severity") == severity.P0
+                for item in prev_sev.get("items", ())
+            )
+            skip_core = bool(prev_reports and rigor_pass and physics_pass
+                             and not has_unresolved_p0 and not _claim_has_overflow(raw, overflow))
+            if skip_core:
+                patch = dict(
+                    response="Rigor and physics audits passed; claims frozen. Remaining items routed to targeted manuscript repair.",
+                    changes=[], unresolved=[], skipped=True,
+                )
+            else:
+                work=dict({k:v for k,v in packet.items() if k not in ("prior_draft_for_revision","repair_response")},
+                          claims=raw,article=article,objections=issues)
+                if added_refs:
+                    work["newly_verified_citations"] = {k: refs[k] for k in added_refs}
+                patch=ask_checked(session,"core-repair",work,lambda row:corrected(raw,row,refs),"astra-math")
+                raw=corrected(raw,patch,refs)
             unresolved=patch["unresolved"]
             write(folder/"response.json",patch)
             prev_outline=read(prev/"outline.json")
             session.outline=prev_outline
             packet.update(prior_draft_for_revision=article,repair_response=patch["response"])
+            defer_polish = bool(attempt < REPAIRS and not (rigor_pass and physics_pass))
         graph=research.graph(list(raw.values()))
         write(folder/"graph.json",graph)
         if attempt:
@@ -442,12 +606,14 @@ def draft(session,snap,last,decision,directory,context):
                 director=read(prev/"figures.json") if (prev/"figures.json").is_file() else None,
                 affected_sections=scope_plan["affected_sections"],
                 affected_figures=scope_plan["affected_figures"],
+                replan_figures=bool(article.get("deferred_polish")),
             )
         if session.cfg["formalization"]=="full":
             from . import lean
             coverage=lean.verify(session,graph,folder/"lean")
             unresolved += ["Lean pending for "+k for k in coverage["pending"]]
-        article,edits=writing.build(session,packet,decision["thesis"],graph,out,issues,repair=repair_plan)
+        article,edits=writing.build(session,packet,decision["thesis"],graph,out,issues,
+                                    repair=repair_plan,defer_polish=defer_polish)
         session.tracker.event("draft",title=article["title"],edits=edits)
         review_packet={k:v for k,v in packet.items() if k not in ("prior_draft_for_revision","repair_response","overflow_context")}
         reports=research.audit(session,review_packet,graph,out,article)
@@ -493,6 +659,9 @@ def draft(session,snap,last,decision,directory,context):
         else:
             issues = list(triaged["blocking"])
             advisory_notes = list(triaged["advisory"])
+        # Never finalize a manuscript whose figures and visual polish were deferred.
+        if article.get("deferred_polish") and not issues:
+            issues = [POLISH_REQUIRED]
         verdict=disposition(issues,attempt,session.mode=="codex-only")
         if auto:
             if verdict=="READY_FOR_AUTHOR_REVIEW":

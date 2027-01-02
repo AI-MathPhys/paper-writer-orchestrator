@@ -300,7 +300,16 @@ def run(root, command="run", **opts):
                         opts.get("allow_agy"), snapshot=snap, save_to=folder)
                 evidence_review = audit(session,context,folder)
                 tasks = evidence_review["tasks"]
-                if evidence_review["verdict"] == "REVISE":
+                if tasks and session.mode not in ("example", "fixture"):
+                    fetched_file = session.work / "fetched-citations.json"
+                    prev_queries = list(read(fetched_file).get("queries", ())) if fetched_file.is_file() else []
+                    added_refs, _ = mathphys.literature.fetch_requested(session, context, tasks)
+                    cur_queries = list(read(fetched_file).get("queries", ())) if fetched_file.is_file() else []
+                    if added_refs or cur_queries != prev_queries:
+                        evidence_review = audit(session, context, folder)
+                        tasks = evidence_review["tasks"]
+                pre_revise = evidence_review["verdict"] == "REVISE"
+                if pre_revise:
                     if command in ("consolidate","explore","iterate"):
                         verdict = "REVISE"
                         break
@@ -313,7 +322,8 @@ def run(root, command="run", **opts):
             if not tasks:
                 if context.get("objections") and session.mode not in ("example", "fixture"):
                     mathphys.literature.fetch_requested(session, context, context["objections"])
-                article, edits = writing.build(session,context,data,folder/"manuscript")
+                defer = bool(pre_revise and idx < rounds)
+                article, edits = writing.build(session,context,data,folder/"manuscript",defer_polish=defer)
                 tasks = edits
                 if article is None:
                     # The evidence audit already passed. Route missing graphics and layout
@@ -322,6 +332,9 @@ def run(root, command="run", **opts):
                     break
                 if article:
                     final = audit(session,context,folder,article)
+                    if article.get("deferred_polish") and final["verdict"] != "RESEARCH":
+                        article, edits = writing.build(session,context,data,folder/"manuscript",defer_polish=False)
+                        final = audit(session,context,folder,article)
                     repair = final["verdict"] == "RESEARCH"
                     tasks = edits + final["tasks"]
                     if auto:
