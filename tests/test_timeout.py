@@ -150,7 +150,11 @@ class TimeoutTest(unittest.TestCase):
                 status="SUCCESS",response=c))).encode() for c in [*codes,'{"ok":true}'])
         self.run.return_value = subprocess.CompletedProcess([],0,stream(markers),b"")
         self.assertEqual(agents.invoke("neon",prompt,self.root),{"ok":True})
-        for invalid in (markers[1:],markers[::-1],[*markers,"extra"],["missing"]+markers[1:]):
+        # Tolerate brief receipt wrappers (<= 160 chars) containing the exact marker token.
+        wrapped = [f"Receipt: `{m}`." for m in markers]
+        self.assertEqual(agents._agy_result(stream(wrapped), markers), '{"ok":true}')
+        for invalid in (markers[1:],markers[::-1],[*markers,"extra"],["missing"]+markers[1:],
+                        [f"{m} " + "x"*160 for m in markers]):
             with self.assertRaises(Stop):
                 agents._agy_result(stream(invalid),markers)
 

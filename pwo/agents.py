@@ -299,7 +299,9 @@ def _agy_result(output, markers=()):
     check(len(results) == len(markers)+1 and all(isinstance(r,dict) for r in results),
           "agy missing a unique final result or page receipt")
     for marker,receipt in zip(markers,results):
-        check(receipt.get("status")=="SUCCESS" and str(receipt.get("response","")).strip()==marker,
+        ack = str(receipt.get("response","")).strip()
+        check(receipt.get("status")=="SUCCESS"
+              and len(ack)<=160 and re.search(rf"\b{re.escape(marker)}\b", ack),
               "agy did not acknowledge the complete input page")
     result = results[-1]
     check(result.get("status") == "SUCCESS" and nonempty(result.get("response")),
